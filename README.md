@@ -14,6 +14,7 @@ Redmi Note 10S (rosemary). No Android userspace.
 |---|---|
 | `Kernel/Mt6785/` | pinned kernel source and patches |
 | `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
+| `Base/Packages/` | packages of the Debian base system |
 | `Toolchain/` | pinned kernel host tools and Debian sysroot |
 | `Build/` | build scripts run by GitHub Actions |
 | `Packaging/` | Debian packaging of the `veyrune-*` packages |

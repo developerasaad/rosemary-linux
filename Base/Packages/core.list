@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Packages of the Debian base system, one per line.
+systemd-sysv
+udev
+dbus
+libpam-systemd
+network-manager
+wpasupplicant
+wireless-regdb
+openssh-server
+systemd-timesyncd
+initramfs-tools
+mkbootimg
+e2fsprogs
+zstd
+kmod
+iproute2
+iputils-ping
+ca-certificates
+procps
+less
+bluez
+alsa-ucm-conf
+alsa-utils
+evtest
+libdrm-tests
+kmscube
