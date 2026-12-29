@@ -13,8 +13,12 @@ discard "$w"
 mkdir -p "$w/build/repository"
 git -C "$ROOT" archive HEAD | tar -x -C "$w/build/repository"
 in_overlay "$w" "apt-get -qq update
-  apt-get -y --no-install-recommends install python3 python3-hypothesis git >/dev/null
+  apt-get -y --no-install-recommends install python3 python3-hypothesis git \
+    clang-19 lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev >/dev/null
   cd /build/repository
   python3 -B -m unittest discover -v -s Tests
-  sh Tests/test_boot_update.sh"
+  sh Tests/test_boot_update.sh
+  cmake -G Ninja -S . -B /build/cmake --toolchain /build/repository/Toolchain/Userspace.cmake
+  cmake --build /build/cmake
+  ctest --test-dir /build/cmake --output-on-failure --no-tests=error"
 discard "$w"

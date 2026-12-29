@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Format of the project's C++ files, checked by Build/format.sh.
+---
+Language: Cpp
+BasedOnStyle: Google
+ColumnLimit: 100
+DerivePointerAlignment: false
+PointerAlignment: Left
+# NameTest.cpp puts Name.h first, as Name.cpp does.
+IncludeIsMainRegex: '(Test)?$'

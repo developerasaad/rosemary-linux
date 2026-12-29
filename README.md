@@ -15,12 +15,14 @@ userspace.
 | `Kernel/Mt6785/` | pinned kernel source and patches |
 | `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
 | `Base/Packages/` | packages of the Debian base system |
-| `Toolchain/` | pinned kernel host tools and Debian sysroot |
+| `System/Foundation/` | shared C++: errors, resource ownership, GLib main loop |
+| `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
 | `Build/` | build scripts run by GitHub Actions |
 | `Packaging/` | Debian packaging of the `veyrune-*` packages |
 | `Installer/` | scripts that run on the Mac: snapshot, update, provision, flash |
 | `Tests/` | tests and device check scripts |
 | `Documentation/Hardware.md` | hardware capabilities, access and recovery |
+| `Documentation/Sources.md` | external sources, their revisions and licences |
 
 ## Build
 
@@ -29,9 +31,9 @@ natively on arm64, from the scripts in `Build/`:
 
 | Job | Does |
 |---|---|
-| `checks` | formatting, shell lint, device boundary, private files, action pins |
+| `checks` | formatting (`.clang-format` for C++), shell lint, device boundary, private files, action pins |
 | `kernel` | kernel package, DTB and config; cached on its inputs |
-| `packages` | device support package from a Debian snapshot, cached on its inputs, and the tests |
+| `packages` | device support package from a Debian snapshot, cached on its inputs, the tests, and the C++ build (`CMakeLists.txt`) with its tests |
 | `image` | root file system; `boot.img`, `userdata.img` and `testboot.img`; checks of the images and the Installer |
 | `publish` | a GitHub release, only for a manual run with `release` set |
 

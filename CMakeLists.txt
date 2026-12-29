@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The project's C++ code. GitHub Actions builds it with Build/test.sh, using
+# Toolchain/Userspace.cmake.
+
+cmake_minimum_required(VERSION 3.31)
+project(Veyrune LANGUAGES CXX)
+
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(PkgConfig REQUIRED)
+
+# The warning set. Every project target links it privately.
+add_library(veyrune_warnings INTERFACE)
+target_compile_options(veyrune_warnings INTERFACE
+  -Werror
+  -Wall
+  -Wextra
+  -Wpedantic
+  -Wconversion
+  -Wsign-conversion
+  -Wshadow
+  -Wold-style-cast
+  -Wnon-virtual-dtor
+  -Woverloaded-virtual
+  -Wimplicit-fallthrough
+  -Wnull-dereference
+  -Wdouble-promotion
+  -Wformat=2)
+
+add_subdirectory(System/Foundation)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_subdirectory(Tests)
+endif()
