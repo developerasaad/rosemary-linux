@@ -10,7 +10,7 @@ S=${1:?fastboot serial}
 P=${3:-desktop}
 [ "${2:-}" = --erase-userdata ] || { echo "refusing without --erase-userdata" >&2; exit 1; }
 var() { fastboot -s "$S" getvar "$1" 2>&1 | awk -v k="$1:" '$0 ~ k {print $NF; exit}'; }
-fastboot devices | grep -q "^$S[[:space:]]" || { echo "device $S is not in fastboot" >&2; exit 1; }
+fastboot devices | grep -q "^${S}[[:space:]]" || { echo "device $S is not in fastboot" >&2; exit 1; }
 [ "$(var product)" = secret ] || { echo "not a rosemary/secret device" >&2; exit 1; }
 [ "$(var current-slot)" = a ] || { echo "active slot is not a (Kaeru is only on lk_a)" >&2; exit 1; }
 [ "$(var unlocked)" = yes ] || { echo "bootloader is locked" >&2; exit 1; }

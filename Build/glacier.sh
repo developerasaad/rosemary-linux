@@ -160,7 +160,7 @@ while IFS=$'\t' read -r name url commit version license upstream; do
   # Key: this line, the packaging, the build environment and local dependencies.
   deps=""
   if [ -f "$P/$name/control" ]; then
-    deps=$(sed -n 's/^Build-Depends: *//p' "$P/$name/control" | tr ',|' '\n\n' | awk '{print $1}')
+    deps=$(sed -n 's/^Build-Depends: *//p' "$P/$name/control" | tr ',|' '\n' | awk '{print $1}')
   elif [ "$name" = libdbusaccess ]; then
     deps=libglibutil-dev
   fi
@@ -229,7 +229,7 @@ done
 
 # The set must install together on a clean Debian system, and every QML module
 # the shell and applications import must then exist.
-runtime=$(cd "$OUT/glacier" && ls -- *.deb | cut -d_ -f1 | grep -vE -- '(-dev|-headers)$' | tr '\n' ' ')
+runtime=$(cd "$OUT/glacier" && printf '%s\n' *.deb | cut -d_ -f1 | grep -vE -- '(-dev|-headers)$' | tr '\n' ' ')
 discard "$B/check"
 sudo mkdir -p "$B/check/build"
 sudo cp "$ROOT/Build/check-qml.py" "$B/check/build/"

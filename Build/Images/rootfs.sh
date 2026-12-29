@@ -2,6 +2,8 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
+# The single-quoted hooks are expanded by the shell that mmdebstrap starts.
+# shellcheck disable=SC2016
 # rootfs.sh [core|desktop]: Debian arm64 root filesystem.
 # Holds nothing private; image.sh adds firmware, SSH key and account.
 # shellcheck source=Build/common.sh

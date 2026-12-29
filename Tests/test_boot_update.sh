@@ -2,6 +2,8 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
+# The single-quoted stubs are written out literally.
+# shellcheck disable=SC2016
 # Failure handling of rosemary-boot-update, with its paths moved into a temporary
 # directory and its commands stubbed. Writes no real partition.
 # Run from the repository root: sh Tests/test_boot_update.sh

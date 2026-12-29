@@ -12,4 +12,5 @@ echo 0x1d6b > $g/idVendor
 echo 0x0104 > $g/idProduct
 echo rosemary > $g/strings/0x409/product
 [ -e $g/configs/c.1/ncm.0 ] || ln -s $g/functions/ncm.0 $g/configs/c.1/
+# shellcheck disable=SC2012 # controller names have no spaces
 ls /sys/class/udc | head -n1 > $g/UDC

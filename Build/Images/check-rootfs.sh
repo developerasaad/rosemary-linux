@@ -14,8 +14,10 @@ W=$(sudo mktemp -d -p "$TMP/build" check.XXXXXX)
 trap 'sudo rm -rf --one-file-system -- "$W"' EXIT
 sudo chmod 755 "$W"
 zstd -q -dc "$OUT/rootfs-$PROFILE.tar.zst" | sudo tar -x --numeric-owner -C "$W"
+# dpkg-query formats are literal; it expands them itself.
 query() { dpkg-query --admindir="$W/var/lib/dpkg" -W -f "$1" "${@:2}"; }
 
+# shellcheck disable=SC2016
 for deb in "$OUT"/linux-image-*_arm64.deb "$OUT/$NAME"_*_all.deb; do
   package=$(dpkg-deb -f "$deb" Package)
   version=$(dpkg-deb -f "$deb" Version)
@@ -55,5 +57,6 @@ print(f"boot image: {len(image)} bytes, kernel {release}")
 EOF
 
 cp "$W/boot/rosemary-boot.img" "$OUT/boot-$PROFILE.img"
+# shellcheck disable=SC2016
 query '${Package}\t${Version}\t${Architecture}\n' > "$OUT/rootfs-$PROFILE.packages"
 echo "OK: $PROFILE root file system"
