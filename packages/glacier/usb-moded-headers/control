@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: usb-moded-headers
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/usb-moded
+
+Package: usb-moded-headers
+Architecture: any
+Depends: ${misc:Depends}
+Description: usb-moded D-Bus API headers (the daemon is not packaged)

@@ -1,0 +1,62 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6f6f750..2b3d73d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -32,7 +32,7 @@ set(CMAKE_AUTOMOC ON)
+ find_package(PkgConfig REQUIRED)
+ 
+ if(BUILD_WITH_QT6)
+-  find_package(Qt6 6.0 REQUIRED COMPONENTS Core DBus Gui Quick)
++  find_package(Qt6 6.0 REQUIRED COMPONENTS Core DBus Gui GuiPrivate Quick)
+ endif()
+ 
+ if(Qt6_FOUND)
+@@ -63,7 +63,7 @@ endif()
+ 
+ if(enable-wayland)
+     if (Qt6_FOUND)
+-      find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandGlobalPrivate)
++      find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate WaylandGlobalPrivate)
+     else()
+       find_package(Qt5 5.14 REQUIRED COMPONENTS WaylandClient XkbCommonSupport)
+     endif()
+@@ -136,7 +136,7 @@ endif()
+ 
+ add_library(maliit-connection STATIC ${CONNECTION_SOURCES})
+ target_link_libraries(maliit-connection
+-    Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::DBus Qt${QT_VERSION_MAJOR}::Gui maliit-common)
++    Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::DBus Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::GuiPrivate maliit-common)
+ if(enable-wayland)
+     target_link_libraries(maliit-connection Wayland::Client PkgConfig::XKBCOMMON)
+ endif()
+@@ -343,7 +343,7 @@ if(enable-wayland)
+     ecm_add_qtwayland_client_protocol(INPUT_PANEL_SHELL_SOURCES PROTOCOL ${WAYLANDPROTOCOLS_PATH}/unstable/input-method/input-method-unstable-v1.xml BASENAME input-method-unstable-v1)
+ 
+     add_library(inputpanel-shell MODULE ${INPUT_PANEL_SHELL_SOURCES})
+-    target_link_libraries(inputpanel-shell Qt${QT_VERSION_MAJOR}::WaylandClient PkgConfig::XKBCOMMON Wayland::Client)
++    target_link_libraries(inputpanel-shell Qt${QT_VERSION_MAJOR}::WaylandClient Qt${QT_VERSION_MAJOR}::WaylandClientPrivate PkgConfig::XKBCOMMON Wayland::Client)
+     if (Qt6_FOUND)
+       target_link_libraries(inputpanel-shell Qt${QT_VERSION_MAJOR}::WaylandGlobalPrivate)
+       target_include_directories(inputpanel-shell PRIVATE ${Qt6WaylandClient_PRIVATE_INCLUDE_DIRS} ${Qt6WaylandGlobalPrivate_PRIVATE_INCLUDE_DIRS} ${Qt6XkbCommonSupport_PRIVATE_INCLUDE_DIRS})
+diff --git a/src/qt/plugins/shellintegration/inputpanelshellplugin.cpp b/src/qt/plugins/shellintegration/inputpanelshellplugin.cpp
+index d26c25c..ba2827d 100644
+--- a/src/qt/plugins/shellintegration/inputpanelshellplugin.cpp
++++ b/src/qt/plugins/shellintegration/inputpanelshellplugin.cpp
+@@ -20,7 +20,9 @@ namespace QtWaylandClient
+ class QWaylandInputPanelShellIntegrationPlugin: public QWaylandShellIntegrationPlugin
+ {
+ Q_OBJECT
+-    Q_PLUGIN_METADATA(IID QWaylandShellIntegrationFactoryInterface_iid FILE "inputpanelshell.json")
++    Q_PLUGIN_METADATA(
++        IID "org.qt-project.Qt.QWaylandShellIntegrationFactoryInterface"
++        FILE "inputpanelshell.json")
+ 
+ public:
+     virtual QWaylandShellIntegration *create(const QString &key, const QStringList &paramList) override;
+@@ -37,4 +39,4 @@ QWaylandShellIntegration *QWaylandInputPanelShellIntegrationPlugin::create(const
+ 
+ QT_END_NAMESPACE
+ 
+-#include "inputpanelshellplugin.moc"
+\ No newline at end of file
++#include "inputpanelshellplugin.moc"

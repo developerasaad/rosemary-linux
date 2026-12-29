@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: libmce-qt6
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev, mce-headers
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/libmce-qt
+
+Package: libmce-qt6
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Qt client library for the Mode Control Entity
+
+Package: libmce-qt6-dev
+Architecture: any
+Depends: libmce-qt6 (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, mce-headers
+Description: Qt client library for the Mode Control Entity (development files)

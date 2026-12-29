@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: lipstick-qt6
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev, qt6-tools-dev, qt6-tools-dev-tools, qt6-l10n-tools, qt6-base-private-dev, qt6-declarative-private-dev, qt6-wayland-dev, qt6-wayland-private-dev, qt6-wayland-dev-tools, qt6-shadertools-dev, qt6-sensors-dev, libkf6bluezqt-dev, libcontentaction-qt6-dev, libdbus-1-dev, libdsme-dev, libgles-dev, libglib2.0-dev, nemo-keepalive-qt6-dev, libpulse-dev, libresourceqt6-dev, mce-headers, libmce-qt6-dev, mlite6-dev, nemo-qml-plugin-connectivity-dev, nemo-qml-plugin-devicelock-dev, libngf-qt6-dev, libsystemd-dev, nemo-qml-plugin-systemsettings-dev, timed-qt6-dev, libusb-moded-qt6-dev, usb-moded-headers, wayland-protocols, libwayland-dev, libxkbcommon-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/nemomobile-ux/lipstick
+
+Package: lipstick-qt6
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, qml6-module-qtquick, qml6-module-qtquick-window, qt6-wayland, libqt6sql6-sqlite, mce
+Description: Lipstick Wayland compositor library
+
+Package: liblipstick-dev
+Architecture: any
+Depends: lipstick-qt6 (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, qt6-wayland-dev, mlite6-dev
+Description: Lipstick Wayland compositor library (development files)

@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: libqofono-qt6
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/libqofono
+
+Package: libqofono-qt6
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Qt bindings for oFono
+
+Package: libqofono-qt6-dev
+Architecture: any
+Depends: libqofono-qt6 (= ${binary:Version}), ${misc:Depends}, qt6-base-dev
+Description: Qt bindings for oFono (development files)

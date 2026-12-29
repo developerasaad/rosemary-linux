@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+include /usr/share/dpkg/architecture.mk
+%:
+	dh $@
+
+override_dh_auto_clean:
+override_dh_auto_build:
+	sed -e 's|@PACKAGE_VERSION@|'"$$(dpkg-parsechangelog -SVersion)"'|' -e 's|@prefix@|/usr|' -e 's|@includedir@|/usr/include|' -e 's|@libdir@|/usr/lib/$(DEB_HOST_MULTIARCH)|' usb_moded.pc.in > usb_moded.pc
+override_dh_auto_install:
+	for h in usb_moded-dbus.h usb_moded-modes.h usb_moded-appsync-dbus.h com.meego.usb_moded.xml; do install -m644 -D src/$$h debian/usb-moded-headers/usr/include/usb-moded/$$h; done
+	install -m644 -D usb_moded.pc debian/usb-moded-headers/usr/lib/$(DEB_HOST_MULTIARCH)/pkgconfig/usb_moded.pc
+override_dh_auto_test:
+
+include debian/common.mk

@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+export DEB_CXXFLAGS_MAINT_APPEND = -Wno-error=sfinae-incomplete
+
+%:
+	dh $@
+
+# The unit tests need a session bus and services that the build root does not have.
+override_dh_auto_test:
+
+execute_after_dh_auto_install:
+	rm -f debian/tmp/usr/bin/screenshottool debian/tmp/usr/bin/windowpixmapitem
+
+include debian/common.mk

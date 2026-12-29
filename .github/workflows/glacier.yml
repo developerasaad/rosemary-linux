@@ -1,0 +1,51 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Glacier user interface as Debian arm64 packages, built natively. Independent of
+# the kernel build. Nothing private is used or produced here.
+name: glacier
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['packages/glacier/**', 'build/glacier.sh', 'build/check-qml.py', 'build/common.sh', 'sources.lock', '.github/workflows/glacier.yml']
+concurrency:
+  group: glacier-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mmdebstrap debian-archive-keyring
+      # Each entry is keyed by source, packaging, dependencies and build
+      # environment, so a restored cache cannot mix incompatible libraries.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .temporary/cache/glacier
+          key: glacier-arm64-${{ github.run_id }}
+          restore-keys: glacier-arm64-
+      - run: build/glacier.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: .temporary/cache/glacier
+          key: glacier-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: glacier
+          path: out/glacier/
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: glacier-dbgsym
+          path: out/glacier-dbgsym/
+          retention-days: 14
+          compression-level: 0

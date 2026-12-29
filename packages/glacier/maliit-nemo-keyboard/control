@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: maliit-nemo-keyboard
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev, qt6-tools-dev, qt6-tools-dev-tools, qt6-l10n-tools, maliit-framework-qt6-dev, libglacierapp-dev, libhunspell-dev, mlite6-dev, libpresage-dev, presage, sqlite3
+Standards-Version: 4.7.0
+Homepage: https://github.com/nemomobile-ux/maliit-nemo-keyboard
+
+Package: maliit-nemo-keyboard
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, maliit-framework-qt6, qtquickcontrols-nemo, hunspell-en-us, fonts-noto-core
+Description: Glacier on-screen keyboard

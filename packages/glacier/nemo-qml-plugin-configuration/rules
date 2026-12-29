@@ -1,0 +1,8 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+%:
+	dh $@ --buildsystem=qmake6
+
+include debian/common.mk

@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: nemo-qml-plugin-systemsettings
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev, qt6-tools-dev, qt6-tools-dev-tools, qt6-l10n-tools, libblkid-dev, libglib2.0-dev, libssl-dev, libsystemd-dev, mce-headers, mlite6-dev, timed-qt6-dev, profiled-dev, libusb-moded-qt6-dev, nemo-qml-plugin-dbus-dev, libconnman-qt6-dev, libqofono-qt6-dev, sailfish-access-control-dev, nemo-qml-plugin-connectivity-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/nemomobile-ux/nemo-qml-plugin-systemsettings
+
+Package: nemo-qml-plugin-systemsettings
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, udisks2
+Description: Nemo system settings library and QML module
+
+Package: nemo-qml-plugin-systemsettings-dev
+Architecture: any
+Depends: nemo-qml-plugin-systemsettings (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, nemo-qml-plugin-dbus-dev, profiled-dev
+Description: Nemo system settings library and QML module (development files)

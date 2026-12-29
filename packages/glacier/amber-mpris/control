@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: amber-mpris
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/amber-mpris
+
+Package: amber-mpris
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: MPRIS media control library and QML module
+
+Package: amber-mpris-dev
+Architecture: any
+Depends: amber-mpris (= ${binary:Version}), ${misc:Depends}, qt6-base-dev
+Description: MPRIS media control library and QML module (development files)

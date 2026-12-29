@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+override_dh_auto_build:
+	true
+override_dh_auto_install:
+	install -m644 -D -t debian/systemd-user-session-targets/usr/lib/systemd/user targets/*.target
+override_dh_auto_test:
+
+include debian/common.mk

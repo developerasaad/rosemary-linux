@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: mce-headers
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/mce-dev
+
+Package: mce-headers
+Architecture: any
+Depends: ${misc:Depends}
+Description: Mode Control Entity D-Bus API headers

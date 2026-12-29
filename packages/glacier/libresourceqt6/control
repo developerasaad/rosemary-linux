@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: libresourceqt6
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, libresource-dev, libdbus-1-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/libresourceqt
+
+Package: libresourceqt6
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Qt bindings for libresource
+
+Package: libresourceqt6-dev
+Architecture: any
+Depends: libresourceqt6 (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, libresource-dev
+Description: Qt bindings for libresource (development files)

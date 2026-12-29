@@ -6,6 +6,16 @@
 # file is not installed on any device.
 #
 # Unmodified third-party files keep their upstream notices and licences:
+#   packages/glacier/maliit-framework-qt6/patches/*.patch
+#     Maliit patches, copied from https://build.opensuse.org/project/show/devel:NemoMobile
+#   packages/glacier/nemo-qml-plugin-devicelock/patches/0002-features-mkspecs-must-go-to-QT_INSTALL_ARCHDATA.patch
+#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
+#   packages/glacier/libmlocale-qt6/patches/0001-keep-icu-data-directory.patch
+#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
+#   packages/glacier/timed-qt6/patches/0002-Fixes-access.patch
+#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
+#   packages/glacier/libusb-moded-qt6/patches/0001-qt6.patch
+#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
 #   device/desktop/etc/apt/keyrings/cutefish.asc
 #     public key of the Cutefish package repository
 

@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+include /usr/share/dpkg/architecture.mk
+%:
+	dh $@
+
+override_dh_auto_clean:
+override_dh_auto_build:
+	$(MAKE) -C glib LIBDIR=/usr/lib/$(DEB_HOST_MULTIARCH)
+override_dh_auto_install:
+	$(MAKE) -C glib install-libsailfishaccesscontrol install-libsailfishaccesscontrol-dev ROOT=$(CURDIR)/debian/tmp LIBDIR=/usr/lib/$(DEB_HOST_MULTIARCH)
+override_dh_auto_test:
+
+include debian/common.mk

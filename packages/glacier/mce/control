@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: mce
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, libdbus-1-dev, libdbus-glib-1-dev, libglib2.0-dev, libdsme-dev, libiphb-dev, libngf-dev, libsystemd-dev, libudev-dev, mce-headers, usb-moded-headers
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/mce
+
+Package: mce
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, upower
+Description: Mode Control Entity: power key, display blanking and brightness policy

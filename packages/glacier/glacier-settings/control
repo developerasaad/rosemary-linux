@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: glacier-settings
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev, qt6-tools-dev, qt6-tools-dev-tools, qt6-l10n-tools, qt6-positioning-dev, libkf6bluezqt-dev, libconnman-qt6-dev, libqofono-qt6-dev, libglacierapp-dev, nemo-qml-plugin-devicelock-dev, nemo-qml-plugin-systemsettings-dev, timed-qt6-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/nemomobile-ux/glacier-settings
+
+Package: glacier-settings
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libconnman-qt6, libqofono-qt6, libmce-qt6, nemo-qml-plugin-configuration, nemo-qml-plugin-connectivity, nemo-qml-plugin-dbus, nemo-qml-plugin-devicelock, nemo-qml-plugin-models, nemo-qml-plugin-systemsettings, qtquickcontrols-nemo, qml6-module-qtquick, qml6-module-qtquick-window, qml6-module-qtquick-layouts, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qt-labs-folderlistmodel, qml6-module-qtmultimedia, qml6-module-qtpositioning, qml6-module-org-kde-bluezqt
+Description: Glacier system settings
+
+Package: glacier-settings-dev
+Architecture: any
+Depends: glacier-settings (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, qt6-declarative-dev
+Description: Glacier system settings (development files)

@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+include /usr/share/dpkg/architecture.mk
+%:
+	dh $@ --buildsystem=qmake6
+
+# The QtFeedback plugin needs QtSystems' QtFeedback, which Debian lacks and Glacier does not use.
+execute_before_dh_auto_configure:
+	sed -i 's/ feedback$$/ /; /^feedback\.depends/d' libngf-qt.pro
+
+execute_after_dh_auto_install:
+	mkdir -p debian/tmp/usr/lib/$(DEB_HOST_MULTIARCH)/qt6/qml/org/nemomobile/ngf
+	ln -s ../../../Nemo/Ngf/libngf-declarative.so debian/tmp/usr/lib/$(DEB_HOST_MULTIARCH)/qt6/qml/org/nemomobile/ngf/
+	sed 's/Nemo.Ngf/org.nemomobile.ngf/' declarative/qmldir > debian/tmp/usr/lib/$(DEB_HOST_MULTIARCH)/qt6/qml/org/nemomobile/ngf/qmldir
+
+include debian/common.mk

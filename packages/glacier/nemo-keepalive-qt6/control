@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: nemo-keepalive-qt6
+Section: misc
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev, libdbus-1-dev, libdbus-glib-1-dev, libglib2.0-dev, libdsme-dev, libiphb-dev, mce-headers, doxygen
+Standards-Version: 4.7.0
+Homepage: https://github.com/sailfishos/nemo-keepalive
+
+Package: nemo-keepalive-qt6
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Suspend inhibit and background activity library
+
+Package: nemo-keepalive-qt6-dev
+Architecture: any
+Depends: nemo-keepalive-qt6 (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, libglib2.0-dev
+Description: Suspend inhibit and background activity library (development files)
