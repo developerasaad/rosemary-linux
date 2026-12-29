@@ -16,8 +16,10 @@ k olddefconfig
 grep -q '^CONFIG_RUST=y' "$KOBJ/.config" || { echo "Rust support lost from config" >&2; exit 1; }
 rm -f -- "$TMP"/build/linux-*.deb
 k -j"$(nproc)" Image.gz dtbs modules
+# Packaging runs serially: parallel dtbs_install races on creating its target
+# directory ("install: cannot create directory") on the CI host.
 DEB_BUILD_PROFILES="pkg.linux-upstream.nokernelheaders pkg.linux-upstream.nokerneldbg" \
-  k -j"$(nproc)" DPKG_FLAGS=-d KDEB_PKGVERSION=5 bindeb-pkg
+  k DPKG_FLAGS=-d KDEB_PKGVERSION=5 bindeb-pkg
 cp "$KOBJ/arch/arm64/boot/Image.gz" "$KOBJ/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-rosemary.dtb" "$OUT/"
 cp "$KOBJ/.config" "$OUT/kernel.config"
 rm -f -- "$OUT"/linux-image-*.deb
