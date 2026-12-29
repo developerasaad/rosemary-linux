@@ -1,0 +1,48 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# rosemary-provision-key AUTHORIZED_KEYS: read a public key from standard input
+# and create AUTHORIZED_KEYS with it. The input must be exactly one ssh-ed25519
+# public key line. Anything else, or an existing AUTHORIZED_KEYS, changes nothing.
+# The one-line reply goes to standard output, which is the USB connection.
+# Runs under dash on the installed system and busybox sh in the test boot system.
+set -eu
+umask 077
+export LC_ALL=C
+
+refuse() {
+	echo "refused: $*"
+	exit 1
+}
+
+[ "$#" -eq 1 ] || refuse "usage: rosemary-provision-key AUTHORIZED_KEYS"
+target=$1
+if [ -e "$target" ] || [ -L "$target" ]; then refuse "already provisioned"; fi
+
+input=$(mktemp)
+new=
+trap 'rm -f -- "$input" ${new:+"$new"}' EXIT
+# One byte more than allowed, to tell an overlong input from a full one.
+head -c 1025 >"$input"
+
+# Check the bytes before any shell variable can drop NULs or newlines.
+[ "$(wc -c <"$input")" -le 1024 ] || refuse "input is too long"
+[ "$(tr -d '\040-\176\n' <"$input" | wc -c)" -eq 0 ] || refuse "input is not printable ASCII"
+case $(($(wc -l <"$input"))) in
+0) ;;
+1) [ -z "$(tail -c 1 "$input")" ] || refuse "input is more than one line" ;;
+*) refuse "input is more than one line" ;;
+esac
+# The base64 text encodes the type name, the length 32 and a 32-byte key.
+grep -qE '^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-P][A-Za-z0-9+/]{42}( .*)?$' "$input" ||
+	refuse "not an ssh-ed25519 public key"
+
+line=$(cat "$input")
+directory=$(dirname "$target")
+mkdir -p "$directory"
+new=$(mktemp "$directory/.provision.XXXXXX")
+printf '%s\n' "$line" >"$new"
+# A hard link cannot replace a file, so only the first key is ever accepted.
+ln "$new" "$target" 2>/dev/null || refuse "already provisioned"
+echo ok

@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+[Unit]
+Description=Accept one SSH public key
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/rosemary-provision-key /root/.ssh/authorized_keys
+# Runs only after a key was accepted.
+ExecStartPost=/usr/bin/systemctl --no-block disable --now rosemary-provision.socket
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=30

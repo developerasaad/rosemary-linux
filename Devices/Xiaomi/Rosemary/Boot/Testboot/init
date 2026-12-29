@@ -28,6 +28,13 @@ ip link set usb0 up
 ip addr add 172.16.42.1/24 dev usb0
 udhcpd /etc/udhcpd.conf
 dropbear -R -s -E
+# The image holds no SSH key: accept one over the USB link, once per boot.
+# Installer/Provision.sh --key-only sends it.
+(while [ ! -e /root/.ssh/authorized_keys ]; do
+	nc -l -p 2222 -s 172.16.42.1 -e /usr/sbin/rosemary-provision-key /root/.ssh/authorized_keys
+	sleep 1
+done) &
+PROVISION=$!
 echo "testboot ready on $U" > /dev/kmsg
 # Return to fastboot after 10 minutes unless the host creates /run/keep over SSH.
 (sleep 600; [ -e /run/keep ] || reboot-mode bootloader) &
@@ -36,7 +43,7 @@ TIMER=$!
 CONSOLE=$!
 # The host can unpack a root filesystem into a tmpfs on /newroot, then create /run/switch.
 while [ ! -e /run/switch ]; do sleep 2; done
-kill $TIMER $CONSOLE
-killall dropbear
+kill $TIMER $CONSOLE $PROVISION 2>/dev/null
+killall dropbear nc 2>/dev/null
 for m in proc sys dev run; do mkdir -p /newroot/$m; mount -o move /$m /newroot/$m; done
 exec switch_root /newroot /sbin/init

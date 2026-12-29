@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# A new installation has no SSH key. Until it has one, accept a public key on the
+# USB link. Installer/Provision.sh sends it.
+[Unit]
+Description=One-shot SSH key provisioning over USB
+ConditionPathExists=!/root/.ssh/authorized_keys
+# usb0 appears after the gadget service, which starts after sockets.target, so
+# the default ordering before sockets.target would be a cycle.
+DefaultDependencies=no
+After=rosemary-usb-gadget.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Socket]
+ListenStream=172.16.42.1:2222
+# Packets from other interfaces are not accepted, whatever address they target.
+BindToDevice=usb0
+FreeBind=yes
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=multi-user.target
