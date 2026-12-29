@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+include /usr/share/dpkg/architecture.mk
+%:
+	dh $@ --buildsystem=autoconf
+
+# The bootloader settings and Wi-Fi module loader plugins write things this
+# device must not have touched or do not apply; logind already handles the power key.
+override_dh_auto_configure:
+	dh_auto_configure -- --disable-static --disable-poweron-timer --disable-upstart \
+		--enable-runlevel --enable-systemd --disable-pwrkeymonitor \
+		--disable-validatorlistener --disable-abootsettings --disable-wlanloader
+
+execute_after_dh_auto_install:
+	sed 's|@LIBDIR@|/usr/lib/$(DEB_HOST_MULTIARCH)|g' debian/dsme.service.in >debian/dsme.service.unit
+	install -m644 -D debian/dsme.service.unit debian/dsme/usr/lib/systemd/system/dsme.service
+	install -d debian/dsme/var/lib/dsme
+
+include debian/common.mk

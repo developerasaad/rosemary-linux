@@ -8,6 +8,8 @@
 # Unmodified third-party files keep their upstream notices and licences:
 #   packages/glacier/maliit-framework-qt6/patches/*.patch
 #     Maliit patches, copied from https://build.opensuse.org/project/show/devel:NemoMobile
+#   packages/glacier/dsme/dsme.service.in
+#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
 #   packages/glacier/nemo-qml-plugin-devicelock/patches/0002-features-mkspecs-must-go-to-QT_INSTALL_ARCHDATA.patch
 #     copied from https://build.opensuse.org/project/show/devel:NemoMobile
 #   packages/glacier/libmlocale-qt6/patches/0001-keep-icu-data-directory.patch
@@ -25,6 +27,7 @@ version = 1
 path = [
     "device/rootfs/etc/hostname",
     "device/rootfs/etc/rosemary/cmdline",
+    "packages/glacier/rosemary-glacier/root/usr/share/rosemary-glacier/kms.json",
 ]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Asaad Khan"
 SPDX-License-Identifier = "BSD-3-Clause"

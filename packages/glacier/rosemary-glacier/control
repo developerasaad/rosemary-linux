@@ -11,7 +11,7 @@ Package: rosemary-glacier
 Architecture: all
 Depends: ${misc:Depends},
  glacier-home, nemo-mobile-session, glacier-settings, maliit-nemo-keyboard,
- glacier-polkit-agent, xdg-desktop-portal-glacier, mce, upower,
+ glacier-polkit-agent, xdg-desktop-portal-glacier, mce, dsme, timed-qt6, upower,
  pipewire-pulse, wireplumber, libgl1-mesa-dri, qt6-wayland, dbus-user-session,
  fonts-open-sans, fonts-noto-color-emoji, adduser
 Description: Glacier session integration for the Redmi Note 10S (rosemary)

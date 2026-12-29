@@ -6,7 +6,7 @@
 # Switch the graphical session. "try" lasts until the next boot; "default" also
 # changes what boots. SSH does not depend on either session.
 set -eu
-glacier="start-user-session.service init-done.service mce.service nemo-devicelock.socket"
+glacier="start-user-session.service init-done.service dsme.service mce.service nemo-devicelock.socket"
 usage() { echo "usage: rosemary-session try|default glacier|cutefish" >&2; exit 2; }
 [ $# -eq 2 ] || usage
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
@@ -15,7 +15,7 @@ case $2 in
 glacier)
 	getent passwd 1000 >/dev/null || { echo "no user with uid 1000" >&2; exit 1; }
 	systemctl stop display-manager.service
-	systemctl start mce.service nemo-devicelock.socket
+	systemctl start dsme.service mce.service nemo-devicelock.socket
 	systemctl start start-user-session.service init-done.service
 	if [ "$1" = default ]; then
 		systemctl disable display-manager.service

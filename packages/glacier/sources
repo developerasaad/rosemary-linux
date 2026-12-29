@@ -21,6 +21,7 @@ libresource	https://github.com/sailfishos/libresource	52746ef8216a1c1b4eed21763b
 libresourceqt6	https://github.com/sailfishos/libresourceqt	142b512f9de840bb7855415885cb6e8f1f09e08c	1.33.0	LGPL-2.1-only
 libmce-qt6	https://github.com/sailfishos/libmce-qt	a8bbbdc63a70401bf8c1fe8a2a85ee9e7644af97	1.5.3	BSD-3-Clause
 mce	https://github.com/sailfishos/mce	7a5120a793ef698f8804d415a73e06941333bbf4	1.122.9	LGPL-2.1-only
+dsme	https://github.com/sailfishos/dsme	3350faa772de089242459a7ec1331de2883675d6	0.84.9	LGPL-2.1-only
 amber-mpris	https://github.com/sailfishos/amber-mpris	a5fc15b0959648fd2954f0522f5a93baccb99315	1.2.9	LGPL-2.1-or-later
 nemo-qml-plugin-dbus	https://github.com/sailfishos/nemo-qml-plugin-dbus	df6e2415fe70e1844067f93b3216ca0442f17c8e	2.1.39	BSD-3-Clause
 libqofono-qt6	https://github.com/sailfishos/libqofono	591a6c424fa1dcec44d697c80b07a65cd8faee2f	0.133	LGPL-2.1-only

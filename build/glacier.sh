@@ -112,7 +112,7 @@ prepare() { # name url commit version license upstream
     mkdir -p "$s/debian/source"
     cp "$P/$name/control" "$P/$name/rules" "$P/common.mk" "$P/split.sh" "$s/debian/"
     local extra
-    for extra in install.sh postinst; do
+    for extra in install.sh postinst dsme.service.in; do
       if [ -f "$P/$name/$extra" ]; then cp "$P/$name/$extra" "$s/debian/"; fi
     done
     echo '3.0 (native)' > "$s/debian/source/format"
