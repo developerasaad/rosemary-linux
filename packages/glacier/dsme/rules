@@ -9,7 +9,7 @@ include /usr/share/dpkg/architecture.mk
 # The bootloader settings and Wi-Fi module loader plugins write things this
 # device must not have touched or do not apply; logind already handles the power key.
 override_dh_auto_configure:
-	dh_auto_configure -- --disable-static --disable-poweron-timer --disable-upstart \
+	dh_auto_configure -- --sbindir=/usr/sbin --disable-static --disable-poweron-timer --disable-upstart \
 		--enable-runlevel --enable-systemd --disable-pwrkeymonitor \
 		--disable-validatorlistener --disable-abootsettings --disable-wlanloader
 
