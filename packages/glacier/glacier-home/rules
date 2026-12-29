@@ -6,7 +6,10 @@
 	dh $@ --buildsystem=cmake
 
 # Upstream names Sailfish's pre-session target; Debian sessions use graphical-session-pre.target.
+# The wallpaper chooser needs the Glacier gallery module and its file indexer.
 execute_after_dh_auto_install:
 	sed -i 's/pre-user-session.target/graphical-session-pre.target/g' debian/glacier-home/usr/lib/systemd/user/lipstick.service
+
+	rm -rf debian/glacier-home/usr/share/glacier-settings/plugins/wallpaper debian/glacier-home/usr/lib/*/glacier-settings/libwallpaper*
 
 include debian/common.mk

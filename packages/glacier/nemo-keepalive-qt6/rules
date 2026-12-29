@@ -5,4 +5,8 @@
 %:
 	dh $@ --buildsystem=qmake6
 
+# The examples need Sailfish Silica.
+execute_after_dh_auto_install:
+	rm -rf debian/tmp/usr/lib/*/qt6/examples
+
 include debian/common.mk

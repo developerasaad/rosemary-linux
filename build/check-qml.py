@@ -15,7 +15,10 @@ QML = glob.glob("/usr/lib/*/qt6/qml")[0]
 # Registered with qmlRegisterType() by the importing program or its library.
 BUILTIN = {
     "org.nemomobile.glacier",  # glacier-home
+    "org.nemomobile.glacier.settings",  # glacier-settings
+    "org.nemomobile.glacier.settings.vpn",  # glacier-settings VPN plugin
     "org.nemomobile.lipstick",  # liblipstick
+    "com.meego.maliitquick",  # maliit-server
 }
 
 files = []
