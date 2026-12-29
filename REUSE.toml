@@ -18,6 +18,8 @@
 #     copied from https://build.opensuse.org/project/show/devel:NemoMobile
 #   packages/glacier/libusb-moded-qt6/patches/0001-qt6.patch
 #     copied from https://build.opensuse.org/project/show/devel:NemoMobile
+#   packages/cutefish-compositor/wlr-layer-shell-unstable-v1.xml
+#     wlr-protocols, with one argument renamed; keeps its own notice
 #   device/desktop/etc/apt/keyrings/cutefish.asc
 #     public key of the Cutefish package repository
 
