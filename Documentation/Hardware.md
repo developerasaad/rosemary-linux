@@ -62,3 +62,55 @@ A capability is Verified only when it was observed on the phone.
 | Bottom microphone (capture channel 0, AIN0) | worked under Android (owner). Barely hears a tone from the speaker beside it; the top microphone is about 18 dB stronger. 50 Hz hum on USB drops by about 29 dB on battery. Preamp registers match the working channel; bias routing and DCC mode match the vendor driver. Cause unknown |
 | Cellular modem | disabled with `module_blacklist=rosemary_ccci` |
 | Hardware video decoding | none; browsers decode in software |
+
+## Access and updates
+
+Userspace is Debian 13 arm64 on `userdata`; the boot image is on `boot_a`.
+
+Over Wi-Fi, use the phone's address with the key `private/dev_ed25519`, user
+`root`. The driver creates two station interfaces; the connection may come up on
+`wlan0` or `wlan1`. Over USB the phone is `172.16.42.1`.
+
+Installing a kernel package or running `update-initramfs -u` rebuilds the boot
+image and writes it to `boot_a` (`rosemary-boot-update`). If that fails, the
+package operation fails and `journalctl -t rosemary-boot-update` gives the cause.
+There is no previous-kernel fallback: if a new kernel does not boot, flash a
+saved image from Fastboot.
+
+## Recovery
+
+Never run `fastboot boot`; it crashes this bootloader. Never switch to slot B;
+only `lk_a` has Kaeru.
+
+Hold Power + Volume Down for Fastboot, then flash the saved working boot image:
+
+    fastboot flash boot_a private/recovery/boot/rosemary-boot.img
+    fastboot reboot
+
+`private/recovery/README.md`, which is not in Git, lists the device checks to
+make first. It also restores the kernel modules, which a newer kernel package
+with the same release name (`7.4.0-rosemary`) overwrites.
+
+`out/testboot.img`, flashed to `boot_a` the same way, starts a system in RAM with
+USB SSH that returns to Fastboot after 10 minutes unless `/run/keep` exists.
+
+## Open
+
+- `clk_ignore_unused` and `pd_ignore_unused` are still set, as upstream does.
+  They need the same root-cause work as the regulator had.
+- Cutefish: login and desktop work by touch. No keyboard pop-up in apps, and
+  the menu bar has no battery indicator.
+
+## Cutefish compositor and keyboards
+
+`packages/cutefish-compositor/touch-keyboard.patch` adds an on-screen keyboard to
+the login and lock screens, and a minimal `zwlr_layer_shell_v1` offered to
+`/usr/bin/rosemary-keyboard`.
+
+`rosemary-keyboard` is a floating PC keyboard on `uinput` ("On-screen Keyboard"
+in the launcher). The owner confirmed it works.
+
+On the phone, a local `dpkg` diversion of `/usr/bin/cutefish-compositor` keeps
+upgrades from replacing the patched compositor. The CI desktop image uses an APT
+pin instead. To update the compositor, move `CUTEFISH_COMPOSITOR_COMMIT` and
+`_VERSION` in `packages/cutefish.lock` and run the `build` workflow.

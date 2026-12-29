@@ -12,17 +12,16 @@ Redmi Note 10S (rosemary). No Android userspace.
 
 | Path | Contents |
 |---|---|
-| `Toolchain/` | pinned kernel host tools and Debian sysroot |
-| `Build/` | build scripts run by GitHub Actions |
 | `Kernel/Mt6785/` | pinned kernel source and patches |
 | `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
+| `Toolchain/` | pinned kernel host tools and Debian sysroot |
+| `Build/` | build scripts run by GitHub Actions |
 | `Packaging/` | Debian packaging of the `veyrune-*` packages |
-| `packages/` | desktop package list, keyboard, compositor patch |
-| `device/desktop/` | Cutefish APT source and pin |
 | `Installer/` | host-side deployment scripts |
 | `Tests/` | tests and device check scripts |
-| `docs/status.md` | install and recovery |
-| `Documentation/Hardware.md` | hardware capability record |
+| `Documentation/Hardware.md` | hardware capabilities, access and recovery |
+| `packages/` | desktop package list, keyboard, compositor patch, Glacier packaging |
+| `device/desktop/` | Cutefish APT source and pin |
 
 ## Build
 
@@ -58,8 +57,10 @@ To remove it: `rosemary-session default cutefish`, then
 `private/` is ignored by git and must be backed up separately: partition
 backups, vendor firmware, factory device records, the SSH key and an optional
 `account` file (`name:hash`, hash from `openssl passwd -6`) for the desktop user.
+`Devices/Xiaomi/Rosemary/Firmware.list` names the firmware and records.
 
-Built images contain this phone's firmware and records. Do not distribute them.
+Images with these files contain this phone's firmware and records. Do not
+distribute them.
 
 ## Licences
 
