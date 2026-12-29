@@ -19,7 +19,8 @@ Redmi Note 10S (rosemary). No Android userspace.
 | `device/` | device support files |
 | `boot/testboot/` | RAM system used for recovery |
 | `installer/` | Fastboot installer |
-| `docs/status.md` | install, recovery and hardware support matrix |
+| `docs/status.md` | install and recovery |
+| `Documentation/Hardware.md` | hardware capability record |
 
 ## Build
 
