@@ -1,4 +1,0 @@
-# Copyright (c) 2026 Asaad Khan
-# SPDX-License-Identifier: BSD-3-Clause
-
-deb [signed-by=/etc/apt/keyrings/cutefish.asc] https://download.cutefish.org/debian trixie-nightly main

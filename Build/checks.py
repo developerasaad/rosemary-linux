@@ -51,56 +51,19 @@ OTHER_LICENCES = {
     "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch": "GPL-2.0-only OR MIT",
     "Kernel/Mt6785/Patches/0002-ASoC-aw87xxx-use-receiver-profile-for-the-earpiece.patch": "GPL-2.0-only",
     "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch": "GPL-2.0-only",
-    "packages/glacier/lipstick-qt6/patches/0001-do-not-build-tests.patch": "LGPL-2.1-only",
-    "packages/rosemary-keyboard/rosemary-keyboard.c": "GPL-2.0-or-later",
 }
 # Patches of a few lines to upstream files: they state a licence and claim no copyright.
 LICENCE_ONLY = frozenset({
     "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch",
     "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch",
-    "packages/glacier/lipstick-qt6/patches/0001-do-not-build-tests.patch",
 })
 # Licence texts, which carry no notice of their own.
 LICENCE_TEXTS = frozenset({
     "LICENSE", "LICENSES/BSD-3-Clause.txt", "LICENSES/GPL-2.0-only.txt",
-    "LICENSES/GPL-2.0-or-later.txt", "LICENSES/LGPL-2.1-only.txt", "LICENSES/MIT.txt",
+    "LICENSES/MIT.txt",
 })
-MALIIT_PATCHES = (
-    "0001_move-the-operator==-definition-to-global-namespace",
-    "0002_prevent-qlist-returned-by-subject-pluginDescriptions-from-being-deleted",
-    "0003_fix-stack-smashing",
-    "0004_connection-Move-dbus-socket-to-well-known-path-in-XD",
-    "0005_input-context-look-for-inputMethodExtensions-at-the-parents-too",
-    "0006-Revert-to-text-input-unstable-v1-support",
-    "0007-Support-building-against-Qt-6-or-Qt-5",
-    "0008-Enforce-Qt-version-in-public-link-interface",
-    "0009-Fully-specify-all-types-used-in-header",
-    "0010-Enable-fPIC-as-default",
-    "0011-Use-BUILD_WITH_QT6-as-Qt6-compile-option",
-    "0012-Make-executable-coinstallable",
-    "0013-Make-shared-libraries-coinstallable",
-    "0014-Make-API-docs-coinstallable",
-    "0015-Make-headers-coinstallable",
-    "0016-Adapt-pkgconfig-files-for-coinstallability",
-    "0017-Adapt-plugin-dirs-for-coinstallability",
-    "0018-Rework-cmake-config-files-for-coinstallability",
-    "0019-Rename-test-to-exe-suffix",
-    "0020-Adapt-DBus-service-exec-call-to-maliit-server-name",
-    "0021-Port-signalmapper-connection-to-Qt6",
-    "0023-wayland-Take-no-input-when-the-input-region-is-empty",
-)
-# Unmodified third-party files, which keep their upstream notices and licences.
-THIRD_PARTY = frozenset(
-    [f"packages/glacier/maliit-framework-qt6/patches/{name}.patch" for name in MALIIT_PATCHES] + [
-        "packages/glacier/dsme/dsme.service.in",
-        "packages/glacier/libmlocale-qt6/patches/0001-keep-icu-data-directory.patch",
-        "packages/glacier/libusb-moded-qt6/patches/0001-qt6.patch",
-        "packages/glacier/nemo-qml-plugin-devicelock/patches/"
-        "0002-features-mkspecs-must-go-to-QT_INSTALL_ARCHDATA.patch",
-        "packages/glacier/timed-qt6/patches/0002-Fixes-access.patch",
-        "packages/cutefish-compositor/wlr-layer-shell-unstable-v1.xml",
-        "device/desktop/etc/apt/keyrings/cutefish.asc",
-    ])
+
+
 def firmware_files(root):
     """Every file named by a device's firmware list, relative to the firmware directory."""
     return {f for path in root.glob("Devices/*/*/Firmware.list") for f in manifest.firmware_list(path)}
@@ -186,7 +149,7 @@ def notice_lines(path, data):
         block = lines[:end]
     return [re.sub(r"^\s*(<!--|/\*|\*/|\*|//|#)?\s*|\s*(\*/|-->)?\s*$", "", line) for line in block]
 def check_notices(path, data, sidecar):
-    if path in THIRD_PARTY or path in LICENCE_TEXTS:
+    if path in LICENCE_TEXTS:
         return []
     if path in sidecar:
         holders, licence = sidecar[path]

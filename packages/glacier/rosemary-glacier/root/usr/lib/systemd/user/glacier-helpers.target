@@ -1,9 +1,0 @@
-# Copyright (c) 2026 Asaad Khan
-# SPDX-License-Identifier: BSD-3-Clause
-
-[Unit]
-Description=Glacier keyboard and polkit agent
-Requires=graphical-session.target
-After=graphical-session.target
-Wants=maliit-server.service glacier-polkit-agent.service
-PartOf=graphical-session.target

@@ -2,18 +2,17 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# check-rootfs.sh PROFILE: check that the kernel and device packages installed in
-# out/rootfs-PROFILE.tar.zst and that the boot image was built from them. Writes
-# out/boot-PROFILE.img and out/rootfs-PROFILE.packages.
+# check-rootfs.sh: check that the kernel and device packages installed in
+# out/rootfs-core.tar.zst and that the boot image was built from them. Writes
+# out/boot-core.img and out/rootfs-core.packages.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
-PROFILE=${1:?profile}
 NAME=veyrune-device-$DEVICE_CODENAME
 fail() { echo "FAIL: $*" >&2; exit 1; }
 W=$(sudo mktemp -d -p "$TMP/build" check.XXXXXX)
 trap 'sudo rm -rf --one-file-system -- "$W"' EXIT
 sudo chmod 755 "$W"
-zstd -q -dc "$OUT/rootfs-$PROFILE.tar.zst" | sudo tar -x --numeric-owner -C "$W"
+zstd -q -dc "$OUT/rootfs-core.tar.zst" | sudo tar -x --numeric-owner -C "$W"
 # dpkg-query formats are literal; it expands them itself.
 query() { dpkg-query --admindir="$W/var/lib/dpkg" -W -f "$1" "${@:2}"; }
 
@@ -57,7 +56,7 @@ for part in [kernel, root / f"boot/initrd.img-{release}",
 print(f"boot image: {len(image)} bytes, kernel {release}")
 EOF
 
-cp "$W/boot/rosemary-boot.img" "$OUT/boot-$PROFILE.img"
+cp "$W/boot/rosemary-boot.img" "$OUT/boot-core.img"
 # shellcheck disable=SC2016
-query '${Package}\t${Version}\t${Architecture}\n' > "$OUT/rootfs-$PROFILE.packages"
-echo "OK: $PROFILE root file system"
+query '${Package}\t${Version}\t${Architecture}\n' > "$OUT/rootfs-core.packages"
+echo "OK: root file system"

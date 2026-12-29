@@ -101,15 +101,31 @@ USB SSH that returns to Fastboot after 10 minutes unless `/run/keep` exists.
 - Cutefish: login and desktop work by touch. No keyboard pop-up in apps, and
   the menu bar has no battery indicator.
 
+## Installed sessions
+
+The phone runs Cutefish by default and also has Glacier installed. This
+repository no longer builds either one; commit `ce44fbc` is the last that holds
+their sources.
+
+`rosemary-session try glacier` switches to Glacier until the next reboot,
+`rosemary-session try cutefish` switches back, and `default` instead of `try`
+also changes what boots. SSH does not depend on either session.
+
+Glacier's packages come from `/var/cache/rosemary-glacier`, listed in
+`/etc/apt/sources.list.d/rosemary-glacier.list`.
+`/var/lib/rosemary/packages.before-glacier` lists what was installed before. To
+remove Glacier: `rosemary-session default cutefish`,
+`apt-get remove rosemary-glacier`, delete that list file, then
+`apt-get autoremove`.
+
 ## Cutefish compositor and keyboards
 
-`packages/cutefish-compositor/touch-keyboard.patch` adds an on-screen keyboard to
-the login and lock screens, and a minimal `zwlr_layer_shell_v1` offered to
+The patched Cutefish compositor adds an on-screen keyboard to the login and lock
+screens, and a minimal `zwlr_layer_shell_v1` offered to
 `/usr/bin/rosemary-keyboard`.
 
 `rosemary-keyboard` is a floating PC keyboard on `uinput` ("On-screen Keyboard"
 in the launcher). The owner confirmed it works.
 
 On the phone, a local `dpkg` diversion of `/usr/bin/cutefish-compositor` keeps
-upgrades from replacing the patched compositor. CI no longer builds the patched
-compositor or the desktop image.
+upgrades from replacing the patched compositor.

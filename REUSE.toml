@@ -4,24 +4,6 @@
 # Sidecar licensing metadata (REUSE Specification 3.3) for files that cannot carry
 # comments. Every other project file states its notice in its header. This
 # file is not installed on any device.
-#
-# Unmodified third-party files keep their upstream notices and licences:
-#   packages/glacier/maliit-framework-qt6/patches/*.patch
-#     Maliit patches, copied from https://build.opensuse.org/project/show/devel:NemoMobile
-#   packages/glacier/dsme/dsme.service.in
-#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
-#   packages/glacier/nemo-qml-plugin-devicelock/patches/0002-features-mkspecs-must-go-to-QT_INSTALL_ARCHDATA.patch
-#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
-#   packages/glacier/libmlocale-qt6/patches/0001-keep-icu-data-directory.patch
-#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
-#   packages/glacier/timed-qt6/patches/0002-Fixes-access.patch
-#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
-#   packages/glacier/libusb-moded-qt6/patches/0001-qt6.patch
-#     copied from https://build.opensuse.org/project/show/devel:NemoMobile
-#   packages/cutefish-compositor/wlr-layer-shell-unstable-v1.xml
-#     wlr-protocols, with one argument renamed; keeps its own notice
-#   device/desktop/etc/apt/keyrings/cutefish.asc
-#     public key of the Cutefish package repository
 
 version = 1
 
@@ -30,7 +12,6 @@ path = [
     "Devices/Xiaomi/Rosemary/Configuration/etc/hostname",
     "Devices/Xiaomi/Rosemary/Configuration/etc/rosemary/cmdline",
     "Packaging/veyrune-device-rosemary/debian/source/format",
-    "packages/glacier/rosemary-glacier/root/usr/share/rosemary-glacier/kms.json",
 ]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Asaad Khan"
 SPDX-License-Identifier = "BSD-3-Clause"

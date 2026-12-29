@@ -66,8 +66,7 @@ class PrivateTest(unittest.TestCase):
                 self.assertTrue(checks.check_private(path, data, FIRMWARE))
 
     def test_public_files_pass(self):
-        for path in ["Devices/Xiaomi/Rosemary/Firmware.list", "Tests/test_checks.py",
-                     "device/desktop/etc/apt/keyrings/cutefish.asc"]:
+        for path in ["Devices/Xiaomi/Rosemary/Firmware.list", "Tests/test_checks.py"]:
             data = (ROOT / path).read_bytes() if (ROOT / path).is_file() else b""
             self.assertEqual(checks.check_private(path, data, FIRMWARE), [], path)
 
@@ -139,15 +138,13 @@ class NoticeTest(unittest.TestCase):
         self.assertEqual(len(self.check("Kernel/new.patch", diff)), 2)
         self.assertEqual(len(self.check("Kernel/new.patch", added)), 2)
     def test_exemptions_cover_listed_files_only(self):
-        maliit = "packages/glacier/maliit-framework-qt6/patches/"
-        self.assertEqual(self.check(maliit + "0003_fix-stack-smashing.patch", "upstream\n"), [])
-        self.assertEqual(len(self.check(maliit + "0024-new.patch", "new\n")), 2)
         self.assertTrue(self.check("LICENSES/new.sh", ""))
-        trivial = "packages/glacier/lipstick-qt6/patches/0001-do-not-build-tests.patch"
-        self.assertEqual(self.check(trivial, "SPDX-License-Identifier: LGPL-2.1-only\n"), [])
-        self.assertEqual(len(self.check(trivial, "no licence\n")), 1)
+        small = "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch"
+        self.assertEqual(self.check(small, "SPDX-License-Identifier: GPL-2.0-only\n"), [])
+        self.assertEqual(len(self.check(small, "no licence\n")), 1)
+
     def test_every_listed_path_exists(self):
-        listed = checks.THIRD_PARTY | checks.LICENCE_TEXTS | checks.LICENCE_ONLY | set(checks.OTHER_LICENCES)
+        listed = checks.LICENCE_TEXTS | checks.LICENCE_ONLY | set(checks.OTHER_LICENCES)
         self.assertEqual(sorted(p for p in listed if not (ROOT / p).is_file()), [])
     def test_the_sidecar_file_is_read_by_exact_path(self):
         with tempfile.TemporaryDirectory() as directory:
