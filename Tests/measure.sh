@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Idle resource snapshot of the running system. Run on the phone as root:
-#   ssh root@172.16.42.1 sh -s < tests/measure.sh
+#   ssh root@172.16.42.1 sh -s < Tests/measure.sh
 # Compare only snapshots taken with the same kernel, network state, screen state
 # and time since boot. PSS divides shared pages between the processes that map
 # them, so it can be summed; RSS cannot.

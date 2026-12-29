@@ -12,7 +12,7 @@ on:
         default: desktop
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'tests/**', 'installer/**', 'packages/glacier/**', 'build/glacier.sh', 'build/check-qml.py', '.github/workflows/glacier.yml']
+    paths-ignore: ['**.md', 'Tests/**', 'Installer/**', 'packages/glacier/**', 'Build/glacier.sh', 'Build/check-qml.py', '.github/workflows/glacier.yml']
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -35,8 +35,8 @@ jobs:
             .temporary/cache/toolchain
             .temporary/cache/bindgen
           key: toolchain-arm64-${{ hashFiles('sources.lock') }}
-      - run: build/fetch.sh
-      - run: build/kernel.sh
+      - run: Build/fetch.sh
+      - run: Build/kernel.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kernel
@@ -55,8 +55,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mmdebstrap debian-archive-keyring
-      - run: build/fetch.sh sources
-      - run: build/packages.sh
+      - run: Build/fetch.sh sources
+      - run: Build/packages.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -78,8 +78,8 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: build/fetch.sh sources
-      - run: build/rootfs.sh "$PROFILE"
+      - run: Build/fetch.sh sources
+      - run: Build/Images/rootfs.sh "$PROFILE"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

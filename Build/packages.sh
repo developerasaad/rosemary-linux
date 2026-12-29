@@ -17,7 +17,7 @@ B=$TMP/build/debroot
 # --- rosemary-device ---------------------------------------------------------
 D=$(mktemp -d -p "$TMP/tmp" device.XXXXXX)
 chmod 755 "$D"
-cp -r "$ROOT/device/rootfs/." "$D/"
+cp -r "$DEVICE_DIR/Configuration/." "$D/"
 # base-files owns these; the image build copies them instead.
 rm "$D/etc/fstab" "$D/etc/hostname" "$D/etc/hosts"
 mkdir -p "$D/usr/share/alsa/ucm2" "$D/DEBIAN"

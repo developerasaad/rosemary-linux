@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packages/glacier/**', 'build/glacier.sh', 'build/check-qml.py', 'build/common.sh', 'sources.lock', '.github/workflows/glacier.yml']
+    paths: ['packages/glacier/**', 'Build/glacier.sh', 'Build/check-qml.py', 'Build/common.sh', 'sources.lock', '.github/workflows/glacier.yml']
 concurrency:
   group: glacier-${{ github.ref }}
   cancel-in-progress: true
@@ -31,7 +31,7 @@ jobs:
           path: .temporary/cache/glacier
           key: glacier-arm64-${{ github.run_id }}
           restore-keys: glacier-arm64-
-      - run: build/glacier.sh
+      - run: Build/glacier.sh
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:

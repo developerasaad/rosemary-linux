@@ -4,7 +4,7 @@
 #
 # Install the CI-built Glacier packages on a running phone over SSH. Nothing is
 # flashed and the current desktop stays the one that boots.
-# usage: installer/deploy-glacier.sh [--plan] [HOST]   (default: the USB address)
+# usage: Installer/deploy-glacier.sh [--plan] [HOST]   (default: the USB address)
 # --plan copies the packages and shows what APT would do, without installing.
 # Get the packages first:  gh run download RUN_ID -n glacier -D out/glacier
 set -eu

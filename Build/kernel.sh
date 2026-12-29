@@ -11,7 +11,7 @@ export LIBCLANG_PATH=$TC/lib
 k() { make -C "$KSRC" O="$KOBJ" ARCH=arm64 LLVM="$TC/bin/" LOCALVERSION= "$@"; }
 mkdir -p "$KOBJ"
 cp "$KSRC/configs/mt6785-rosemary.config" "$KOBJ/.config"
-"$KSRC/scripts/kconfig/merge_config.sh" -m -O "$KOBJ" "$KOBJ/.config" "$ROOT/kernel/rosemary.fragment" >/dev/null
+"$KSRC/scripts/kconfig/merge_config.sh" -m -O "$KOBJ" "$KOBJ/.config" "$DEVICE_DIR/Kernel.config" >/dev/null
 k olddefconfig
 grep -q '^CONFIG_RUST=y' "$KOBJ/.config" || { echo "Rust support lost from config" >&2; exit 1; }
 rm -f -- "$TMP"/build/linux-*.deb

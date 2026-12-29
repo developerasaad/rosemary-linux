@@ -13,12 +13,13 @@ Redmi Note 10S (rosemary). No Android userspace.
 | Path | Contents |
 |---|---|
 | `sources.lock` | pinned kernel, toolchain and Cutefish sources |
-| `build/` | build scripts, driven by `make` |
-| `kernel/` | config fragment and patches |
+| `Build/` | build scripts run by GitHub Actions |
+| `Kernel/Mt6785/` | kernel patches |
+| `Devices/Xiaomi/Rosemary/` | kernel config fragment, device support files, test boot system |
 | `packages/` | desktop package list, keyboard, compositor patch |
-| `device/` | device support files |
-| `boot/testboot/` | RAM system used for recovery |
-| `installer/` | Fastboot installer |
+| `device/desktop/` | Cutefish APT source and pin |
+| `Installer/` | host-side deployment scripts |
+| `Tests/` | tests and device check scripts |
 | `docs/status.md` | install and recovery |
 | `Documentation/Hardware.md` | hardware capability record |
 
@@ -40,7 +41,7 @@ commits in `packages/glacier/sources`. It is built only by
 of the images.
 
     gh run download RUN_ID -n glacier -D out/glacier
-    installer/deploy-glacier.sh              # over USB SSH, installs packages only
+    Installer/deploy-glacier.sh              # over USB SSH, installs packages only
 
 On the phone, `rosemary-session try glacier` switches until the next reboot,
 `rosemary-session try cutefish` switches back, and `default` instead of `try`

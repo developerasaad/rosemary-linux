@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Test boot image: kernel plus a small initramfs that runs from RAM.
-. "$(dirname "$0")/common.sh"
+. "$(dirname "$0")/../common.sh"
 EXT=$TMP/build/testboot-extract
 R=$TMP/build/testboot-root
 KEY=$ROOT/private/dev_ed25519
@@ -25,7 +25,7 @@ TC=$TMP/cache/toolchain/$TOOLCHAIN/bin
 [ -d "$TMP/build/uapi/include" ] || make -s -C "$KSRC" ARCH=arm64 LLVM="$TC/" O="$TMP/build/uapi-obj" INSTALL_HDR_PATH="$TMP/build/uapi" headers_install
 "$TC/clang" --target=aarch64-linux-gnu -fuse-ld=lld -static -nostdlib -ffreestanding -Os \
   -I"$TMP/build/uapi/include" -include "$KSRC/tools/include/nolibc/nolibc.h" \
-  -o "$R/bin/reboot-mode" "$ROOT/boot/testboot/reboot-mode.c"
+  -o "$R/bin/reboot-mode" "$DEVICE_DIR/Boot/Testboot/reboot-mode.c"
 cp "$EXT/usr/sbin/dropbear" "$R/usr/sbin/"
 for l in ld-linux-aarch64.so.1 libc.so.6 libtomcrypt.so.1 libtommath.so.1 libgmp.so.10 libz.so.1 libcrypt.so.1 libnss_files.so.2; do
   cp -L "$EXT/usr/lib/aarch64-linux-gnu/$l" "$R/usr/lib/aarch64-linux-gnu/"
@@ -38,8 +38,8 @@ echo /bin/sh > "$R/etc/shells"
 cp "$KEY.pub" "$R/root/.ssh/authorized_keys"
 chmod 700 "$R/root" "$R/root/.ssh"
 chmod 600 "$R/root/.ssh/authorized_keys"
-cp "$ROOT/boot/testboot/udhcpd.conf" "$R/etc/"
-install -m755 "$ROOT/boot/testboot/init" "$R/init"
+cp "$DEVICE_DIR/Boot/Testboot/udhcpd.conf" "$R/etc/"
+install -m755 "$DEVICE_DIR/Boot/Testboot/init" "$R/init"
 # The panel needs the MIPI DSI PHY, which the upstream config builds as a module.
 KVER=$(cat "$KOBJ/include/config/kernel.release")
 M=$R/lib/modules/$KVER
@@ -50,4 +50,4 @@ cp "$KOBJ/modules.order" "$KOBJ/modules.builtin" "$KOBJ/modules.builtin.modinfo"
 # Fail the build if the SSH server cannot load its libraries.
 sudo chroot "$R" /usr/sbin/dropbear -V
 (cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet | gzip -9) > "$TMP/build/testboot.cpio.gz"
-"$ROOT/build/bootimg.sh" "$TMP/build/testboot.cpio.gz" "$OUT/testboot.img"
+"$ROOT/Build/Images/bootimg.sh" "$TMP/build/testboot.cpio.gz" "$OUT/testboot.img"

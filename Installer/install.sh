@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Install to internal storage. ERASES userdata and replaces boot_a; touches nothing else.
-# usage: installer/install.sh FASTBOOT_SERIAL --erase-userdata [core|desktop]
+# usage: Installer/install.sh FASTBOOT_SERIAL --erase-userdata [core|desktop]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 S=${1:?fastboot serial}

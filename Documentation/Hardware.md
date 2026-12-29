@@ -8,7 +8,7 @@ SPDX-License-Identifier: BSD-3-Clause
 Xiaomi Redmi Note 10S (`rosemary`). Recorded on 29 December 2026.
 
 The evidence comes from the kernel on the phone: `mkukuruza/mt6785-linux` at
-`ebedcb90` (Linux 7.4) plus `kernel/patches/`, built outside GitHub Actions. Its
+`ebedcb90` (Linux 7.4) plus `Kernel/Mt6785/Patches/`, built outside GitHub Actions. Its
 configuration differs from the CI configuration only by `CONFIG_CC_CAN_LINK`.
 No CI-built kernel or image has booted on the phone, so nothing here is evidence
 about CI artifacts.
@@ -35,8 +35,8 @@ A capability is Verified only when it was observed on the phone.
 | Suspend (s2idle) | 3 of 3 RTC wakeups, Wi-Fi scan works afterwards |
 | Charger unplug and battery reporting | gauge and charger report Discharging (about 390 mA) |
 | CCI frequency scaling | `devfreq/cci` active on the installed system (it fails in RAM boots) |
-| Speaker (bottom) | beeps at -40 and -26 dBFS heard at minimum lineout gain; browser audio heard in the desktop (`kernel/patches/0003`) |
-| Earpiece | beeps heard clearly (`kernel/patches/0002`; it had been given the loudspeaker amplifier profile) |
+| Speaker (bottom) | beeps at -40 and -26 dBFS heard at minimum lineout gain; browser audio heard in the desktop (`Kernel/Mt6785/Patches/0003`) |
+| Earpiece | beeps heard clearly (`Kernel/Mt6785/Patches/0002`; it had been given the loudspeaker amplifier profile) |
 | Top microphone (capture channel 1, AIN2) | speech recorded and heard back on the earpiece |
 | Accelerometer | gravity on one axis (about 9.75 m/s²) |
 | Gyroscope | samples read |

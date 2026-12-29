@@ -231,7 +231,7 @@ done
 runtime=$(cd "$OUT/glacier" && ls -- *.deb | cut -d_ -f1 | grep -vE -- '(-dev|-headers)$' | tr '\n' ' ')
 discard "$B/check"
 sudo mkdir -p "$B/check/build"
-sudo cp "$ROOT/build/check-qml.py" "$B/check/build/"
+sudo cp "$ROOT/Build/check-qml.py" "$B/check/build/"
 in_overlay "$B/check" "apt-get -qq update
   apt-get -y --no-install-recommends install $runtime >/build/install.log || { tail -50 /build/install.log; exit 1; }
   apt-get -y --no-install-recommends install python3 >/dev/null

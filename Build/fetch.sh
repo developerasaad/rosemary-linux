@@ -8,7 +8,7 @@
 if [ "$(git -C "$KSRC" rev-parse HEAD)" != "$KERNEL_COMMIT" ] || [ ! -f "$KSRC/Makefile" ]; then
   git -C "$KSRC" checkout -q "$KERNEL_COMMIT"
 fi
-for p in "$ROOT"/kernel/patches/*.patch; do
+for p in "$ROOT"/Kernel/Mt6785/Patches/*.patch; do
   git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null || git -C "$KSRC" apply "$p"
 done
 

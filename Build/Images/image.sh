@@ -8,7 +8,7 @@
 #   out/userdata-PROFILE.img  Android sparse ext4 image for userdata (grown on first boot)
 # Optional private/account (one line, "name:password-hash") creates a sudo user.
 # Make the hash with: openssl passwd -6
-. "$(dirname "$0")/common.sh"
+. "$(dirname "$0")/../common.sh"
 PROFILE=${1:-desktop}
 KEY=$ROOT/private/dev_ed25519.pub
 FW=$ROOT/private/firmware/vendor

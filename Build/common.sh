@@ -6,6 +6,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$ROOT/sources.lock"
 TMP=$ROOT/.temporary
 OUT=$ROOT/out
+DEVICE_DIR=$ROOT/Devices/Xiaomi/Rosemary
 KSRC=$TMP/src/mt6785-linux
 KOBJ=$TMP/build/kernel
 export TMPDIR=$TMP/tmp

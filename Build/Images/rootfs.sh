@@ -4,7 +4,7 @@
 #
 # rootfs.sh [core|desktop]: Debian arm64 root filesystem.
 # Holds nothing private; image.sh adds firmware, SSH key and account.
-. "$(dirname "$0")/common.sh"
+. "$(dirname "$0")/../common.sh"
 PROFILE=${1:-desktop}
 case $PROFILE in core | desktop) ;; *) echo "unknown profile $PROFILE" >&2; exit 1 ;; esac
 KDEB=$(ls "$OUT"/linux-image-*_arm64.deb)
@@ -18,7 +18,7 @@ SOURCES=("deb $DEBIAN_MIRROR $DEBIAN_SUITE main"
 
 # $1 is the chroot; hooks run in this order.
 HOOKS=(
-  "cp $ROOT/device/rootfs/etc/fstab $ROOT/device/rootfs/etc/hostname $ROOT/device/rootfs/etc/hosts \"\$1/etc/\""
+  "cp $DEVICE_DIR/Configuration/etc/fstab $DEVICE_DIR/Configuration/etc/hostname $DEVICE_DIR/Configuration/etc/hosts \"\$1/etc/\""
   # The device package must be in place before the kernel, whose install builds the boot image.
   "upload $DDEB /tmp/device.deb"
   'chroot "$1" dpkg --force-confnew -i /tmp/device.deb'
