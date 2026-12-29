@@ -24,18 +24,10 @@ Redmi Note 10S (rosemary). No Android userspace.
 
 ## Build
 
-GitHub Actions (`.github/workflows/build.yml`) builds the kernel, packages and
-root filesystem natively on arm64 and publishes them to the `build-desktop`
-release. Then, on the machine holding `private/`:
-
-    make download          # fetch that build into out/
-    make image             # add firmware, SSH key and account
-    make verify
-
-The same steps work locally (`make kernel packages rootfs`) on an x86-64 host
-with `qemu-user-static`, only much more slowly.
-
-The local side needs `gh`, `sudo`, `zstd`, `img2simg`/`simg2img`.
+Everything is built in GitHub Actions. `.github/workflows/build.yml` builds the
+kernel, packages and root filesystem natively on arm64 and publishes them to the
+`build-desktop` release. Flashable images, which need the firmware and records
+in `private/`, are not built by CI yet.
 
 Cutefish binary packages come from its nightly repository, so two builds made
 on different days can differ. Only the compositor source is pinned.
