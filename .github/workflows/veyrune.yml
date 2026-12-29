@@ -7,8 +7,7 @@
 name: veyrune
 on:
   push:
-    # veyrune-verify is temporary, for checking a history rewrite in CI.
-    branches: [main, veyrune, veyrune-verify]
+    branches: [main, veyrune]
   workflow_dispatch:
     inputs:
       release:

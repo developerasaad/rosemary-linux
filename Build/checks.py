@@ -4,8 +4,8 @@
 
 """Static checks of the repository and of CI artifacts.
 
-checks.py tree              formatting, device boundary, private files and action
-                            pins, over the files tracked by git
+checks.py tree              formatting, device boundary, private files, action pins
+                            and licensing notices, over the files tracked by git
 checks.py artifacts PATH... no private files inside the artifacts under PATH
 """
 import contextlib
@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "Build"))
@@ -37,6 +38,69 @@ USES = re.compile(r"^\s*(?:-\s+)?uses:\s*([^\s#]+)", re.MULTILINE)
 PINNED = re.compile(r"(\./.*|[^@]+@[0-9a-f]{40})")
 
 
+# Licensing. A project file states OWNER and its SPDX identifier in its header, or
+# has a REUSE.toml entry if it cannot carry comments. The tables below name exact
+# paths, so that a new file next to an exempted one is still checked.
+OWNER = "Copyright (c) 2026 Asaad Khan"
+SPDX = "SPDX-License-Identifier:"
+DEFAULT_LICENCE = "BSD-3-Clause"
+# Project files under another licence.
+OTHER_LICENCES = {
+    "Devices/Xiaomi/Rosemary/Boot/Testboot/reboot-mode.c": "GPL-2.0",
+    "Devices/Xiaomi/Rosemary/Kernel.config": "GPL-2.0-only",
+    "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch": "GPL-2.0-only OR MIT",
+    "Kernel/Mt6785/Patches/0002-ASoC-aw87xxx-use-receiver-profile-for-the-earpiece.patch": "GPL-2.0-only",
+    "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch": "GPL-2.0-only",
+    "packages/glacier/lipstick-qt6/patches/0001-do-not-build-tests.patch": "LGPL-2.1-only",
+    "packages/rosemary-keyboard/rosemary-keyboard.c": "GPL-2.0-or-later",
+}
+# Patches of a few lines to upstream files: they state a licence and claim no copyright.
+LICENCE_ONLY = frozenset({
+    "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch",
+    "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch",
+    "packages/glacier/lipstick-qt6/patches/0001-do-not-build-tests.patch",
+})
+# Licence texts, which carry no notice of their own.
+LICENCE_TEXTS = frozenset({
+    "LICENSE", "LICENSES/BSD-3-Clause.txt", "LICENSES/GPL-2.0-only.txt",
+    "LICENSES/GPL-2.0-or-later.txt", "LICENSES/LGPL-2.1-only.txt", "LICENSES/MIT.txt",
+})
+MALIIT_PATCHES = (
+    "0001_move-the-operator==-definition-to-global-namespace",
+    "0002_prevent-qlist-returned-by-subject-pluginDescriptions-from-being-deleted",
+    "0003_fix-stack-smashing",
+    "0004_connection-Move-dbus-socket-to-well-known-path-in-XD",
+    "0005_input-context-look-for-inputMethodExtensions-at-the-parents-too",
+    "0006-Revert-to-text-input-unstable-v1-support",
+    "0007-Support-building-against-Qt-6-or-Qt-5",
+    "0008-Enforce-Qt-version-in-public-link-interface",
+    "0009-Fully-specify-all-types-used-in-header",
+    "0010-Enable-fPIC-as-default",
+    "0011-Use-BUILD_WITH_QT6-as-Qt6-compile-option",
+    "0012-Make-executable-coinstallable",
+    "0013-Make-shared-libraries-coinstallable",
+    "0014-Make-API-docs-coinstallable",
+    "0015-Make-headers-coinstallable",
+    "0016-Adapt-pkgconfig-files-for-coinstallability",
+    "0017-Adapt-plugin-dirs-for-coinstallability",
+    "0018-Rework-cmake-config-files-for-coinstallability",
+    "0019-Rename-test-to-exe-suffix",
+    "0020-Adapt-DBus-service-exec-call-to-maliit-server-name",
+    "0021-Port-signalmapper-connection-to-Qt6",
+    "0023-wayland-Take-no-input-when-the-input-region-is-empty",
+)
+# Unmodified third-party files, which keep their upstream notices and licences.
+THIRD_PARTY = frozenset(
+    [f"packages/glacier/maliit-framework-qt6/patches/{name}.patch" for name in MALIIT_PATCHES] + [
+        "packages/glacier/dsme/dsme.service.in",
+        "packages/glacier/libmlocale-qt6/patches/0001-keep-icu-data-directory.patch",
+        "packages/glacier/libusb-moded-qt6/patches/0001-qt6.patch",
+        "packages/glacier/nemo-qml-plugin-devicelock/patches/"
+        "0002-features-mkspecs-must-go-to-QT_INSTALL_ARCHDATA.patch",
+        "packages/glacier/timed-qt6/patches/0002-Fixes-access.patch",
+        "packages/cutefish-compositor/wlr-layer-shell-unstable-v1.xml",
+        "device/desktop/etc/apt/keyrings/cutefish.asc",
+    ])
 def firmware_files(root):
     """Every file named by a device's firmware list, relative to the firmware directory."""
     return {f for path in root.glob("Devices/*/*/Firmware.list") for f in manifest.firmware_list(path)}
@@ -91,10 +155,58 @@ def check_actions(path, data):
             for use in USES.findall(data.decode("utf-8", "replace")) if not PINNED.fullmatch(use)]
 
 
+def sidecar_notices(root):
+    """(copyright, licence) as REUSE.toml records them, by exact path. Globs do not count."""
+    file = root / "REUSE.toml"
+    if not file.is_file():
+        return {}
+    notices = {}
+    for annotation in tomllib.loads(file.read_text("utf-8")).get("annotations", []):
+        paths = annotation["path"]
+        for path in [paths] if isinstance(paths, str) else paths:
+            notices[path] = (annotation.get("SPDX-FileCopyrightText", ""),
+                             annotation.get("SPDX-License-Identifier"))
+    return notices
+def notice_lines(path, data):
+    """The lines that may carry a notice: a patch's preamble, else the leading comment."""
+    lines = data.decode("utf-8", "replace").split("\n")
+    if path.endswith(".patch"):  # a notice added by the diff itself does not count
+        end = next((i for i, line in enumerate(lines) if line.startswith("diff --git ")), len(lines))
+        return lines[:end]
+    if lines[0].startswith(("#!", "<?xml")):
+        lines = lines[1:] or [""]
+    for opening, closing in (("<!--", "-->"), ("/*", "*/")):
+        if lines[0].startswith(opening):
+            end = next((i for i, line in enumerate(lines) if closing in line), -1)
+            block = lines[:end + 1]
+            break
+    else:
+        prefix = "//" if path.endswith((".c", ".cpp", ".h", ".js", ".qml")) else "#"
+        end = next((i for i, line in enumerate(lines) if not line.startswith(prefix)), len(lines))
+        block = lines[:end]
+    return [re.sub(r"^\s*(<!--|/\*|\*/|\*|//|#)?\s*|\s*(\*/|-->)?\s*$", "", line) for line in block]
+def check_notices(path, data, sidecar):
+    if path in THIRD_PARTY or path in LICENCE_TEXTS:
+        return []
+    if path in sidecar:
+        holders, licence = sidecar[path]
+        owned = OWNER in holders
+    else:
+        lines = notice_lines(path, data)
+        owned = any(line.startswith(OWNER) for line in lines)
+        licence = next((line.removeprefix(SPDX).strip() for line in lines if line.startswith(SPDX)), None)
+    errors = []
+    if not owned and path not in LICENCE_ONLY:
+        errors.append(f"lacks '{OWNER}' in its header or in REUSE.toml")
+    expected = OTHER_LICENCES.get(path, DEFAULT_LICENCE)
+    if licence != expected:
+        errors.append(f"needs '{SPDX} {expected}' in its header or in REUSE.toml, has {licence or 'none'}")
+    return errors
 def check_tree(root):
     listing = subprocess.run(["git", "-C", str(root), "ls-files", "-z"],
                              check=True, capture_output=True, text=True).stdout
     firmware = firmware_files(root)
+    sidecar = sidecar_notices(root)
     errors = []
     for path in filter(None, listing.split("\0")):
         file = root / path
@@ -102,7 +214,8 @@ def check_tree(root):
             continue
         data = file.read_bytes()
         found = (check_format(path, data) + check_boundary(path, data)
-                 + check_private(path, data, firmware) + check_actions(path, data))
+                 + check_private(path, data, firmware) + check_actions(path, data)
+                 + check_notices(path, data, sidecar))
         errors += [f"{path}: {error}" for error in found]
     return errors
 
