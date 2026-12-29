@@ -68,6 +68,9 @@ cp "$B/probe/build/sysroot" "$OUT/glacier/SYSROOT"
 discard "$B/probe"
 
 # Binary package name -> packaging directory, for dependency ordering and cache keys.
+# A rebuilt package gets the time of the commit that rebuilt it, so that APT
+# upgrades it. Cached packages keep the version they were built with.
+BUILD_STAMP=$(git -C "$ROOT" log -1 --format=%ct)
 declare -A PROVIDER=() KEY=() FAILED=()
 while read -r name _; do
   PROVIDER[$name]=$name
@@ -130,7 +133,7 @@ EOF
   local source
   source=$(sed -n 's/^Source: *//p' "$s/debian/control")
   cat > "$s/debian/changelog" <<EOF
-$source ($version+rosemary1) $DEBIAN_SUITE; urgency=medium
+$source ($version+rosemary$BUILD_STAMP) $DEBIAN_SUITE; urgency=medium
 
   * Built for rosemary from ${commit/#-/this repository}.
 
