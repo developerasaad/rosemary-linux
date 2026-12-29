@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 
-"""Inject taps into the touchscreen: tap.py X,Y [X,Y ...] in panel (portrait) pixels."""
+"""Inject touches: tap.py X,Y [X1,Y1:X2,Y2 ...] in panel (portrait) pixels.
+A pair joined by a colon is a swipe."""
 import glob
 import os
 import struct
@@ -24,17 +25,26 @@ def emit(etype, code, value):
     os.write(fd, struct.pack("llHHi", 0, 0, etype, code, value))
 
 
-for index, point in enumerate(sys.argv[1:]):
-    x, y = map(int, point.split(","))
-    emit(3, 47, 0)            # ABS_MT_SLOT
-    emit(3, 57, 1000 + index) # ABS_MT_TRACKING_ID
+def move(x, y):
     emit(3, 53, x)
     emit(3, 54, y)
-    emit(1, 330, 1)           # BTN_TOUCH
     emit(3, 0, x)
     emit(3, 1, y)
+
+
+for index, stroke in enumerate(sys.argv[1:]):
+    points = [tuple(map(int, p.split(","))) for p in stroke.split(":")]
+    emit(3, 47, 0)            # ABS_MT_SLOT
+    emit(3, 57, 1000 + index) # ABS_MT_TRACKING_ID
+    emit(1, 330, 1)           # BTN_TOUCH
+    move(*points[0])
     emit(0, 0, 0)
-    time.sleep(0.12)
+    for (x1, y1), (x2, y2) in zip(points, points[1:]):
+        for step in range(1, 21):
+            time.sleep(0.012)
+            move(x1 + (x2 - x1) * step // 20, y1 + (y2 - y1) * step // 20)
+            emit(0, 0, 0)
+    time.sleep(0.12 if len(points) == 1 else 0.02)
     emit(3, 57, -1)
     emit(1, 330, 0)
     emit(0, 0, 0)
