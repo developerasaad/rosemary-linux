@@ -15,5 +15,5 @@ Description: Qt bindings for libresource
 
 Package: libresourceqt6-dev
 Architecture: any
-Depends: libresourceqt6 (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, libresource-dev
+Depends: libresourceqt6 (= ${binary:Version}), ${misc:Depends}, qt6-base-dev, libresource-dev, libdbus-1-dev
 Description: Qt bindings for libresource (development files)

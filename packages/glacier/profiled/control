@@ -15,5 +15,5 @@ Description: Device profile daemon and library
 
 Package: profiled-dev
 Architecture: any
-Depends: profiled (= ${binary:Version}), ${misc:Depends}, libdbus-1-dev
+Depends: profiled (= ${binary:Version}), ${misc:Depends}, libdbus-1-dev, libglib2.0-dev
 Description: Device profile daemon and library (development files)
