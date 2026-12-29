@@ -13,7 +13,7 @@ discard "$w"
 mkdir -p "$w/build/repository"
 git -C "$ROOT" archive HEAD | tar -x -C "$w/build/repository"
 in_overlay "$w" "apt-get -qq update
-  apt-get -y --no-install-recommends install python3 git >/dev/null
+  apt-get -y --no-install-recommends install python3 python3-hypothesis git >/dev/null
   cd /build/repository
   python3 -B -m unittest discover -v -s Tests
   sh Tests/test_boot_update.sh"
