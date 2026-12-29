@@ -93,12 +93,17 @@ prepare() { # name url commit version license upstream
   local name=$1 url=$2 commit=$3 version=$4 license=${5//_/ } upstream=$6 w=$B/pkg/$1
   discard "$w"
   mkdir -p "$w/build"
-  fetch "$name" "$url" "$commit"
-  cp -a "$SRC/$name" "$w/build/src"
-  local s=$w/build/src
-  local date
-  date=$(git -C "$s" log -1 --format=%cD)
-  find "$s" -name .git -prune -exec rm -rf -- {} +
+  local s=$w/build/src date
+  if [ "$url" = local ]; then
+    mkdir -p "$s"
+    cp -a "$P/$name/root" "$s/"
+    date=$(git -C "$ROOT" log -1 --format=%cD -- "$P/$name")
+  else
+    fetch "$name" "$url" "$commit"
+    cp -a "$SRC/$name" "$s"
+    date=$(git -C "$s" log -1 --format=%cD)
+    find "$s" -name .git -prune -exec rm -rf -- {} +
+  fi
   if [ -d "$P/$name/patches" ]; then
     for f in "$P/$name"/patches/*.patch; do patch -s -d "$s" -p1 --no-backup-if-mismatch < "$f"; done
   fi
@@ -106,9 +111,12 @@ prepare() { # name url commit version license upstream
     rm -rf -- "$s/debian"
     mkdir -p "$s/debian/source"
     cp "$P/$name/control" "$P/$name/rules" "$P/common.mk" "$P/split.sh" "$s/debian/"
-    if [ -f "$P/$name/install.sh" ]; then cp "$P/$name/install.sh" "$s/debian/"; fi
+    local extra
+    for extra in install.sh postinst; do
+      if [ -f "$P/$name/$extra" ]; then cp "$P/$name/$extra" "$s/debian/"; fi
+    done
     echo '3.0 (native)' > "$s/debian/source/format"
-    cat > "$s/debian/copyright" <<EOF
+    [ "$url" = local ] || cat > "$s/debian/copyright" <<EOF
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Source: $url
 Comment: Built from commit $commit. Upstream's licence files are installed
@@ -124,7 +132,7 @@ EOF
   cat > "$s/debian/changelog" <<EOF
 $source ($version+rosemary1) $DEBIAN_SUITE; urgency=medium
 
-  * Upstream commit $commit built for rosemary.
+  * Built for rosemary from ${commit/#-/this repository}.
 
  -- rosemary-linux <root@localhost>  $date
 EOF
@@ -169,7 +177,8 @@ while IFS=$'\t' read -r name url commit version license upstream; do
   key=$({
     echo "$url $commit $version $license $upstream $SYSROOT_ID $depkeys"
     cat "$P/common.mk" "$P/split.sh"
-    [ ! -d "$P/$name" ] || (cd "$P/$name" && find . -type f | LC_ALL=C sort | xargs sha256sum)
+    [ ! -d "$P/$name" ] || (cd "$P/$name" && find . -type f | LC_ALL=C sort | xargs sha256sum &&
+      find . -type l -printf '%p %l\n' | LC_ALL=C sort)
   } | sha256sum | cut -c1-24)
   KEY[$name]=$key
   c=$CACHE/$name-$key

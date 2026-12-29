@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: rosemary-glacier
+Section: admin
+Priority: optional
+Maintainer: rosemary-linux <root@localhost>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+
+Package: rosemary-glacier
+Architecture: all
+Depends: ${misc:Depends},
+ glacier-home, nemo-mobile-session, glacier-settings, maliit-nemo-keyboard,
+ glacier-polkit-agent, xdg-desktop-portal-glacier, mce, upower,
+ pipewire-pulse, wireplumber, libgl1-mesa-dri, qt6-wayland, dbus-user-session,
+ fonts-open-sans, fonts-noto-color-emoji, adduser
+Description: Glacier session integration for the Redmi Note 10S (rosemary)
+ Compositor settings for the panel and GPU, the session user and a command to
+ switch between Glacier and the previous desktop.

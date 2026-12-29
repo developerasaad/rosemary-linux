@@ -1,0 +1,12 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+set -e
+# The compositor opens DRM and input devices directly.
+if [ "$1" = configure ] && user=$(getent passwd 1000 | cut -d: -f1) && [ -n "$user" ]; then
+	for group in video render input audio netdev; do
+		if getent group "$group" >/dev/null; then adduser --quiet "$user" "$group"; fi
+	done
+fi
+#DEBHELPER#
