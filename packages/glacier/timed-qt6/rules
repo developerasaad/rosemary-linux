@@ -10,4 +10,8 @@ execute_before_dh_auto_configure:
 	mkdir -p src/h/timed-qt6
 	ln -sf ../../lib/qmacro.h src/h/timed-qt6/
 
+# The D-Bus policy of a test fixture.
+execute_after_dh_auto_install:
+	rm -f debian/tmp/etc/dbus-1/system.d/org.fakeofono.conf
+
 include debian/common.mk
