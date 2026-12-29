@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Build Image.gz, DTB, modules and the Debian kernel package.
+# Build Image.gz, DTB, modules, the Debian kernel package and the reboot-mode
+# program of the test boot system.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
 TC=$TMP/cache/toolchain/$TOOLCHAIN
@@ -25,6 +26,11 @@ cp "$KOBJ/arch/arm64/boot/Image.gz" "$KOBJ/arch/arm64/boot/dts/$KERNEL_DTB" "$OU
 cp "$KOBJ/.config" "$OUT/kernel.config"
 rm -f -- "$OUT"/linux-image-*.deb
 cp "$TMP"/build/linux-image-*_arm64.deb "$OUT/"
+# Built here, with this kernel's nolibc and UAPI headers and the same compiler.
+k -s headers_install INSTALL_HDR_PATH="$TMP/build/uapi"
+"$TC/bin/clang" --target="$TARGET" -fuse-ld=lld -static -nostdlib -ffreestanding -Os \
+  -I"$TMP/build/uapi/include" -include "$KSRC/tools/include/nolibc/nolibc.h" \
+  -o "$OUT/reboot-mode" "$DEVICE_DIR/Boot/Testboot/reboot-mode.c"
 # Source revisions of this build. They stay with the outputs when those are cached.
 {
   echo "kernel $KERNEL_URL $KERNEL_COMMIT"

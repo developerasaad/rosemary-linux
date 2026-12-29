@@ -16,6 +16,6 @@ key() {
 }
 toolchain=$(key Toolchain/Kernel.lock Build/fetch.sh)
 kernel=$(key "$KERNEL_SOURCE" Toolchain/Kernel.lock "$device/$KERNEL_FRAGMENT" "$device/Device.toml" \
-  Build/common.sh Build/fetch.sh Build/kernel.sh Build/manifest.py)
+  "$device/Boot/Testboot/reboot-mode.c" Build/common.sh Build/fetch.sh Build/kernel.sh Build/manifest.py)
 echo "toolchain=toolchain-arm64-$toolchain"
 echo "kernel=kernel-arm64-$kernel"

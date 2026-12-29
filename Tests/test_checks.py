@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 """Run from the repository root: python3 -m unittest discover -s Tests"""
+import gzip
 import io
 import pathlib
 import subprocess
@@ -89,6 +90,75 @@ class PrivateTest(unittest.TestCase):
     def test_an_empty_artifact_directory_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertTrue(checks.check_artifacts([directory], FIRMWARE))
+
+
+class RootTest(unittest.TestCase):
+    def problems(self, files):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, data in files.items():
+                path = pathlib.Path(directory, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            return checks.check_root(directory, FIRMWARE)
+
+    def test_locked_accounts_and_public_files_pass(self):
+        self.assertEqual(self.problems({
+            "etc/shadow": b"root:*:1::::::\nuser:!:1::::::\n", "etc/passwd": b"root:x:0:0::/root:/bin/sh\n",
+            "usr/share/doc/key.pem": PRIVATE_KEY}), [])
+
+    def test_keys_passwords_and_private_files_fail(self):
+        for name, data in [
+            ("etc/shadow", b"root::1::::::\n"), ("etc/shadow", b"user:$6$salt$hash:1::::::\n"),
+            ("etc/passwd", b"root::0:0::/root:/bin/sh\n"), ("etc/ssh/ssh_host_rsa_key", b""),
+            ("root/.ssh/authorized_keys", b""), ("home/a/notes", PRIVATE_KEY),
+            ("etc/NetworkManager/system-connections/home.nmconnection", b""),
+            ("usr/lib/firmware/mediatek/mt6785/scp-ext.img", b""),
+        ]:
+            with self.subTest(name=name, data=data[:12]):
+                self.assertTrue(self.problems({name: data}))
+
+    def test_an_empty_tree_fails(self):
+        self.assertTrue(self.problems({}))
+
+
+def cpio(files):
+    """A newc archive of regular files."""
+    data = b""
+    for name, content in [*files.items(), ("TRAILER!!!", b"")]:
+        fields = [0, 0o100644, 0, 0, 1, 0, len(content), 0, 0, 0, 0, len(name) + 1, 0]
+        data += b"070701" + b"".join(b"%08X" % field for field in fields) + name.encode() + b"\0"
+        data += b"\0" * (-len(data) % 4) + content
+        data += b"\0" * (-len(data) % 4)
+    return data
+
+
+def boot_image(ramdisk):
+    words = {8: 4, 16: len(ramdisk), 36: 2048, 40: 2}
+    header = bytearray(2048)
+    header[:8] = b"ANDROID!"
+    for offset, value in words.items():
+        header[offset:offset + 4] = value.to_bytes(4, "little")
+    return bytes(header) + b"kern".ljust(2048, b"\0") + ramdisk
+
+
+class BootImageTest(unittest.TestCase):
+    def problems(self, data):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "boot.img")
+            path.write_bytes(data)
+            return checks.check_bootimg(path, FIRMWARE)
+
+    def test_a_ramdisk_without_keys_passes(self):
+        archive = cpio({"etc/passwd": b"root:x:0:0::/root:/bin/sh\n", "init": b"#!/bin/sh\n"})
+        for ramdisk in [archive, gzip.compress(archive), cpio({"a": b"b"}) + gzip.compress(archive)]:
+            self.assertEqual(self.problems(boot_image(ramdisk)), [])
+
+    def test_keys_and_unreadable_images_fail(self):
+        key = gzip.compress(cpio({"root/.ssh/authorized_keys": b"ssh-ed25519 x\n"}))
+        for data in [boot_image(key), boot_image(cpio({"a": b""}) + key), boot_image(b"not cpio"),
+                     boot_image(cpio({"../a": b""})), b"not an image"]:
+            with self.subTest(data=data[-40:]):
+                self.assertTrue(self.problems(data))
 
 
 class ActionsTest(unittest.TestCase):

@@ -4,7 +4,7 @@
 #
 # check-rootfs.sh: check that the kernel and device packages installed in
 # out/rootfs-core.tar.zst and that the boot image was built from them. Writes
-# out/boot-core.img and out/rootfs-core.packages.
+# out/boot.img and out/rootfs-core.packages.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 NAME=veyrune-device-$DEVICE_CODENAME
@@ -28,11 +28,14 @@ audit=$(sudo chroot "$W" dpkg --audit)
 changed=$(sudo chroot "$W" dpkg --verify "$NAME")
 [ -z "$changed" ] || fail "installed files differ from the package: $changed"
 # One unit per call: with several, is-enabled succeeds if any one is enabled.
-for unit in ssh-hostkeys.service rosemary-usb-gadget.service systemd-networkd.service; do
+for unit in ssh-hostkeys.service rosemary-usb-gadget.service rosemary-provision.socket systemd-networkd.service; do
   sudo systemctl --root="$W" is-enabled --quiet "$unit" || fail "$unit is not enabled"
 done
-sudo awk -F: '$1 == "root" && $2 ~ /^[*!]/ {locked = 1} END {exit !locked}' "$W/etc/shadow" ||
-  fail "root has a usable or empty password"
+# A unit ordering cycle would make systemd drop a job at boot, such as the socket.
+# Only the cycle is judged: the exit status also covers unrelated warnings of Debian units.
+report=$(sudo systemd-analyze verify --root="$W" --man=no multi-user.target rosemary-provision.socket 2>&1) || true
+echo "$report"
+! grep -qi 'ordering cycle' <<<"$report" || fail "unit ordering cycle"
 
 # The boot image must hold the installed kernel, initramfs, DTB and command line.
 sudo python3 - "$W" "$KERNEL_DTB" <<'EOF'
@@ -56,7 +59,7 @@ for part in [kernel, root / f"boot/initrd.img-{release}",
 print(f"boot image: {len(image)} bytes, kernel {release}")
 EOF
 
-cp "$W/boot/rosemary-boot.img" "$OUT/boot-core.img"
+cp "$W/boot/rosemary-boot.img" "$OUT/boot.img"
 # shellcheck disable=SC2016
 query '${Package}\t${Version}\t${Architecture}\n' > "$OUT/rootfs-core.packages"
 echo "OK: root file system"

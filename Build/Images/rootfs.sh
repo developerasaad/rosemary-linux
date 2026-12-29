@@ -6,7 +6,8 @@
 # shellcheck disable=SC2016
 # rootfs.sh: Debian arm64 root file system of the base system, kernel and device
 # support, as out/rootfs-core.tar.zst.
-# Holds nothing private; image.sh adds firmware, SSH key and account.
+# Holds nothing private: the Installer copies firmware, SSH key and account to the
+# phone.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 KDEB=$(ls "$OUT"/linux-image-*_arm64.deb)
@@ -24,7 +25,7 @@ HOOKS=(
   'chroot "$1" dpkg --force-confnew -i /tmp/device.deb'
   "upload $KDEB /tmp/kernel.deb"
   'chroot "$1" dpkg -i /tmp/kernel.deb'
-  'chroot "$1" systemctl enable ssh-hostkeys.service rosemary-usb-gadget.service systemd-networkd.service'
+  'chroot "$1" systemctl enable ssh-hostkeys.service rosemary-usb-gadget.service rosemary-provision.socket systemd-networkd.service'
   'chroot "$1" systemctl mask systemd-networkd-wait-online.service'
   'chroot "$1" update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream'
   'rm "$1/tmp/device.deb" "$1/tmp/kernel.deb"'

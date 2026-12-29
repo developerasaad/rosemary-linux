@@ -7,13 +7,20 @@
 checks.py tree              formatting, device boundary, private files, action pins
                             and licensing notices, over the files tracked by git
 checks.py artifacts PATH... no private files inside the artifacts under PATH
+checks.py root DIRECTORY    no private files, keys or passwords in a file system
+                            tree that goes into a flashable image
+checks.py bootimg IMAGE...  the same for the ramdisk of an Android boot image
 """
 import contextlib
+import gzip
+import os
 import pathlib
 import re
+import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -236,11 +243,100 @@ def check_artifacts(paths, firmware):
     return errors
 
 
+def check_root(root, firmware):
+    """A file system tree of an image. Run as root, so that every file is readable."""
+    root = pathlib.Path(root)
+    errors, seen = [], 0
+    for directory, _, names in os.walk(root, onerror=lambda error: errors.append(str(error))):
+        for name in names:
+            file = pathlib.Path(directory, name)
+            path = file.relative_to(root).as_posix()
+            seen += 1
+            if why := private_member(path, firmware):
+                errors.append(f"{path} {why}")
+            if path.startswith("etc/NetworkManager/system-connections/"):
+                errors.append(f"{path} is a stored network connection")
+            # Configuration, home directories and state; /usr holds examples.
+            if path.startswith(("etc/", "root/", "home/", "var/")) and not file.is_symlink() and file.is_file():
+                data = file.read_bytes()
+                errors += [f"{path} contains {what}" for what, pattern in SECRETS if pattern.search(data)]
+    if not seen:
+        return [f"{root} is empty"]
+    for file, usable in (("etc/shadow", lambda field: not field.startswith(("!", "*"))),
+                         ("etc/passwd", lambda field: field == "")):
+        if (root / file).is_file():
+            for line in (root / file).read_text("utf-8").splitlines():
+                account, field = line.split(":")[:2]
+                if usable(field):
+                    errors.append(f"{file}: {account} has a usable or empty password")
+    return errors
+
+
+def cpio_members(data):
+    """(path, content) of the regular files in an initramfs: newc cpio archives,
+    one after another, each optionally compressed with gzip or zstd."""
+    while data := data.lstrip(b"\0"):
+        if data.startswith(b"\x1f\x8b"):
+            data = gzip.decompress(data)
+            continue
+        if data.startswith(b"\x28\xb5\x2f\xfd"):
+            data = subprocess.run(["zstd", "-q", "-dc"], input=data, check=True, capture_output=True).stdout
+            continue
+        offset = 0
+        while True:
+            header = data[offset:offset + 110]
+            if len(header) != 110 or header[:6] not in (b"070701", b"070702"):
+                raise ValueError("not a cpio archive")
+            field = lambda index: int(header[6 + 8 * index:14 + 8 * index], 16)
+            mode, size, name_size = field(1), field(6), field(11)
+            name = data[offset + 110:offset + 110 + name_size - 1].decode("utf-8", "replace")
+            start = (offset + 110 + name_size + 3) & ~3
+            offset = (start + size + 3) & ~3
+            if name == "TRAILER!!!":
+                break
+            if stat.S_ISREG(mode):
+                yield name, data[start:start + size]
+        data = data[offset:]
+
+
+def check_bootimg(path, firmware):
+    """An Android boot image with a version 2 header, and its ramdisk."""
+    image = pathlib.Path(path).read_bytes()
+    word = lambda offset: int.from_bytes(image[offset:offset + 4], "little")
+    if image[:8] != b"ANDROID!" or word(40) != 2:
+        return ["not an Android boot image with header version 2"]
+    if len(image) > 64 * 1024 * 1024:
+        return ["larger than the boot partition"]
+    kernel, ramdisk, page = word(8), word(16), word(36)
+    if not (page and kernel and ramdisk):
+        return ["no kernel or ramdisk"]
+    start = page * (1 + (kernel + page - 1) // page)
+    if start + ramdisk > len(image):
+        return ["the ramdisk is truncated"]
+    with tempfile.TemporaryDirectory() as directory:
+        try:
+            for name, content in cpio_members(image[start:start + ramdisk]):
+                member = pathlib.PurePosixPath(name)
+                if member.is_absolute() or ".." in member.parts:
+                    return [f"the ramdisk has an unsafe path: {name}"]
+                target = pathlib.Path(directory, member)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            return [f"cannot read the ramdisk: {error}"]
+        return check_root(directory, firmware)
+
+
 def main(argv):
     if argv[1:] == ["tree"]:
         errors = check_tree(ROOT)
     elif len(argv) > 2 and argv[1] == "artifacts":
         errors = check_artifacts(argv[2:], firmware_files(ROOT))
+    elif len(argv) == 3 and argv[1] == "root":
+        errors = check_root(argv[2], firmware_files(ROOT))
+    elif len(argv) > 2 and argv[1] == "bootimg":
+        firmware = firmware_files(ROOT)
+        errors = [f"{path}: {error}" for path in argv[2:] for error in check_bootimg(path, firmware)]
     else:
         print(__doc__, file=sys.stderr)
         return 2

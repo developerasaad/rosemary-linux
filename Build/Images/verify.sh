@@ -2,31 +2,35 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# verify.sh: offline checks of the built images. It does not
-# replace booting them on the phone.
+# verify.sh: offline checks of the flashable images in out/release/image, the set
+# that is uploaded. Their contents must hold no key, password or private input.
+# It does not replace booting them on the phone.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
+I=$OUT/release/image
+(cd "$I" && sha256sum --quiet -c SHA256SUMS) || fail checksums
+W=$(sudo mktemp -d -p "$TMP/build" verify.XXXXXX)
+sudo chown "$(id -u):$(id -g)" "$W"
+cleanup() {
+  ! mountpoint -q "$W/userdata" || sudo umount "$W/userdata"
+  sudo rm -rf --one-file-system -- "$W"
+}
+trap cleanup EXIT
+# Boot images: header, size and every file of the ramdisk.
+python3 -B "$ROOT/Build/checks.py" bootimg "$I/boot.img" "$I/testboot.img" || fail "boot images"
 
-(cd "$OUT" && sha256sum --quiet -c SHA256SUMS) || fail checksums
-[ "$(head -c 8 "$OUT/boot-core.img")" = 'ANDROID!' ] || fail "boot image header"
-
-RAW=$TMP/build/verify.raw
-simg2img "$OUT/userdata-core.img" "$RAW"
+# userdata: a clean file system with the expected label and contents.
+RAW=$W/userdata.raw
+simg2img "$I/userdata.img" "$RAW"
 /usr/sbin/e2fsck -fn "$RAW" >/dev/null || fail "file system check"
-fs() { /usr/sbin/debugfs -R "$1" "$RAW" 2>/dev/null; }
-has() { fs "stat $1" | grep -q '^Inode:' || fail "missing $1"; }
-
-has /usr/sbin/rosemary-boot-update
-has /usr/share/alsa/ucm2/conf.d/mt6785_mt6359/mt6785_mt6359.conf
-has /root/.ssh/authorized_keys
-has /usr/lib/firmware/mediatek/mt6785/scp-ext.img
-fs "ls -p /etc/ssh" | grep -q ssh_host_ && fail "image contains SSH host keys"
-fs "cat /etc/shadow" | grep -q '^root:\$' && fail "root has a password"
-status=$(fs "cat /var/lib/dpkg/status")
-installed() { awk -v p="$1" '$1=="Package:"{f=$2==p} f && $1=="Version:"{print $2}' <<<"$status"; }
-[ -n "$(installed "veyrune-device-$DEVICE_CODENAME")" ] || fail "device package not installed"
-rm -- "$RAW"
-
-git -C "$ROOT" ls-files | grep -Eq '^(private|out|\.temporary)/|\.img$' && fail "private or generated files are tracked by git"
-echo "OK: images pass offline checks"
+[ "$(/usr/sbin/blkid -o value -s LABEL "$RAW")" = rosemary-root ] || fail "file system label"
+mkdir "$W/userdata"
+sudo mount -o ro,loop,noload "$RAW" "$W/userdata"
+sudo python3 -B "$ROOT/Build/checks.py" root "$W/userdata" || fail "userdata.img holds private data or passwords"
+# shellcheck disable=SC2016 # dpkg-query expands the format
+status=$(dpkg-query --admindir="$W/userdata/var/lib/dpkg" -W -f '${db:Status-Abbrev}' "veyrune-device-$DEVICE_CODENAME")
+[[ $status == ii* ]] || fail "device package not installed"
+[ -L "$W/userdata/etc/systemd/system/multi-user.target.wants/rosemary-provision.socket" ] ||
+  fail "key provisioning is not enabled"
+echo "OK: userdata.img"

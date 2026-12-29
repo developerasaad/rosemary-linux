@@ -57,6 +57,7 @@ jobs:
             out/*.dtb
             out/kernel.config
             out/kernel.SOURCES
+            out/reboot-mode
           key: ${{ steps.key.outputs.kernel }}
       - if: steps.kernel.outputs.cache-hit != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -127,7 +128,12 @@ jobs:
           merge-multiple: true
       - run: Build/Images/rootfs.sh
       - run: Build/Images/check-rootfs.sh
+      - run: Build/Images/image.sh
+      - run: Build/Images/testboot.sh
       - run: Build/artifacts.sh
+      - run: Build/Images/verify.sh
+      - name: Installer against the built root file system
+        run: Tests/test_installer.sh
       # The only publishable artifacts. They exist only if every job passed.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -142,7 +148,8 @@ jobs:
           path: out/release/image/
           if-no-files-found: error
           retention-days: 7
-          compression-level: 0
+          # The sparse userdata image compresses well.
+          compression-level: 6
 
   publish:
     needs: image

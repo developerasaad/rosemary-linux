@@ -8,7 +8,7 @@ set -euo pipefail
 case ${1:?lint|kernel|image} in
   lint) packages=(shellcheck) ;;
   kernel) packages=(bc bison flex libssl-dev libelf-dev libdw-dev debhelper kmod cpio rsync device-tree-compiler) ;;
-  image) packages=(mmdebstrap debian-archive-keyring zstd) ;;
+  image) packages=(mmdebstrap debian-archive-keyring zstd mkbootimg android-sdk-libsparse-utils cpio kmod) ;;
   *) echo "unknown package set $1" >&2; exit 1 ;;
 esac
 cd "$(dirname "$0")/.."

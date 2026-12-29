@@ -54,6 +54,7 @@ A capability is Verified only when it was observed on the phone.
 | Backlight brightness control | no recorded test |
 | Camera, NFC, FM radio | not attempted |
 | CI-built kernel and images | built, never booted |
+| Installer and key provisioning | run in CI against the image's file system, never against the phone |
 
 ## Not working
 
@@ -91,8 +92,15 @@ Hold Power + Volume Down for Fastboot, then flash the saved working boot image:
 make first. It also restores the kernel modules, which a newer kernel package
 with the same release name (`7.4.0-rosemary`) overwrites.
 
-`out/testboot.img`, flashed to `boot_a` the same way, starts a system in RAM with
-USB SSH that returns to Fastboot after 10 minutes unless `/run/keep` exists.
+`Installer/Snapshot.sh` saves further recovery sets under
+`private/recovery/snapshots/`, each with its restore commands in `RESTORE.txt`.
+
+The CI `testboot.img`, flashed to `boot_a` the same way, starts a system in RAM
+that returns to Fastboot after 10 minutes unless `/run/keep` exists. It holds no
+SSH key: run `Installer/Provision.sh --key-only` over the USB cable, then connect
+as `root@172.16.42.1`. Neither this image nor the key transfer has been run on
+the phone. Until it has, the fallback that was built with the key is the earlier
+`out/testboot.img` on the Mac, where one is still kept.
 
 ## Open
 
