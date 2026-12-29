@@ -29,8 +29,12 @@ phone "echo 'deb [trusted=yes] file:$dest ./' >/etc/apt/sources.list.d/rosemary-
 phone "[ -f /var/lib/rosemary/packages.before-glacier ] ||
   { mkdir -p /var/lib/rosemary && dpkg-query -W -f '\${Package}\n' >/var/lib/rosemary/packages.before-glacier; }"
 
+# Name the packages already installed from this set too: APT would otherwise keep
+# an older build that still satisfies the dependencies.
+set="rosemary-glacier $(phone "sed -n 's/^Package: //p' $dest/Packages | xargs dpkg-query -W -f '\${db:Status-Abbrev} \${Package}\n' 2>/dev/null | awk '\$1 == \"ii\" {print \$2}' | tr '\n' ' '")"
+
 echo "== planned changes"
-plan=$(phone "apt-get -s --no-install-recommends install rosemary-glacier")
+plan=$(phone "apt-get -s --no-install-recommends install $set")
 printf '%s\n' "$plan" | grep -E '^(Remv|Inst)' | awk '{print $1}' | sort | uniq -c
 echo "upgrades of installed packages:"
 printf '%s\n' "$plan" | grep -E '^Inst [^ ]+ \[' | awk '{print "  "$2, $3}' || true
@@ -40,5 +44,8 @@ if printf '%s\n' "$plan" | grep -q '^Remv'; then
   exit 1
 fi
 [ -z "$plan_only" ] || exit 0
-phone "DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends install rosemary-glacier"
+phone "DEBIAN_FRONTEND=noninteractive apt-get -y --no-install-recommends install $set"
+# Naming them above marked them manual; only rosemary-glacier should be, so that
+# removing it and running autoremove takes the rest along.
+phone "apt-mark auto ${set#rosemary-glacier } >/dev/null"
 echo "installed. Try it with: ssh root@$host rosemary-session try glacier"
