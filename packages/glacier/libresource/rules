@@ -9,4 +9,11 @@
 execute_before_dh_autoreconf:
 	dpkg-parsechangelog -SVersion | cut -d+ -f1 > .tarball-version
 
+# Only the libraries: the example programs do not link with --as-needed.
+override_dh_auto_build:
+	dh_auto_build -- SUBDIRS="dbus-gmain src"
+
+override_dh_auto_install:
+	dh_auto_install -- SUBDIRS="dbus-gmain src"
+
 include debian/common.mk

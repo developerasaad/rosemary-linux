@@ -10,5 +10,5 @@ Homepage: https://github.com/sailfishos/usb-moded
 
 Package: usb-moded-headers
 Architecture: any
-Depends: ${misc:Depends}
+Depends: ${misc:Depends}, libdbus-1-dev
 Description: usb-moded D-Bus API headers (the daemon is not packaged)

@@ -5,4 +5,9 @@
 %:
 	dh $@ --buildsystem=qmake6
 
+# qmake does not create the forwarding header the sources include.
+execute_before_dh_auto_configure:
+	mkdir -p src/h/timed-qt6
+	ln -sf ../../lib/qmacro.h src/h/timed-qt6/
+
 include debian/common.mk
