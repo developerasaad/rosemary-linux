@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+[device]
+manufacturer = "Xiaomi"
+name = "Redmi Note 10S"
+codename = "rosemary"
+compatible = "xiaomi,rosemary"
+architecture = "arm64"
+
+[kernel]
+source = "Kernel/Mt6785"
+defconfig = "configs/mt6785-rosemary.config"
+fragment = "Kernel.config"
+dtb = "mediatek/mt6785-xiaomi-rosemary.dtb"
+
+[boot]
+format = "android-v2"
+partition = "boot_a"
+fastboot_product = "secret"
+slot = "a"
+writable = ["boot_a", "userdata"]
+
+[system]
+packages = ["veyrune-device-rosemary"]
+firmware = "Firmware.list"
+scale = 2.75

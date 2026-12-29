@@ -8,6 +8,7 @@
 #   cutefish-compositor  upstream compositor plus the touch keyboard patch (arm64)
 # The arm64 packages are compiled in a Debian arm64 build root through qemu-user.
 . "$(dirname "$0")/common.sh"
+. "$ROOT/packages/cutefish.lock"
 DEVICE_VERSION=1.0
 KEYBOARD_VERSION=1.0
 CSRC=$TMP/src/cutefish-compositor

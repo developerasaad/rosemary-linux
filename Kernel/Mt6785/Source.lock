@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Pinned kernel source, sourced by the build scripts.
+KERNEL_URL=https://github.com/mkukuruza/mt6785-linux
+# tag v0.4.0, Linux 7.4
+KERNEL_COMMIT=ebedcb90c6799a9fd3d952d3be14a0125044514d

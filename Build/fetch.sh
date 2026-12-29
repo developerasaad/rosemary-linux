@@ -8,7 +8,7 @@
 if [ "$(git -C "$KSRC" rev-parse HEAD)" != "$KERNEL_COMMIT" ] || [ ! -f "$KSRC/Makefile" ]; then
   git -C "$KSRC" checkout -q "$KERNEL_COMMIT"
 fi
-for p in "$ROOT"/Kernel/Mt6785/Patches/*.patch; do
+for p in "$ROOT/$KERNEL_SOURCE"/Patches/*.patch; do
   git -C "$KSRC" apply --reverse --check "$p" 2>/dev/null || git -C "$KSRC" apply "$p"
 done
 
@@ -17,7 +17,7 @@ if [ "${1:-}" != sources ]; then
 cd "$TMP/cache"
 if [ ! -x "toolchain/$TOOLCHAIN/bin/clang" ]; then
   curl -fSL -C - -O "$TOOLCHAIN_URL/$TOOLCHAIN.tar.xz"
-  curl -fsSL "$TOOLCHAIN_URL/sha256sums.asc" | grep " $TOOLCHAIN.tar.xz\$" | sha256sum -c
+  echo "$TOOLCHAIN_SHA256  $TOOLCHAIN.tar.xz" | sha256sum -c
   mkdir -p toolchain && tar -C toolchain -xf "$TOOLCHAIN.tar.xz"
 fi
 if [ ! -x "bindgen/bin/bindgen" ]; then
@@ -29,6 +29,7 @@ fi
 
 # Cutefish sources for the patched compositor. The package build reads the
 # pinned commit only, so local edits in the checkout do not matter.
+. "$ROOT/packages/cutefish.lock"
 checkout() {
   [ -d "$1/.git" ] || git clone -q --no-checkout "$2" "$1"
   if [ "$(git -C "$1" rev-parse HEAD)" != "$3" ] || [ -z "$(ls "$1")" ]; then

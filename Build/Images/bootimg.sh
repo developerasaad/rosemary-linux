@@ -4,7 +4,7 @@
 #
 # bootimg.sh RAMDISK OUTPUT: header v2 image with the address layout of the stock boot_a.
 . "$(dirname "$0")/../common.sh"
-DTB=${DTB:-$OUT/mt6785-xiaomi-rosemary.dtb}
+DTB=${DTB:-$OUT/${KERNEL_DTB##*/}}
 # LK merges the dtbo partition into this DTB and refuses to boot if that fails,
 # so check the merge here. .temporary/diag/dtbo0.dtbo is entry 0 of the dtbo partition.
 DTBO=$TMP/diag/dtbo0.dtbo

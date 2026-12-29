@@ -12,10 +12,10 @@ Redmi Note 10S (rosemary). No Android userspace.
 
 | Path | Contents |
 |---|---|
-| `sources.lock` | pinned kernel, toolchain and Cutefish sources |
+| `Toolchain/` | pinned kernel host tools and Debian sysroot |
 | `Build/` | build scripts run by GitHub Actions |
-| `Kernel/Mt6785/` | kernel patches |
-| `Devices/Xiaomi/Rosemary/` | kernel config fragment, device support files, test boot system |
+| `Kernel/Mt6785/` | pinned kernel source and patches |
+| `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
 | `packages/` | desktop package list, keyboard, compositor patch |
 | `device/desktop/` | Cutefish APT source and pin |
 | `Installer/` | host-side deployment scripts |

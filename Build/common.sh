@@ -3,10 +3,15 @@
 
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-. "$ROOT/sources.lock"
 TMP=$ROOT/.temporary
 OUT=$ROOT/out
 DEVICE_DIR=$ROOT/Devices/Xiaomi/Rosemary
+# A separate assignment, so that a bad profile stops the script.
+profile=$(python3 "$ROOT/Build/manifest.py" "$DEVICE_DIR/Device.toml")
+eval "$profile"
+. "$ROOT/$KERNEL_SOURCE/Source.lock"
+. "$ROOT/Toolchain/Kernel.lock"
+. "$ROOT/Toolchain/Sysroots/Trixie.lock"
 KSRC=$TMP/src/mt6785-linux
 KOBJ=$TMP/build/kernel
 export TMPDIR=$TMP/tmp

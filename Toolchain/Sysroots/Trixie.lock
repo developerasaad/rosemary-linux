@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Debian 13 arm64 sysroot, sourced by the build scripts.
+TARGET=aarch64-linux-gnu
+DEBIAN_SUITE=trixie
+# snapshot.debian.org timestamp for build roots.
+DEBIAN_SNAPSHOT=20261229T000000Z
+# Archive that images are assembled from and that installed systems keep using.
+DEBIAN_MIRROR=http://deb.debian.org/debian

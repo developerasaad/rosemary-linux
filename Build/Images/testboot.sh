@@ -23,7 +23,7 @@ mkdir -p "$R"/{bin,proc,sys,dev,tmp,run,etc,lib,root/.ssh,usr/sbin,usr/lib/aarch
 cp "$EXT/usr/bin/busybox" "$R/bin/"
 TC=$TMP/cache/toolchain/$TOOLCHAIN/bin
 [ -d "$TMP/build/uapi/include" ] || make -s -C "$KSRC" ARCH=arm64 LLVM="$TC/" O="$TMP/build/uapi-obj" INSTALL_HDR_PATH="$TMP/build/uapi" headers_install
-"$TC/clang" --target=aarch64-linux-gnu -fuse-ld=lld -static -nostdlib -ffreestanding -Os \
+"$TC/clang" --target="$TARGET" -fuse-ld=lld -static -nostdlib -ffreestanding -Os \
   -I"$TMP/build/uapi/include" -include "$KSRC/tools/include/nolibc/nolibc.h" \
   -o "$R/bin/reboot-mode" "$DEVICE_DIR/Boot/Testboot/reboot-mode.c"
 cp "$EXT/usr/sbin/dropbear" "$R/usr/sbin/"

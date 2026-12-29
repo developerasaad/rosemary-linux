@@ -34,7 +34,7 @@ jobs:
           path: |
             .temporary/cache/toolchain
             .temporary/cache/bindgen
-          key: toolchain-arm64-${{ hashFiles('sources.lock') }}
+          key: toolchain-arm64-${{ hashFiles('Toolchain/Kernel.lock') }}
       - run: Build/fetch.sh
       - run: Build/kernel.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

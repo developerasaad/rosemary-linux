@@ -5,6 +5,7 @@
 # rootfs.sh [core|desktop]: Debian arm64 root filesystem.
 # Holds nothing private; image.sh adds firmware, SSH key and account.
 . "$(dirname "$0")/../common.sh"
+. "$ROOT/packages/cutefish.lock"
 PROFILE=${1:-desktop}
 case $PROFILE in core | desktop) ;; *) echo "unknown profile $PROFILE" >&2; exit 1 ;; esac
 KDEB=$(ls "$OUT"/linux-image-*_arm64.deb)

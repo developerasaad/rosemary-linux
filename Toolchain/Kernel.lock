@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Kernel host tools for an aarch64 build host, sourced by the build scripts.
+TOOLCHAIN=llvm-23.1.7-rust-1.100.1-aarch64
+TOOLCHAIN_URL=https://mirrors.edge.kernel.org/pub/tools/llvm/rust/files
+# From sha256sums.asc beside the archive.
+TOOLCHAIN_SHA256=a25b1b0e06a06ef5be944068ebc0e7afd71942d76201a8cbeefac43786f711df
+BINDGEN_VERSION=0.72.1

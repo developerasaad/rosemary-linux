@@ -5,6 +5,7 @@
 # verify.sh [core|desktop]: offline checks of the built images. It does not
 # replace booting them on the phone.
 . "$(dirname "$0")/../common.sh"
+. "$ROOT/packages/cutefish.lock"
 PROFILE=${1:-desktop}
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
