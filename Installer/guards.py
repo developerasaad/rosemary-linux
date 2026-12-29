@@ -35,9 +35,12 @@ def partition_allowed(name, writable):
 def parse_plan(text):
     """(installed, removed) package names of an `apt-get -s` run.
 
-    Raises ValueError if the text is not a complete plan: no summary line, or
-    action lines that do not add up to it.
+    Raises ValueError if the text is not a complete plan: cut inside a line, no
+    summary line, or action lines that do not add up to it.
     """
+    # A cut inside a line can shorten a package name to a declared one.
+    if not text.endswith("\n"):
+        raise ValueError("not a complete apt-get simulation: the last line is cut off")
     summaries, installed, removed = [], [], []
     for line in text.split("\n"):
         if found := SUMMARY.fullmatch(line):
@@ -68,19 +71,24 @@ def boot_affecting(text, supplied):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog="guards.py", allow_abbrev=False)
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("removals").add_argument("--declared", action="append", default=[])
-    commands.add_parser("boot").add_argument("--supplied", action="append", default=[])
-    partition = commands.add_parser("partition")
-    partition.add_argument("name")
-    partition.add_argument("writable", nargs="+")
-    args = parser.parse_args(argv[1:])
-    if args.command == "partition":
-        if partition_allowed(args.name, args.writable):
+    # NAME and WRITABLE are data. argparse would read "-h" as an option and "--"
+    # as a separator, and so permit a name that is not listed.
+    if argv[1:2] == ["partition"]:
+        if len(argv) < 4:
+            print("usage: guards.py partition NAME WRITABLE...", file=sys.stderr)
+            return 2
+        name, writable = argv[2], argv[3:]
+        if partition_allowed(name, writable):
             return 0
-        print(f"refusing to write partition {args.name!r}", file=sys.stderr)
+        print(f"refusing to write partition {name!r}", file=sys.stderr)
         return 1
+    # Exit status 0 means "allowed", so there is no help option: it exits 0.
+    options = {"add_help": False, "allow_abbrev": False}
+    parser = argparse.ArgumentParser(prog="guards.py", **options)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("removals", **options).add_argument("--declared", action="append", default=[])
+    commands.add_parser("boot", **options).add_argument("--supplied", action="append", default=[])
+    args = parser.parse_args(argv[1:])
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
     try:
         if args.command == "removals":
