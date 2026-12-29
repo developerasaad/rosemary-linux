@@ -8,6 +8,7 @@
 #   out/userdata-PROFILE.img  Android sparse ext4 image for userdata (grown on first boot)
 # Optional private/account (one line, "name:password-hash") creates a sudo user.
 # Make the hash with: openssl passwd -6
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 PROFILE=${1:-desktop}
 KEY=$ROOT/private/dev_ed25519.pub
@@ -34,7 +35,7 @@ else
   echo "note: no private/account; the image has no desktop user (create one over SSH)" >&2
 fi
 
-sudo cat "$S/boot/rosemary-boot.img" > "$OUT/boot-$PROFILE.img"
+cp "$S/boot/rosemary-boot.img" "$OUT/boot-$PROFILE.img"
 # Room for the content plus a third, at least 2 GiB.
 size=$(($(sudo du -sm "$S" | cut -f1) * 4 / 3 + 1))
 [ "$size" -ge 2048 ] || size=2048

@@ -10,7 +10,10 @@ R=out/release
 for d in "$R/packages" "$R/image"; do (cd "$d" && sha256sum --quiet -c SHA256SUMS); done
 assets=$R/assets
 mkdir "$assets"
-cp "$R"/packages/* "$R"/image/* "$assets/"
+# Two calls, because one cp refuses names that both directories have. The image's
+# SOURCES holds everything in the packages' one.
+cp "$R"/packages/* "$assets/"
+cp "$R"/image/* "$assets/"
 (cd "$assets" && rm SHA256SUMS && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
 tag=veyrune-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER:?}
 gh release create "$tag" --prerelease --target "${GITHUB_SHA:?}" --title "$tag" \

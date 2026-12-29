@@ -6,6 +6,7 @@
 # architecture, the host package versions and the content of every tracked input,
 # which includes the source revision, patches, configuration and build scripts.
 # Run host-packages.sh first.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
 host=$TMP/host-packages
 [ -f "$host" ] || { echo "run Build/host-packages.sh kernel first" >&2; exit 1; }

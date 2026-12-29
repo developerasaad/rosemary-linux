@@ -4,6 +4,7 @@
 #
 # check.sh DEB: ownership, permissions, conffiles and maintainer scripts of a
 # built package.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 deb=${1:?package}
 name=$(dpkg-deb -f "$deb" Package)

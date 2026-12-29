@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Fetch the pinned kernel source and toolchain.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
 [ -d "$KSRC/.git" ] || git clone --filter=blob:none --no-checkout "$KERNEL_URL" "$KSRC"
 if [ "$(git -C "$KSRC" rev-parse HEAD)" != "$KERNEL_COMMIT" ] || [ ! -f "$KSRC/Makefile" ]; then

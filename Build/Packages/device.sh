@@ -4,6 +4,7 @@
 #
 # device.sh SOURCE_DIR: stage the source tree of the device support package. The
 # audio profile comes from the patched kernel tree.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 S=${1:?source directory}
 NAME=veyrune-device-$DEVICE_CODENAME

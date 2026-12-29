@@ -6,7 +6,9 @@
 #   rosemary-keyboard    floating PC keyboard (arm64)
 #   cutefish-compositor  upstream compositor plus the touch keyboard patch (arm64)
 # They are compiled in a Debian arm64 build root.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
+# shellcheck source=packages/cutefish.lock
 . "$ROOT/packages/cutefish.lock"
 KEYBOARD_VERSION=1.0
 CSRC=$TMP/src/cutefish-compositor

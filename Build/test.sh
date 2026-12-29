@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Run the repository's tests inside the trixie arm64 build root.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
+# shellcheck source=Build/Packages/overlay.sh
 . "$ROOT/Build/Packages/overlay.sh"
 make_base
 w=$PKG_BUILD/test

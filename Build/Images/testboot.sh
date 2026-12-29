@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Test boot image: kernel plus a small initramfs that runs from RAM.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 EXT=$TMP/build/testboot-extract
 R=$TMP/build/testboot-root

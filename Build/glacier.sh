@@ -9,6 +9,7 @@
 # Each package is built in a throw-away overlay of a clean Debian build root, so
 # only its declared build dependencies are present. Packages whose inputs did not
 # change are taken from .temporary/cache/glacier.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
 [ "$(uname -m)" = aarch64 ] || { echo "glacier.sh needs a native arm64 host" >&2; exit 1; }
 

@@ -5,6 +5,7 @@
 # check-rootfs.sh PROFILE: check that the kernel and device packages installed in
 # out/rootfs-PROFILE.tar.zst and that the boot image was built from them. Writes
 # out/boot-PROFILE.img and out/rootfs-PROFILE.packages.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 PROFILE=${1:?profile}
 NAME=veyrune-device-$DEVICE_CODENAME
@@ -53,6 +54,6 @@ for part in [kernel, root / f"boot/initrd.img-{release}",
 print(f"boot image: {len(image)} bytes, kernel {release}")
 EOF
 
-sudo cat "$W/boot/rosemary-boot.img" > "$OUT/boot-$PROFILE.img"
+cp "$W/boot/rosemary-boot.img" "$OUT/boot-$PROFILE.img"
 query '${Package}\t${Version}\t${Architecture}\n' > "$OUT/rootfs-$PROFILE.packages"
 echo "OK: $PROFILE root file system"

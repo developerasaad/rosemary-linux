@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # bootimg.sh RAMDISK OUTPUT: header v2 image with the address layout of the stock boot_a.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
 DTB=${DTB:-$OUT/${KERNEL_DTB##*/}}
 # LK merges the dtbo partition into this DTB and refuses to boot if that fails,

@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Follow sourced files, found next to the script that sources them.
+# Follow sourced files. Source directives name them from the repository root.
 external-sources=true
 source-path=SCRIPTDIR
+source-path=SCRIPTDIR/..
+source-path=SCRIPTDIR/../..

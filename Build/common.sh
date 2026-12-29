@@ -14,8 +14,11 @@ VERSION_STAMP=$(git -C "$ROOT" log -1 --format=%ct)
 # A separate assignment, so that a bad profile stops the script.
 profile=$(python3 "$ROOT/Build/manifest.py" "$DEVICE_DIR/Device.toml")
 eval "$profile"
+# shellcheck source=Kernel/Mt6785/Source.lock
 . "$ROOT/$KERNEL_SOURCE/Source.lock"
+# shellcheck source=Toolchain/Kernel.lock
 . "$ROOT/Toolchain/Kernel.lock"
+# shellcheck source=Toolchain/Sysroots/Trixie.lock
 . "$ROOT/Toolchain/Sysroots/Trixie.lock"
 KSRC=$TMP/src/mt6785-linux
 KOBJ=$TMP/build/kernel

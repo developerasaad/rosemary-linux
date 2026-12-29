@@ -5,7 +5,9 @@
 # build.sh [key]: build the project's Debian packages into out/, with their source
 # revisions in out/packages.SOURCES. Packages whose inputs did not change are
 # taken from .temporary/cache/packages. "key" only prints the cache key.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
+# shellcheck source=Build/Packages/overlay.sh
 . "$ROOT/Build/Packages/overlay.sh"
 CACHE=$TMP/cache/packages
 device=${DEVICE_DIR#"$ROOT"/}

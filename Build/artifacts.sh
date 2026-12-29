@@ -6,6 +6,7 @@
 # a package manifest and the source revisions:
 #   out/release/packages/  kernel and device packages, kernel config and DTB
 #   out/release/image/     core root file system and boot image
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
 R=$OUT/release
 rm -rf -- "${R:?}"

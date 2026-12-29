@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Build Image.gz, DTB, modules and the Debian kernel package.
+# shellcheck source=Build/common.sh
 . "$(dirname "$0")/common.sh"
 TC=$TMP/cache/toolchain/$TOOLCHAIN
 export PATH=$TMP/cache/bindgen/bin:$TC/bin:$PATH
