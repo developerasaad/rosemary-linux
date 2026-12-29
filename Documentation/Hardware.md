@@ -54,7 +54,7 @@ A capability is Verified only when it was observed on the phone.
 | Backlight brightness control | no recorded test |
 | Camera, NFC, FM radio | not attempted |
 | CI-built kernel and images | built, never booted |
-| Installer and key provisioning | run in CI against the image's file system, never against the phone |
+| Installer and key provisioning | run in CI against the image's file system. On the phone, only `Snapshot.sh` and the plan-only mode of `Deploy.sh` have run, on 30 December 2026; `--apply`, `--boot`, provisioning and flashing have not |
 
 ## Not working
 
