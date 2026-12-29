@@ -6,6 +6,8 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$ROOT/.temporary
 OUT=$ROOT/out
 DEVICE_DIR=$ROOT/Devices/Xiaomi/Rosemary
+# Package versions grow with the commit time, so APT upgrades earlier builds.
+VERSION_STAMP=$(git -C "$ROOT" log -1 --format=%ct)
 # A separate assignment, so that a bad profile stops the script.
 profile=$(python3 "$ROOT/Build/manifest.py" "$DEVICE_DIR/Device.toml")
 eval "$profile"
