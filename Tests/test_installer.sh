@@ -93,10 +93,9 @@ sudo cp -a "$TMP/build/testboot-root" "$T"
 sudo mount -t proc proc "$T/proc"
 sudo mknod -m 666 "$T/dev/null" c 1 3
 sudo chroot "$T" /bin/busybox --install -s /bin
-# The command of Boot/Testboot/init, on the loopback address.
+# The command of Boot/Testboot/init.
 listen_testboot() {
-  sudo chroot "$T" /bin/nc -l -p 2222 -s 127.0.0.1 \
-    -e /usr/sbin/rosemary-provision-key /root/.ssh/authorized_keys &
+  sudo chroot "$T" /bin/nc -l -p 2222 -e /usr/sbin/rosemary-provision-key /root/.ssh/authorized_keys &
   listener=$!
   sleep 2
 }

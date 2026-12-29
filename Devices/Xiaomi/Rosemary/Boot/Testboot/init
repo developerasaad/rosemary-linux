@@ -29,9 +29,10 @@ ip addr add 172.16.42.1/24 dev usb0
 udhcpd /etc/udhcpd.conf
 dropbear -R -s -E
 # The image holds no SSH key: accept one over the USB link, once per boot.
-# Installer/Provision.sh --key-only sends it.
+# Installer/Provision.sh --key-only sends it. Debian's busybox nc cannot bind to
+# one address; usb0 is the only network link of this system.
 (while [ ! -e /root/.ssh/authorized_keys ]; do
-	nc -l -p 2222 -s 172.16.42.1 -e /usr/sbin/rosemary-provision-key /root/.ssh/authorized_keys
+	nc -l -p 2222 -e /usr/sbin/rosemary-provision-key /root/.ssh/authorized_keys
 	sleep 1
 done) &
 PROVISION=$!
