@@ -8,6 +8,8 @@ cmake_minimum_required(VERSION 3.31)
 project(Veyrune LANGUAGES CXX)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
+# The project uses headers only, so there are no C++20 modules to scan for.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 find_package(PkgConfig REQUIRED)
 
