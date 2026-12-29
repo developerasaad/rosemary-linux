@@ -26,13 +26,26 @@ Redmi Note 10S (rosemary). No Android userspace.
 
 ## Build
 
-Everything is built in GitHub Actions. `.github/workflows/build.yml` builds the
-kernel, packages and root filesystem natively on arm64 and publishes them to the
-`build-desktop` release. Flashable images, which need the firmware and records
-in `private/`, are not built by CI yet.
+Everything is built in GitHub Actions by `.github/workflows/veyrune.yml`,
+natively on arm64, from the scripts in `Build/`:
 
-Cutefish binary packages come from its nightly repository, so two builds made
-on different days can differ. Only the compositor source is pinned.
+| Job | Does |
+|---|---|
+| `checks` | formatting, shell lint, device boundary, private files, action pins |
+| `kernel` | kernel package, DTB and config; cached on its inputs |
+| `packages` | device support package from a Debian snapshot, cached on its inputs, and the tests |
+| `image` | core root file system and boot image, then the publishable artifacts |
+| `publish` | a GitHub release, only for a manual run with `release` set |
+
+A successful run has two artifacts, each with `SHA256SUMS`, a package manifest
+and `SOURCES`:
+
+    gh run download RUN_ID -n veyrune-packages -D out/packages
+    gh run download RUN_ID -n veyrune-image -D out/image
+
+The image is the Debian base with kernel and device support, without a desktop,
+firmware, SSH key or account. It cannot be flashed as it is. The desktop image
+and flashable images are not built by CI.
 
 ## Glacier (in development)
 

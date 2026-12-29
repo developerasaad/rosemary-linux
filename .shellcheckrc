@@ -1,0 +1,6 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Follow sourced files, found next to the script that sources them.
+external-sources=true
+source-path=SCRIPTDIR

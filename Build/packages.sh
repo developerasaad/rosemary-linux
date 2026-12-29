@@ -13,6 +13,17 @@ CSRC=$TMP/src/cutefish-compositor
 PSRC=$TMP/src/cutefish-packaging
 B=$TMP/build/debroot
 
+# The package build reads the pinned commit only, so local edits in the checkout
+# do not matter.
+checkout() {
+  [ -d "$1/.git" ] || git clone -q --no-checkout "$2" "$1"
+  if [ "$(git -C "$1" rev-parse HEAD)" != "$3" ] || [ -z "$(ls "$1")" ]; then
+    git -C "$1" checkout -q "$3"
+  fi
+}
+checkout "$CSRC" "$CUTEFISH_COMPOSITOR_URL" "$CUTEFISH_COMPOSITOR_COMMIT"
+checkout "$PSRC" "$CUTEFISH_PACKAGING_URL" "$CUTEFISH_PACKAGING_COMMIT"
+
 # --- arm64 build root --------------------------------------------------------
 if [ ! -f "$B/.complete" ]; then
   [ ! -e "$B" ] || { echo "$B is incomplete; remove it and run again" >&2; exit 1; }

@@ -24,3 +24,11 @@ cp "$KOBJ/arch/arm64/boot/Image.gz" "$KOBJ/arch/arm64/boot/dts/$KERNEL_DTB" "$OU
 cp "$KOBJ/.config" "$OUT/kernel.config"
 rm -f -- "$OUT"/linux-image-*.deb
 cp "$TMP"/build/linux-image-*_arm64.deb "$OUT/"
+# Source revisions of this build. They stay with the outputs when those are cached.
+{
+  echo "kernel $KERNEL_URL $KERNEL_COMMIT"
+  (cd "$ROOT" && sha256sum "$KERNEL_SOURCE"/Patches/*.patch "${DEVICE_DIR#"$ROOT"/}/$KERNEL_FRAGMENT")
+  echo "toolchain $TOOLCHAIN sha256:$TOOLCHAIN_SHA256 bindgen $BINDGEN_VERSION"
+  echo "kernel built from repository commit $(git -C "$ROOT" rev-parse HEAD)"
+  [ ! -f "$TMP/host-packages" ] || sed 's/^/kernel host package /' "$TMP/host-packages"
+} > "$OUT/kernel.SOURCES"

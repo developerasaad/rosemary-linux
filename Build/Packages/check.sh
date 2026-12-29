@@ -1,0 +1,48 @@
+#!/bin/bash
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# check.sh DEB: ownership, permissions, conffiles and maintainer scripts of a
+# built package.
+. "$(dirname "$0")/../common.sh"
+deb=${1:?package}
+name=$(dpkg-deb -f "$deb" Package)
+fail() { echo "FAIL: $name: $*" >&2; exit 1; }
+list=$(dpkg-deb -c "$deb")
+control=$(mktemp -d)
+trap 'rm -rf -- "$control"' EXIT
+dpkg-deb -e "$deb" "$control"
+
+bad=$(awk '$2 != "root/root" || ($1 !~ /^l/ && (substr($1,6,1) == "w" || substr($1,9,1) == "w"))' <<<"$list")
+[ -z "$bad" ] || fail "wrong owner or writable by others:"$'\n'"$bad"
+
+# Every file below /etc must be a conffile, so an upgrade keeps local changes.
+while read -r path; do
+  grep -qxF "$path" "$control/conffiles" 2>/dev/null || fail "$path is not a conffile"
+done < <(awk '$1 ~ /^-/ && $6 ~ /^\.\/etc\// {print substr($6, 2)}' <<<"$list")
+
+for script in preinst postinst prerm postrm; do
+  [ -f "$control/$script" ] || continue
+  if grep -nE 'deb-systemd-invoke|invoke-rc\.d|systemctl .*(re)?start' "$control/$script"; then
+    fail "$script starts or restarts a service"
+  fi
+done
+
+if [ "$name" = "veyrune-device-$DEVICE_CODENAME" ]; then
+  mode() { awk -v p=".$1" '$6 == p {print $1}' <<<"$list"; }
+  # The package installs the device file tree with the modes recorded in git.
+  # base-files owns the three files that only images receive.
+  configuration=${DEVICE_DIR#"$ROOT"/}/Configuration
+  while read -r gitmode _ _ file; do
+    path=${file#"$configuration"}
+    case $path in /etc/fstab | /etc/hostname | /etc/hosts)
+      [ -z "$(mode "$path")" ] || fail "$path belongs to base-files"
+      continue ;;
+    esac
+    expected=-rw-r--r--
+    [ "$gitmode" != 100755 ] || expected=-rwxr-xr-x
+    [ "$(mode "$path")" = "$expected" ] || fail "$path has mode '$(mode "$path")', expected $expected"
+  done < <(git -C "$ROOT" ls-files -s -- "$configuration")
+  [ -n "$(mode /usr/share/alsa/ucm2/conf.d/mt6785_mt6359/mt6785_mt6359.conf)" ] || fail "audio profile missing"
+fi
+echo "OK: ${deb##*/}"

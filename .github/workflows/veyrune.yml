@@ -1,0 +1,167 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Builds everything natively on arm64; the logic is in Build/. Nothing private is
+# used or produced here. Stages: checks, then kernel and packages, then image,
+# then publish for a manual release run.
+name: veyrune
+on:
+  push:
+    branches: [main, veyrune]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Create a GitHub release from this run
+        type: boolean
+        default: false
+concurrency:
+  group: veyrune-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.release }}
+permissions: {}
+jobs:
+  checks:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: Build/host-packages.sh lint
+      - name: Format, device boundary, private files and action pins
+        run: python3 -B Build/checks.py tree
+      - name: Shell lint
+        run: Build/lint.sh
+
+  kernel:
+    needs: checks
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: Build/host-packages.sh kernel
+      - id: key
+        run: Build/cache-key.sh >> "$GITHUB_OUTPUT"
+      - id: kernel
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &kernel-outputs |
+            out/linux-image-*.deb
+            out/Image.gz
+            out/*.dtb
+            out/kernel.config
+            out/kernel.SOURCES
+          key: ${{ steps.key.outputs.kernel }}
+      - if: steps.kernel.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .temporary/cache/toolchain
+            .temporary/cache/bindgen
+          key: ${{ steps.key.outputs.toolchain }}
+      - if: steps.kernel.outputs.cache-hit != 'true'
+        run: Build/fetch.sh
+      - if: steps.kernel.outputs.cache-hit != 'true'
+        run: Build/kernel.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intermediate-kernel
+          path: *kernel-outputs
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  packages:
+    needs: checks
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: Build/host-packages.sh image
+      - id: key
+        run: Build/Packages/build.sh key >> "$GITHUB_OUTPUT"
+      # Entries inside are keyed one by one, so restoring an older set is safe.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .temporary/cache/packages
+          key: ${{ steps.key.outputs.packages }}
+          restore-keys: packages-arm64-
+      - run: Build/Packages/build.sh
+      - name: Tests in the build root
+        run: Build/test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intermediate-packages
+          path: |
+            out/*.deb
+            out/packages.SOURCES
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  image:
+    needs: [kernel, packages]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: Build/host-packages.sh image
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: intermediate-*
+          path: out
+          merge-multiple: true
+      - run: Build/Images/rootfs.sh core
+      - run: Build/Images/check-rootfs.sh core
+      - run: Build/artifacts.sh
+      # The only publishable artifacts. They exist only if every job passed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: veyrune-packages
+          path: out/release/packages/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: veyrune-image
+          path: out/release/image/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    needs: image
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: veyrune-packages
+          path: out/release/packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: veyrune-image
+          path: out/release/image
+      - run: Build/publish.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

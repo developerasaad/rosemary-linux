@@ -26,15 +26,3 @@ if [ ! -x "bindgen/bin/bindgen" ]; then
     cargo install --locked --root "$TMP/cache/bindgen" bindgen-cli --version "$BINDGEN_VERSION"
 fi
 fi
-
-# Cutefish sources for the patched compositor. The package build reads the
-# pinned commit only, so local edits in the checkout do not matter.
-. "$ROOT/packages/cutefish.lock"
-checkout() {
-  [ -d "$1/.git" ] || git clone -q --no-checkout "$2" "$1"
-  if [ "$(git -C "$1" rev-parse HEAD)" != "$3" ] || [ -z "$(ls "$1")" ]; then
-    git -C "$1" checkout -q "$3"
-  fi
-}
-checkout "$TMP/src/cutefish-compositor" "$CUTEFISH_COMPOSITOR_URL" "$CUTEFISH_COMPOSITOR_COMMIT"
-checkout "$TMP/src/cutefish-packaging" "$CUTEFISH_PACKAGING_URL" "$CUTEFISH_PACKAGING_COMMIT"

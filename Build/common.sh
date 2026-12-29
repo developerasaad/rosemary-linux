@@ -1,6 +1,9 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
-
+#
+# shellcheck shell=bash
+# Paths, the device profile and the pins, sourced by the build scripts.
+# shellcheck disable=SC2034 # the variables are used by the sourcing scripts
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$ROOT/.temporary
