@@ -25,7 +25,10 @@ audit=$(sudo chroot "$W" dpkg --audit)
 [ -z "$audit" ] || fail "dpkg reports problems: $audit"
 changed=$(sudo chroot "$W" dpkg --verify "$NAME")
 [ -z "$changed" ] || fail "installed files differ from the package: $changed"
-sudo chroot "$W" systemctl is-enabled ssh-hostkeys.service rosemary-usb-gadget.service systemd-networkd.service
+# One unit per call: with several, is-enabled succeeds if any one is enabled.
+for unit in ssh-hostkeys.service rosemary-usb-gadget.service systemd-networkd.service; do
+  sudo systemctl --root="$W" is-enabled --quiet "$unit" || fail "$unit is not enabled"
+done
 sudo awk -F: '$1 == "root" && $2 ~ /^[*!]/ {locked = 1} END {exit !locked}' "$W/etc/shadow" ||
   fail "root has a usable or empty password"
 
