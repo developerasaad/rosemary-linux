@@ -7,14 +7,28 @@
 set -eu
 v=$1
 img=/boot/rosemary-boot.img
+part=/dev/disk/by-partlabel/boot_a
+
+# A non-zero exit fails update-initramfs, and with it the package operation.
+fail() {
+	echo "rosemary-boot-update: $*" >&2
+	logger -t rosemary-boot-update -p user.err -- "$*" 2>/dev/null || true
+	exit 1
+}
+
+# Read first: a failure inside an argument would not stop the script.
+cmdline=$(cat /etc/rosemary/cmdline) || fail "cannot read /etc/rosemary/cmdline; boot_a is unchanged"
 rosemary-mkbootimg "/boot/vmlinuz-$v" \
 	"/usr/lib/linux-image-$v/mediatek/mt6785-xiaomi-rosemary.dtb" \
-	"/boot/initrd.img-$v" "$(cat /etc/rosemary/cmdline)" "$img.new"
+	"/boot/initrd.img-$v" "$cmdline" "$img.new" ||
+	fail "cannot build the boot image for $v; boot_a is unchanged"
 mv "$img.new" "$img"
 # Never touch a partition unless this is running on a rosemary (not in an image build).
 grep -qs 'xiaomi,rosemary' /proc/device-tree/compatible || exit 0
-part=/dev/disk/by-partlabel/boot_a
+# Without this check, dd would create a plain file and the comparison would pass.
+[ -b "$part" ] || fail "$part is not a block device; boot_a is unchanged"
 size=$(stat -c %s "$img")
-dd if="$img" of="$part" bs=1M conv=fsync status=none
-cmp -n "$size" "$img" "$part" || { echo "boot_a verification failed" >&2; exit 1; }
+retry="Do not reboot. Fix the cause and run 'rosemary-boot-update $v', or flash a saved boot image from Fastboot."
+dd if="$img" of="$part" bs=1M conv=fsync status=none || fail "writing boot_a failed. $retry"
+cmp -n "$size" "$img" "$part" || fail "boot_a verification failed. $retry"
 echo "boot_a updated for $v"
