@@ -5,13 +5,14 @@ SPDX-License-Identifier: BSD-3-Clause
 
 # Rosemary hardware capabilities
 
-Xiaomi Redmi Note 10S (`rosemary`). Recorded on 29 December 2026.
+Xiaomi Redmi Note 10S (`rosemary`). First recorded on 29 December 2026.
 
-The evidence comes from the kernel on the phone: `mkukuruza/mt6785-linux` at
-`ebedcb90` (Linux 7.4) plus `Kernel/Mt6785/Patches/`, built outside GitHub Actions. Its
-configuration differs from the CI configuration only by `CONFIG_CC_CAN_LINK`.
-No CI-built kernel or image has booted on the phone, so nothing here is evidence
-about CI artifacts.
+Unless a row says otherwise, the tables below come from the earlier kernel:
+`mkukuruza/mt6785-linux` at `ebedcb90` (Linux 7.4) plus
+`Kernel/Mt6785/Patches/`, built outside GitHub Actions. Its configuration differs
+from the CI configuration only by `CONFIG_CC_CAN_LINK`. Since 30 December 2026
+the phone runs the CI-built kernel. What was checked on it is under
+[Foundation_Gate](#foundation_gate); the other rows have not been rechecked.
 
 A capability is Verified only when it was observed on the phone.
 
@@ -53,8 +54,34 @@ A capability is Verified only when it was observed on the phone.
 | USB host | not tested |
 | Backlight brightness control | no recorded test |
 | Camera, NFC, FM radio | not attempted |
-| CI-built kernel and images | built, never booted |
-| Installer and key provisioning | run in CI against the image's file system. On the phone, only `Snapshot.sh` and the plan-only mode of `Deploy.sh` have run, on 30 December 2026; `--apply`, `--boot`, provisioning and flashing have not |
+| CI-built `testboot.img` and `userdata` image | built, never booted |
+| Key provisioning, flashing and rollback | run in CI against the image's file system. On the phone, `Snapshot.sh` and `Deploy.sh --boot --apply` have run; `Provision.sh`, `Flash.sh` writes and a restore from a snapshot have not |
+
+## Foundation_Gate
+
+30 December 2026, CI run 52617979220 (repository commit `9a1e573`): packages
+`linux-image-7.4.0-rosemary` 1798576109 and `veyrune-device-rosemary`
+1.0+1798576109, installed with `Installer/Deploy.sh --boot --apply`. Before the
+reboot, `dpkg --audit` and `dpkg -V` of both packages reported nothing, and
+`boot_a` matched `/boot/rosemary-boot.img`. One reboot was observed.
+
+| Check | Observed |
+|---|---|
+| Boot of the CI kernel | `/proc/version` names the CI runner as build host; SSH over USB answered 38 s after the reboot command; no Oops, panic, `BUG:` or `WARNING:` in `dmesg` |
+| Debian userspace | `systemctl` state `running`, no failed units, `dpkg --audit` empty; `cutefish-dm`, `ssh`, `NetworkManager` and `rosemary-usb-gadget` active |
+| Panfrost | `kmscube` renderer `Mali-G76 (Panfrost)`, OpenGL ES 3.1, Mesa 25.0.7; `panfrost-job` interrupts rise; the Cutefish compositor holds `renderD128` |
+| Wi-Fi | reconnected after the reboot on 5 GHz; pings to the gateway and `deb.debian.org` through it without loss |
+| SSH | over USB and over Wi-Fi |
+| Device isolation | `Build/checks.py tree` reports 0 problems; the `checks` job of the run passed |
+| Compared with the earlier kernel | same loaded modules; the same two firmware load failures (`rosemary/wifi_mac`, `rosemary/bt_addr`); no new error-priority journal message |
+| Sound | card `mt6785_mt6359` registered; playback and capture not tested |
+| Bluetooth | `hci0` powered; a scan found a device; pairing not tested |
+| Battery | gauge reports capacity, voltage, current and temperature; charging over USB |
+| Display and backlight | DSI connected at 1080x2400; backlight device present; the picture and brightness control were not checked |
+| Touchscreen | `ft3418_ts` input device registered; touch not tested |
+| Sensors | accelerometer reads about 9.7 m/s² in total at rest; gyroscope samples read |
+
+Buttons, vibration, suspend and audio output were not rechecked.
 
 ## Not working
 
@@ -108,6 +135,11 @@ the phone. Until it has, the fallback that was built with the key is the earlier
   They need the same root-cause work as the regulator had.
 - Cutefish: login and desktop work by touch. No keyboard pop-up in apps, and
   the menu bar has no battery indicator.
+
+- The first installation of the device package left `*.dpkg-old` copies of the
+  hand-copied configuration files under `/etc`. The initramfs also runs
+  `scripts/local-top/rosemary-root.dpkg-old`; it differs from the current script
+  only in comments.
 
 ## Installed sessions
 
