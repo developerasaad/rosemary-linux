@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Build/Packages/device.sh puts the device's file tree in configuration/ and the
+# audio profile from the kernel tree in audio-ucm/.
+P = debian/veyrune-device-rosemary
+
+%:
+	dh $@
+
+# Images enable the units, and an installed phone already has them enabled.
+# Restarting them during an upgrade could drop the USB link that SSH uses.
+override_dh_installsystemd:
+
+execute_after_dh_install:
+	mkdir -p $(P)/usr/share/alsa/ucm2
+	cp -a configuration/. $(P)/
+	cp -a audio-ucm/. $(P)/usr/share/alsa/ucm2/
+	# base-files owns these; the image build copies them instead.
+	rm $(P)/etc/fstab $(P)/etc/hostname $(P)/etc/hosts

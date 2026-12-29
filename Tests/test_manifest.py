@@ -31,6 +31,8 @@ class ManifestTest(unittest.TestCase):
         profile = manifest.load(DEVICE / "Device.toml")
         self.assertTrue((ROOT / profile["KERNEL_SOURCE"] / "Source.lock").is_file())
         self.assertTrue((DEVICE / profile["KERNEL_FRAGMENT"]).is_file())
+        for package in profile["SYSTEM_PACKAGES"].split():
+            self.assertTrue((ROOT / "Packaging" / package / "debian/control").is_file())
         self.assertEqual(profile["BOOT_WRITABLE"], "boot_a userdata")
 
     def test_invalid_profiles_are_rejected(self):

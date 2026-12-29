@@ -9,7 +9,7 @@
 PROFILE=${1:-desktop}
 case $PROFILE in core | desktop) ;; *) echo "unknown profile $PROFILE" >&2; exit 1 ;; esac
 KDEB=$(ls "$OUT"/linux-image-*_arm64.deb)
-DDEB=$(ls "$OUT"/rosemary-device_*_all.deb)
+DDEB=$(ls "$OUT/veyrune-device-$DEVICE_CODENAME"_*_all.deb)
 PKGS=systemd-sysv,udev,dbus,libpam-systemd,network-manager,wpasupplicant,wireless-regdb,openssh-server
 PKGS=$PKGS,systemd-timesyncd,initramfs-tools,mkbootimg,e2fsprogs,zstd
 PKGS=$PKGS,kmod,iproute2,iputils-ping,ca-certificates,procps,less,bluez,alsa-ucm-conf,alsa-utils,evtest,libdrm-tests,kmscube

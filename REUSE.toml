@@ -29,6 +29,7 @@ version = 1
 path = [
     "Devices/Xiaomi/Rosemary/Configuration/etc/hostname",
     "Devices/Xiaomi/Rosemary/Configuration/etc/rosemary/cmdline",
+    "Packaging/veyrune-device-rosemary/debian/source/format",
     "packages/glacier/rosemary-glacier/root/usr/share/rosemary-glacier/kms.json",
 ]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Asaad Khan"

@@ -3,41 +3,15 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # Build the local Debian packages into out/:
-#   rosemary-device      device support files and audio profile (all)
 #   rosemary-keyboard    floating PC keyboard (arm64)
 #   cutefish-compositor  upstream compositor plus the touch keyboard patch (arm64)
-# The arm64 packages are compiled in a Debian arm64 build root through qemu-user.
+# They are compiled in a Debian arm64 build root.
 . "$(dirname "$0")/common.sh"
 . "$ROOT/packages/cutefish.lock"
-DEVICE_VERSION=1.0
 KEYBOARD_VERSION=1.0
 CSRC=$TMP/src/cutefish-compositor
 PSRC=$TMP/src/cutefish-packaging
 B=$TMP/build/debroot
-
-# --- rosemary-device ---------------------------------------------------------
-D=$(mktemp -d -p "$TMP/tmp" device.XXXXXX)
-chmod 755 "$D"
-cp -r "$DEVICE_DIR/Configuration/." "$D/"
-# base-files owns these; the image build copies them instead.
-rm "$D/etc/fstab" "$D/etc/hostname" "$D/etc/hosts"
-mkdir -p "$D/usr/share/alsa/ucm2" "$D/DEBIAN"
-cp -r "$KSRC/tools/audio-ucm/." "$D/usr/share/alsa/ucm2/"
-cat > "$D/DEBIAN/control" <<EOF
-Package: rosemary-device
-Version: $DEVICE_VERSION
-Architecture: all
-Maintainer: rosemary-linux <root@localhost>
-Depends: alsa-ucm-conf, initramfs-tools, mkbootimg, network-manager, systemd, udev
-Section: admin
-Priority: optional
-Description: Redmi Note 10S (rosemary) device support
- Boot image update, USB network gadget, Wi-Fi start, power key policy and the
- ALSA use-case profile.
-EOF
-(cd "$D" && find etc -type f | sed 's|^|/|') > "$D/DEBIAN/conffiles"
-dpkg-deb --root-owner-group --build "$D" "$OUT/rosemary-device_${DEVICE_VERSION}_all.deb" >/dev/null
-rm -rf -- "$D"
 
 # --- arm64 build root --------------------------------------------------------
 if [ ! -f "$B/.complete" ]; then

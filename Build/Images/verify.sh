@@ -26,7 +26,7 @@ fs "ls -p /etc/ssh" | grep -q ssh_host_ && fail "image contains SSH host keys"
 fs "cat /etc/shadow" | grep -q '^root:\$' && fail "root has a password"
 status=$(fs "cat /var/lib/dpkg/status")
 installed() { awk -v p="$1" '$1=="Package:"{f=$2==p} f && $1=="Version:"{print $2}' <<<"$status"; }
-[ -n "$(installed rosemary-device)" ] || fail "rosemary-device not installed"
+[ -n "$(installed "veyrune-device-$DEVICE_CODENAME")" ] || fail "device package not installed"
 if [ "$PROFILE" = desktop ]; then
   [ "$(installed cutefish-compositor)" = "$CUTEFISH_COMPOSITOR_VERSION" ] || fail "compositor is not the patched build"
   [ -n "$(installed rosemary-keyboard)" ] || fail "keyboard not installed"

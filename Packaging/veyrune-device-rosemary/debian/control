@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: veyrune-device-rosemary
+Section: admin
+Priority: optional
+Maintainer: Veyrune <root@localhost>
+Build-Depends: debhelper-compat (= 13)
+Rules-Requires-Root: no
+Standards-Version: 4.7.2
+
+Package: veyrune-device-rosemary
+Architecture: all
+Depends: alsa-ucm-conf, initramfs-tools, mkbootimg, network-manager, systemd, udev, ${misc:Depends}
+Replaces: rosemary-device
+Conflicts: rosemary-device
+Provides: rosemary-device
+Description: Redmi Note 10S (rosemary) device support
+ Boot image update, kernel command line, initramfs hooks, USB network gadget,
+ Wi-Fi start, power key policy and the ALSA use-case profile.
