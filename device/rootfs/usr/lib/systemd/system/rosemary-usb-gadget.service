@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+[Unit]
+Description=USB network gadget
+After=sys-kernel-config.mount
+Requires=sys-kernel-config.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/rosemary-usb-gadget
+
+[Install]
+WantedBy=multi-user.target

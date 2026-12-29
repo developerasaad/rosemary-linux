@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Sidecar licensing metadata (REUSE Specification 3.3) for files that cannot carry
+# comments. Every other project file states its notice in its header. This
+# file is not installed on any device.
+#
+# Unmodified third-party files keep their upstream notices and licences:
+#   device/desktop/etc/apt/keyrings/cutefish.asc
+#     public key of the Cutefish package repository
+
+version = 1
+
+[[annotations]]
+path = [
+    "device/rootfs/etc/hostname",
+    "device/rootfs/etc/rosemary/cmdline",
+]
+SPDX-FileCopyrightText = "Copyright (c) 2026 Asaad Khan"
+SPDX-License-Identifier = "BSD-3-Clause"

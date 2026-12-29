@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+[Desktop Entry]
+Type=Application
+Name=On-screen Keyboard
+Comment=Floating PC keyboard; open it again to close it
+Exec=/usr/bin/rosemary-keyboard
+Icon=input-keyboard
+Categories=Utility;Accessibility;
+Terminal=false

@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+[Unit]
+Description=Power on the onboard Wi-Fi
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 1 > /dev/wmtWifi'

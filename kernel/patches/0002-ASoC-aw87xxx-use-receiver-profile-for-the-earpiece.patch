@@ -1,0 +1,73 @@
+Copyright (c) 2026 Asaad Khan
+SPDX-License-Identifier: GPL-2.0-only
+Applies to the changes made by this patch. Patched files keep their own notices.
+Patched files: Copyright (c) 2020 AWINIC Technology CO., LTD; Copyright (C) 2021 XiaoMi, Inc.
+
+diff --git a/sound/soc/codecs/aw87xxx.c b/sound/soc/codecs/aw87xxx.c
+index bf4ee7846..5590bdf8d 100644
+--- a/sound/soc/codecs/aw87xxx.c
++++ b/sound/soc/codecs/aw87xxx.c
+@@ -117,6 +117,16 @@ static const u8 aw87xxx_pid59_ch1_music[] = {
+ 	0x69, 0xdf, 0x01, 0x0d,
+ };
+ 
++/* Earpiece (channel 1) receiver scene, from the phone's own profile. */
++static const u8 aw87xxx_pid59_ch1_rcv[] = {
++	0x70, 0x80, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00,
++	0x03, 0x08, 0x04, 0x05, 0x05, 0x00, 0x06, 0x0f,
++	0x07, 0x4e, 0x08, 0x09, 0x09, 0x08, 0x0a, 0x4b,
++	0x61, 0xbb, 0x62, 0x80, 0x63, 0x29, 0x64, 0x58,
++	0x65, 0xcd, 0x66, 0x80, 0x67, 0x2f, 0x68, 0x07,
++	0x69, 0xdb, 0x01, 0x0d,
++};
++
+ static void aw87xxx_seed_builtin(struct aw87xxx *priv, enum aw87xxx_mode mode,
+ 				 const u8 *pairs, size_t len)
+ {
+@@ -318,6 +328,12 @@ static int aw87xxx_off(struct aw87xxx *priv)
+ 	return ret;
+ }
+ 
++/* pa-channel 1 is the earpiece, which needs the receiver scene, not the speaker's. */
++static enum aw87xxx_mode aw87xxx_play_mode(struct aw87xxx *priv)
++{
++	return priv->channel == 1 ? AW87XXX_MODE_RCV : AW87XXX_MODE_MUSIC;
++}
++
+ static int aw87xxx_amp_event(struct snd_soc_dapm_widget *w,
+ 			     struct snd_kcontrol *kcontrol, int event)
+ {
+@@ -328,11 +344,11 @@ static int aw87xxx_amp_event(struct snd_soc_dapm_widget *w,
+ 	mutex_lock(&priv->lock);
+ 	if (event & SND_SOC_DAPM_POST_PMU) {
+ 		if (!priv->profiles[AW87XXX_MODE_OFF].pairs ||
+-		    !priv->profiles[AW87XXX_MODE_MUSIC].pairs) {
++		    !priv->profiles[aw87xxx_play_mode(priv)].pairs) {
+ 			ret = -EAGAIN;
+ 		} else {
+ 			aw87xxx_reset(priv);
+-			ret = aw87xxx_apply_cached(priv, AW87XXX_MODE_MUSIC);
++			ret = aw87xxx_apply_cached(priv, aw87xxx_play_mode(priv));
+ 			if (ret)
+ 				aw87xxx_off(priv);
+ 		}
+@@ -457,6 +473,10 @@ static int aw87xxx_probe(struct i2c_client *client)
+ 		aw87xxx_seed_builtin(priv, AW87XXX_MODE_MUSIC,
+ 				     pid59_builtins[priv->channel].music,
+ 				     pid59_builtins[priv->channel].music_len);
++		if (aw87xxx_play_mode(priv) == AW87XXX_MODE_RCV)
++			aw87xxx_seed_builtin(priv, AW87XXX_MODE_RCV,
++					     aw87xxx_pid59_ch1_rcv,
++					     sizeof(aw87xxx_pid59_ch1_rcv));
+ 		/* Both unframed profiles match the board's verified I2C trace. */
+ 		ret = aw87xxx_off(priv);
+ 		if (ret)
+@@ -465,7 +485,7 @@ static int aw87xxx_probe(struct i2c_client *client)
+ 		ret = aw87xxx_request_profile_async(priv, AW87XXX_MODE_OFF);
+ 		if (ret)
+ 			return ret;
+-		ret = aw87xxx_request_profile_async(priv, AW87XXX_MODE_MUSIC);
++		ret = aw87xxx_request_profile_async(priv, aw87xxx_play_mode(priv));
+ 		if (ret)
+ 			return ret;
+ 	}

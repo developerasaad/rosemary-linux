@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+/.temporary/
+/out/
+/private/
+*.img

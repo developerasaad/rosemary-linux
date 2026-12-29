@@ -1,0 +1,16 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# rosemary-mkbootimg KERNEL DTB RAMDISK CMDLINE OUTPUT
+# Boot image header v2 with the address layout of the stock rosemary boot image.
+set -eu
+mkbootimg --header_version 2 --pagesize 2048 --base 0x40000000 \
+	--kernel_offset 0x00080000 --ramdisk_offset 0x07c80000 --second_offset 0x00000000 \
+	--tags_offset 0x0bc80000 --dtb_offset 0x0bc80000 \
+	--os_version 16.0.0 --os_patch_level 2026-03 \
+	--kernel "$1" --dtb "$2" --ramdisk "$3" --cmdline "$4" -o "$5"
+if [ "$(stat -c %s "$5")" -gt $((64 * 1024 * 1024)) ]; then
+	echo "$5 exceeds the 64 MiB boot partition" >&2
+	exit 1
+fi

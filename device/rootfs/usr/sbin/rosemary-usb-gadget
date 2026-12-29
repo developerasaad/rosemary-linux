@@ -1,0 +1,15 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# USB network gadget for development access.
+set -eu
+modprobe libcomposite 2>/dev/null || true
+g=/sys/kernel/config/usb_gadget/rosemary
+[ -s $g/UDC ] && exit 0
+mkdir -p $g/strings/0x409 $g/configs/c.1 $g/functions/ncm.0
+echo 0x1d6b > $g/idVendor
+echo 0x0104 > $g/idProduct
+echo rosemary > $g/strings/0x409/product
+[ -e $g/configs/c.1/ncm.0 ] || ln -s $g/functions/ncm.0 $g/configs/c.1/
+ls /sys/class/udc | head -n1 > $g/UDC

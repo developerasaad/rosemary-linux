@@ -1,0 +1,5 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The MediaTek connectivity driver creates wlan0 only after Wi-Fi is switched on through this node.
+KERNEL=="wmtWifi", TAG+="systemd", ENV{SYSTEMD_WANTS}+="rosemary-wifi.service"

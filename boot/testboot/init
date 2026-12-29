@@ -1,0 +1,41 @@
+#!/bin/busybox sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Bring-up initramfs: USB network and SSH. Never mounts internal storage.
+/bin/busybox --install -s /bin
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /sys/kernel/config /etc/dropbear /run
+mount -t devpts devpts /dev/pts
+mount -t configfs configfs /sys/kernel/config
+mount -t debugfs debugfs /sys/kernel/debug
+modprobe phy-mtk-mipi-dsi-drv
+G=/sys/kernel/config/usb_gadget/g
+mkdir -p $G/strings/0x409 $G/configs/c.1 $G/functions/ncm.0
+echo 0x1d6b > $G/idVendor
+echo 0x0104 > $G/idProduct
+echo rosemary > $G/strings/0x409/manufacturer
+echo testboot > $G/strings/0x409/product
+ln -s $G/functions/ncm.0 $G/configs/c.1/
+U=
+for i in $(seq 30); do U=$(ls /sys/class/udc | head -n1); [ -n "$U" ] && break; sleep 1; done
+echo "$U" > $G/UDC
+ip link set usb0 up
+ip addr add 172.16.42.1/24 dev usb0
+udhcpd /etc/udhcpd.conf
+dropbear -R -s -E
+echo "testboot ready on $U" > /dev/kmsg
+# Return to fastboot after 10 minutes unless the host creates /run/keep over SSH.
+(sleep 600; [ -e /run/keep ] || reboot-mode bootloader) &
+TIMER=$!
+(while :; do setsid cttyhack sh </dev/tty1 >/dev/tty1 2>&1 || sleep 5; done) &
+CONSOLE=$!
+# The host can unpack a root filesystem into a tmpfs on /newroot, then create /run/switch.
+while [ ! -e /run/switch ]; do sleep 2; done
+kill $TIMER $CONSOLE
+killall dropbear
+for m in proc sys dev run; do mkdir -p /newroot/$m; mount -o move /$m /newroot/$m; done
+exec switch_root /newroot /sbin/init

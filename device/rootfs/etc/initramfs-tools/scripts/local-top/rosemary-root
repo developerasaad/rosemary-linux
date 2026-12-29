@@ -1,0 +1,7 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The boot loader appends root=/dev/ram after our command line, so set the root here.
+[ "$1" = prereqs ] && exit 0
+echo 'ROOT=LABEL=rosemary-root' >> /conf/param.conf

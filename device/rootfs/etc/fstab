@@ -1,0 +1,4 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+LABEL=rosemary-root / ext4 defaults,noatime,x-systemd.growfs 0 1

@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-2.0-only OR MIT
+Applies to the changes made by this patch. Patched files keep their own notices.
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-rosemary.dts b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-rosemary.dts
+index 6f1fccb90..ea45d08ab 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-rosemary.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6785-xiaomi-rosemary.dts
+@@ -470,6 +470,15 @@ &mt6359_vcore_buck_reg {
+ 	regulator-always-on;
+ };
+ 
++/*
++ * The boot loader hands over with the modem side still depending on VMODEM.
++ * If regulator_late_cleanup cuts it, the phone hangs about 31 s after boot
++ * (M2101K7BG: hangs with no rail held or only VSRAM_MD held, stays up with
++ * only VMODEM held).
++ */
++&mt6359_vmodem_buck_reg {
++	regulator-always-on;
++};
+ &mt6359_vproc1_buck_reg {
+ 	regulator-name = "vproc_b";
+ 	regulator-always-on;

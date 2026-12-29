@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Changes on top of the upstream configs/mt6785-rosemary.config.
+CONFIG_LOCALVERSION="-rosemary"
+# CONFIG_LOCALVERSION_AUTO is not set
+# libcamera buffer allocation (missing in the upstream 7.4 config)
+CONFIG_DMABUF_HEAPS=y
+CONFIG_DMABUF_HEAPS_SYSTEM=y
+CONFIG_UDMABUF=y
+# Touch keyboard that acts as a physical keyboard (packages/rosemary-keyboard)
+CONFIG_INPUT_UINPUT=y

@@ -1,0 +1,93 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Native arm64 build. Nothing private is used or produced here.
+name: build
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [desktop, core]
+        default: desktop
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'tests/**', 'installer/**']
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  PROFILE: ${{ inputs.profile || 'desktop' }}
+jobs:
+  kernel:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev libdw-dev debhelper kmod cpio rsync device-tree-compiler
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .temporary/cache/toolchain
+            .temporary/cache/bindgen
+          key: toolchain-arm64-${{ hashFiles('sources.lock') }}
+      - run: build/fetch.sh
+      - run: build/kernel.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kernel
+          path: |
+            out/linux-image-*.deb
+            out/Image.gz
+            out/*.dtb
+            out/kernel.config
+          retention-days: 3
+          compression-level: 0
+  packages:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mmdebstrap debian-archive-keyring
+      - run: build/fetch.sh sources
+      - run: build/packages.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: out/*.deb
+          retention-days: 3
+          compression-level: 0
+  rootfs:
+    needs: [kernel, packages]
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mmdebstrap debian-archive-keyring
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - run: build/fetch.sh sources
+      - run: build/rootfs.sh "$PROFILE"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum "rootfs-$PROFILE.tar.zst" > "rootfs-$PROFILE.sha256"
+          tag=build-$PROFILE
+          gh release view "$tag" >/dev/null 2>&1 ||
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "$tag" --notes "Latest CI build"
+          gh release edit "$tag" --notes "Built from $GITHUB_SHA"
+          gh release upload "$tag" --clobber "rootfs-$PROFILE.tar.zst" "rootfs-$PROFILE.sha256" *.deb Image.gz *.dtb

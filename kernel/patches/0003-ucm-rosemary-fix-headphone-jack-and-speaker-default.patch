@@ -1,0 +1,40 @@
+SPDX-License-Identifier: GPL-2.0-only
+Applies to the changes made by this patch. Patched files keep their own notices.
+
+Subject: [PATCH] ucm: rosemary: fix jack control name and default to speaker
+
+The card exposes "Headphone Jack", not "Headset Jack", so headphones were
+always considered available and became the default output. Also rank the
+speaker above the earpiece.
+
+---
+diff --git a/tools/audio-ucm/MediaTek/mt6785-rosemary/HiFi.conf b/tools/audio-ucm/MediaTek/mt6785-rosemary/HiFi.conf
+index 610045a8c..d783ec5bd 100644
+--- a/tools/audio-ucm/MediaTek/mt6785-rosemary/HiFi.conf
++++ b/tools/audio-ucm/MediaTek/mt6785-rosemary/HiFi.conf
+@@ -80,7 +80,7 @@ SectionDevice."Earpiece" {
+ 	]
+ 
+ 	Value {
+-		PlaybackPriority 200
++		PlaybackPriority 50
+ 		PlaybackPCM "hw:${CardId},0"
+ 		PlaybackMixerElem "Handset"
+ 	}
+@@ -110,7 +110,7 @@ SectionDevice."Headphones" {
+ 		PlaybackPriority 300
+ 		PlaybackPCM "hw:${CardId},0"
+ 		PlaybackMixerElem "Headset"
+-		JackControl "Headset Jack"
++		JackControl "Headphone Jack"
+ 	}
+ }
+ 
+@@ -185,6 +185,6 @@ SectionDevice."HeadsetMic" {
+ 		CapturePriority 200
+ 		CapturePCM "hw:${CardId},1"
+ 		CaptureMixerElem "PGA1"
+-		JackControl "Headset Jack"
++		JackControl "Headphone Jack"
+ 	}
+ }

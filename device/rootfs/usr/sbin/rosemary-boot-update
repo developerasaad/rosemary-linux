@@ -1,0 +1,20 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# rosemary-boot-update VERSION: build the boot image for an installed kernel and,
+# on the phone itself, write it to boot_a.
+set -eu
+v=$1
+img=/boot/rosemary-boot.img
+rosemary-mkbootimg "/boot/vmlinuz-$v" \
+	"/usr/lib/linux-image-$v/mediatek/mt6785-xiaomi-rosemary.dtb" \
+	"/boot/initrd.img-$v" "$(cat /etc/rosemary/cmdline)" "$img.new"
+mv "$img.new" "$img"
+# Never touch a partition unless this is running on a rosemary (not in an image build).
+grep -qs 'xiaomi,rosemary' /proc/device-tree/compatible || exit 0
+part=/dev/disk/by-partlabel/boot_a
+size=$(stat -c %s "$img")
+dd if="$img" of="$part" bs=1M conv=fsync status=none
+cmp -n "$size" "$img" "$part" || { echo "boot_a verification failed" >&2; exit 1; }
+echo "boot_a updated for $v"

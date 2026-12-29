@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+Explanation: keep the patched compositor (touch keyboard); upstream builds lack it.
+Package: cutefish-compositor
+Pin: origin download.cutefish.org
+Pin-Priority: -1
