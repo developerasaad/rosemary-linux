@@ -5,7 +5,7 @@
 export DEB_CXXFLAGS_MAINT_APPEND = -Wno-error=sfinae-incomplete
 
 %:
-	dh $@
+	dh $@ --buildsystem=cmake
 
 # The unit tests need a session bus and services that the build root does not have.
 override_dh_auto_test:

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 %:
-	dh $@
+	dh $@ --buildsystem=cmake
 
 override_dh_auto_configure:
 	dh_auto_configure -- -DBUILD_WITH_QT6=ON -DQtWaylandScanner_EXECUTABLE=/usr/lib/qt6/libexec/qtwaylandscanner -Denable-hwkeyboard=ON -Denable-qt6-inputcontext=ON -Denable-wayland=ON -Denable-xcb=OFF -Denable-glib=OFF -Denable-tests=OFF -Denable-docs=OFF -Denable-examples=OFF

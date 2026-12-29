@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 %:
-	dh $@
+	dh $@ --buildsystem=cmake
 
 override_dh_auto_configure:
 	dh_auto_configure -- -DBUILD_EXAMPLES=OFF -DBUILD_CONTROLS=ON

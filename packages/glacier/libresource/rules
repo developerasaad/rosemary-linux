@@ -3,6 +3,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 %:
-	dh $@ --buildsystem=autoconf
+	dh $@ --buildsystem=autoconf --no-parallel
+
+# The version normally comes from git tags.
+execute_before_dh_autoreconf:
+	dpkg-parsechangelog -SVersion | cut -d+ -f1 > .tarball-version
 
 include debian/common.mk

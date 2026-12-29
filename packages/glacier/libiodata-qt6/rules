@@ -3,6 +3,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 %:
-	dh $@ --buildsystem=qmake6
+	dh $@ --buildsystem=qmake6 --no-parallel
 
 include debian/common.mk

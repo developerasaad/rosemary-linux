@@ -4,7 +4,7 @@ Source: maliit-framework-qt6
 Section: misc
 Priority: optional
 Maintainer: rosemary-linux <root@localhost>
-Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev, qt6-base-private-dev, qt6-declarative-private-dev, qt6-wayland-dev, qt6-wayland-private-dev, qt6-wayland-dev-tools, extra-cmake-modules, libudev-dev, libwayland-dev, wayland-protocols, libxkbcommon-dev
+Build-Depends: debhelper-compat (= 13), pkgconf, cmake, qt6-base-dev, qt6-declarative-dev, qt6-base-private-dev, qt6-declarative-private-dev, qt6-wayland-dev, qt6-wayland-private-dev, qt6-wayland-dev-tools, extra-cmake-modules, libudev-dev, libwayland-dev, wayland-protocols, libxkbcommon-dev
 Standards-Version: 4.7.0
 Homepage: https://github.com/maliit/framework
 

@@ -3,6 +3,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 %:
-	dh $@
+	dh $@ --buildsystem=cmake
 
 include debian/common.mk

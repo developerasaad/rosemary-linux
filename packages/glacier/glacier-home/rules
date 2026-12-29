@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 %:
-	dh $@
+	dh $@ --buildsystem=cmake
 
 # Upstream names Sailfish's pre-session target; Debian sessions use graphical-session-pre.target.
 execute_after_dh_auto_install:

@@ -4,7 +4,7 @@ Source: nemo-theme-glacier
 Section: misc
 Priority: optional
 Maintainer: rosemary-linux <root@localhost>
-Build-Depends: debhelper-compat (= 13), pkgconf
+Build-Depends: debhelper-compat (= 13), pkgconf, cmake
 Standards-Version: 4.7.0
 Homepage: https://github.com/nemomobile-ux/nemo-theme-glacier
 

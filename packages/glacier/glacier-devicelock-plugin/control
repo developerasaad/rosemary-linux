@@ -4,7 +4,7 @@ Source: glacier-devicelock-plugin
 Section: misc
 Priority: optional
 Maintainer: rosemary-linux <root@localhost>
-Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, libglib2.0-dev, nemo-qml-plugin-devicelock-dev
+Build-Depends: debhelper-compat (= 13), pkgconf, cmake, qt6-base-dev, libglib2.0-dev, nemo-qml-plugin-devicelock-dev
 Standards-Version: 4.7.0
 Homepage: https://github.com/nemomobile-ux/glacier-devicelock-plugin
 

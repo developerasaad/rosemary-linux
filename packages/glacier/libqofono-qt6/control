@@ -4,7 +4,7 @@ Source: libqofono-qt6
 Section: misc
 Priority: optional
 Maintainer: rosemary-linux <root@localhost>
-Build-Depends: debhelper-compat (= 13), pkgconf, qt6-base-dev, qt6-declarative-dev
+Build-Depends: debhelper-compat (= 13), pkgconf, cmake, qt6-base-dev, qt6-declarative-dev
 Standards-Version: 4.7.0
 Homepage: https://github.com/sailfishos/libqofono
 
