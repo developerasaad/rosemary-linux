@@ -7,7 +7,8 @@
 name: veyrune
 on:
   push:
-    branches: [main, veyrune]
+    # veyrune-verify is temporary, for checking a history rewrite in CI.
+    branches: [main, veyrune, veyrune-verify]
   workflow_dispatch:
     inputs:
       release:
@@ -15,7 +16,8 @@ on:
         type: boolean
         default: false
 concurrency:
-  group: veyrune-${{ github.ref }}
+  # Release runs have a group of their own, so that a push cannot cancel one.
+  group: veyrune-${{ github.ref }}${{ inputs.release && '-release' || '' }}
   cancel-in-progress: ${{ !inputs.release }}
 permissions: {}
 jobs:

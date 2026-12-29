@@ -111,6 +111,5 @@ the login and lock screens, and a minimal `zwlr_layer_shell_v1` offered to
 in the launcher). The owner confirmed it works.
 
 On the phone, a local `dpkg` diversion of `/usr/bin/cutefish-compositor` keeps
-upgrades from replacing the patched compositor. The CI desktop image uses an APT
-pin instead. To update the compositor, move `CUTEFISH_COMPOSITOR_COMMIT` and
-`_VERSION` in `packages/cutefish.lock` and run the `build` workflow.
+upgrades from replacing the patched compositor. CI no longer builds the patched
+compositor or the desktop image.

@@ -36,11 +36,12 @@ sudo awk -F: '$1 == "root" && $2 ~ /^[*!]/ {locked = 1} END {exit !locked}' "$W/
   fail "root has a usable or empty password"
 
 # The boot image must hold the installed kernel, initramfs, DTB and command line.
-sudo python3 - "$W" <<'EOF'
+sudo python3 - "$W" "$KERNEL_DTB" <<'EOF'
 import pathlib
 import sys
 
 root = pathlib.Path(sys.argv[1])
+dtb = sys.argv[2]
 image = (root / "boot/rosemary-boot.img").read_bytes()
 [kernel] = root.glob("boot/vmlinuz-*")
 release = kernel.name.removeprefix("vmlinuz-")
@@ -51,7 +52,7 @@ assert len(image) <= 64 * 1024 * 1024, "larger than the boot partition"
 cmdline = (image[64:576].split(b"\0")[0] + image[608:1632].split(b"\0")[0]).decode()
 assert cmdline == (root / "etc/rosemary/cmdline").read_text().strip(), f"command line: {cmdline}"
 for part in [kernel, root / f"boot/initrd.img-{release}",
-             root / f"usr/lib/linux-image-{release}/mediatek/mt6785-xiaomi-rosemary.dtb"]:
+             root / f"usr/lib/linux-image-{release}/{dtb}"]:
     assert part.read_bytes() in image, f"{part.name} is not in the boot image"
 print(f"boot image: {len(image)} bytes, kernel {release}")
 EOF
