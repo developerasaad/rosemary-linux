@@ -270,8 +270,11 @@ rc::Gen<std::vector<Step>> steps() {
                                                       {2, Event::Restart},
                                                       {1, Event::DisplayOn},
                                                       {1, Event::DisplayOff}});
-  return rc::gen::container<std::vector<Step>>(rc::gen::build<Step>(
+  const auto trace = rc::gen::container<std::vector<Step>>(rc::gen::build<Step>(
       rc::gen::set(&Step::event, event), rc::gen::set(&Step::attempt, rc::gen::inRange(0, 3))));
+  // Long traces: an unlock needs a lock, its confirmation, a wake, a password
+  // and its success in this order, which short ones rarely reach.
+  return rc::gen::scale(4.0, trace);
 }
 
 // Feature: veyrune-system, Property 1: locked sessions stay locked.
