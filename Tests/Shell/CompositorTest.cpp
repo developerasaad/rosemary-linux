@@ -63,9 +63,14 @@ class CompositorTest : public testing::Test {
     display = std::move(connected).value();
   }
 
+  // No window is left when the compositor ends: phoc 0.46.0 aborts otherwise.
   void TearDown() override {
     if (window) {
       g_subprocess_force_exit(window.get());
+      g_subprocess_wait(window.get(), nullptr, nullptr);
+    }
+    if (shell) {
+      EXPECT_TRUE(waitFor([&] { return shell->navigation().running().empty(); }));
     }
   }
 
@@ -161,6 +166,23 @@ class CompositorTest : public testing::Test {
     return found;
   }
 
+  // Swipes the card of the only window up and out of the switcher.
+  void closeFromSwitcher() {
+    holdForSwitcher();
+    TaskCard* found = card();
+    ASSERT_NE(found, nullptr);
+    const SkPoint origin = found->originInSurface();
+    Window& switcher = shell->switcherWindow();
+    send(switcher, ui::TouchPhase::Down, {origin.x() + 100, origin.y() + 200}, 0);
+    send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() + 50}, 30);
+    send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() - 100}, 60);
+    send(switcher, ui::TouchPhase::Up, {origin.x() + 100, origin.y() - 100}, 60);
+    ASSERT_TRUE(waitFor([&] {
+      return shell->navigation().screen() == Screen::Home && showsHome();
+    }));
+    EXPECT_TRUE(shell->navigation().running().empty());
+  }
+
   struct System {
     explicit System(foundation::MainLoop& loop) : network(loop), audio(loop), notifications(loop) {}
     services::Applications applications;
@@ -198,6 +220,8 @@ TEST_F(CompositorTest, LaunchesFromHomeAndFitsTheWindowBetweenTheBars) {
   EXPECT_EQ(outputColor(kWidth - 3, kHeight / 2), SK_ColorRED);
   EXPECT_EQ(outputColor(3, 3), background());
   EXPECT_EQ(outputColor(3, kHeight - 3), background());
+  // Also closes the window that the shell launched.
+  closeFromSwitcher();
 }
 
 TEST_F(CompositorTest, ShowsTheApplicationThatRanBeforeTheShell) {
@@ -226,17 +250,7 @@ TEST_F(CompositorTest, GoesHomeSwitchesAndClosesByGestures) {
   EXPECT_EQ(shell->navigation().screen(), Screen::Application);
   EXPECT_FALSE(shell->switcherWindow().shown());
 
-  holdForSwitcher();
-  found = card();
-  ASSERT_NE(found, nullptr);
-  const SkPoint origin = found->originInSurface();
-  Window& switcher = shell->switcherWindow();
-  send(switcher, ui::TouchPhase::Down, {origin.x() + 100, origin.y() + 200}, 0);
-  send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() + 50}, 30);
-  send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() - 100}, 60);
-  send(switcher, ui::TouchPhase::Up, {origin.x() + 100, origin.y() - 100}, 60);
-  ASSERT_TRUE(waitFor([&] { return shell->navigation().screen() == Screen::Home && showsHome(); }));
-  EXPECT_TRUE(shell->navigation().running().empty());
+  closeFromSwitcher();
   EXPECT_TRUE(g_subprocess_wait(window.get(), nullptr, nullptr));
 }
 
