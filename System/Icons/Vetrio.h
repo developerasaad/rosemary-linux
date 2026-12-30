@@ -42,6 +42,9 @@ bool betterWidth(int width, int than, int pixels);
 // Unchanged after open(), so any thread may read it.
 class Vetrio {
  public:
+  // The name whose icon stands in for what nothing else resolves.
+  static constexpr const char* kGenericName = "application-x-executable";
+
   static foundation::Result<Vetrio> open(const std::filesystem::path& directory);
 
   // The icon that Vetrio maps a freedesktop name to, if it is packaged.

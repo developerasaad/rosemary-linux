@@ -148,11 +148,14 @@ TEST(Resolver, PicksTheThemeImageThatFitsTheSize) {
   const auto small = data.copyPng("icons/hicolor/48x48/apps/editor.png");
   const auto scalable = data.write("icons/hicolor/scalable/apps/editor.svg", kSquare);
   const Resolver resolver = openResolver(data.path());
-  EXPECT_EQ(resolver.resolve({.name = "editor", .size = 24}).front().path, small);
-  EXPECT_EQ(resolver.resolve({.name = "editor", .size = 60, .scale = 2.75F}).front().path,
-            scalable);
+  EXPECT_EQ(resolver.resolve(ApplicationIcon{.name = "editor", .size = 24}).front().path, small);
+  EXPECT_EQ(
+      resolver.resolve(ApplicationIcon{.name = "editor", .size = 60, .scale = 2.75F}).front().path,
+      scalable);
   const auto large = data.copyPng("icons/hicolor/128x128@2/apps/editor.png");
-  EXPECT_EQ(resolver.resolve({.name = "editor.png", .size = 60, .scale = 2.75F}).front().path,
+  EXPECT_EQ(resolver.resolve(ApplicationIcon{.name = "editor.png", .size = 60, .scale = 2.75F})
+                .front()
+                .path,
             large);
 }
 
@@ -163,7 +166,8 @@ TEST(Resolver, LooksUpOnlyPlainNamesInThemes) {
   const Resolver resolver = openResolver(data.path());
   for (const char* const name :
        {"../outside", "../../../outside", ".hidden", "a/b", "outside.xpm"}) {
-    EXPECT_EQ(resolver.resolve({.name = name}).front().origin, Origin::Generic) << name;
+    EXPECT_EQ(resolver.resolve(ApplicationIcon{.name = name}).front().origin, Origin::Generic)
+        << name;
   }
 }
 
@@ -172,7 +176,8 @@ TEST(Resolver, ChoosesTheOpticalSizeAndAppearanceFromVetrio) {
   const Resolver resolver = openResolver(data.path());
   const auto path = [&resolver](float size, float scale, bool dark) {
     return resolver
-        .resolve({.name = "utilities-terminal", .size = size, .scale = scale, .dark = dark})
+        .resolve(ApplicationIcon{
+            .name = "utilities-terminal", .size = size, .scale = scale, .dark = dark})
         .front()
         .path;
   };
