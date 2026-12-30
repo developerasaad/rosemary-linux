@@ -276,7 +276,7 @@ void ControlCenter::layoutChildren(const ui::Appearance& appearance) {
     pending_.reset();
     position_.set(std::min(position_.value(), limit));
     settle(velocity);
-  } else if (opening_ && !dragging() && !position_.running()) {
+  } else if (!position_.running() && (position_.value() > limit || (opening_ && !dragging()))) {
     position_.set(limit);
   }
   apply();

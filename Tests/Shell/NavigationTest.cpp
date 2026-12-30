@@ -54,6 +54,18 @@ TEST(Navigation, StaysHomeWhenTheWindowBehindItCloses) {
   EXPECT_EQ(navigation.screen(), Screen::Application) << "a new window is shown";
 }
 
+TEST(Navigation, StaysHomeWhenAWindowGetsTheFocusBack) {
+  Navigation navigation;
+  navigation.update({window(1, true)});
+  navigation.goHome();
+  // A prompt takes the keyboard and gives it back.
+  navigation.update({window(1)});
+  navigation.update({window(1, true)});
+  EXPECT_EQ(navigation.screen(), Screen::Home);
+  navigation.show(1);
+  EXPECT_EQ(navigation.screen(), Screen::Application);
+}
+
 TEST(Navigation, KeepsTheSwitcherOpenWhileWindowsAreClosedFromIt) {
   Navigation navigation;
   navigation.update({window(1)});

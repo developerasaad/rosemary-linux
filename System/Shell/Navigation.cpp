@@ -77,9 +77,10 @@ void Navigation::update(std::vector<graphics::Toplevel> toplevels) {
       continue;
     }
     use(now.id);
-    // A new window is always shown; an old one that only got the focus because
-    // another one closed is not.
-    if (fresh_.contains(now.id) || !refocus_) {
+    // A new window is always shown. An old one that got the focus back, or got it
+    // because another one closed, is not.
+    const bool returned = std::exchange(activated_, now.id) == now.id;
+    if (fresh_.contains(now.id) || (!refocus_ && !returned)) {
       screen_ = Screen::Application;
     }
     // The others are no longer new: they were there before this one had the focus.

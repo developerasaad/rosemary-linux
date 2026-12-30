@@ -21,7 +21,9 @@ enum class Screen {
   Switcher,
 };
 
-// Home hides when a window is activated and returns when the last one closes.
+// Home hides when a window is activated and returns when the last one closes. A
+// window that only gets the focus back, after a prompt or the lock screen had
+// it, does not hide it.
 class Navigation {
  public:
   Screen screen() const { return screen_; }
@@ -46,6 +48,7 @@ class Navigation {
   std::vector<graphics::Toplevel> toplevels_;
   std::vector<std::uint64_t> recent_;  // most recently used first
   std::set<std::uint64_t> fresh_;      // opened and not activated yet
+  std::uint64_t activated_ = 0;        // the window that was activated last
   // The window behind the home screen or the switcher closed, and the
   // compositor activates another one, which the user did not ask for.
   bool refocus_ = false;
