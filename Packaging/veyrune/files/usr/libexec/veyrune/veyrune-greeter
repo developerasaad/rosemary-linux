@@ -5,4 +5,5 @@
 # Run by greetd as _greetd: the lock screen before a user signs in, or the setup
 # assistant on a system without an account.
 export XDG_CURRENT_DESKTOP=Veyrune
-exec /usr/libexec/veyrune/veyrune --greeter
+# greetd leaves the output on the terminal; the journal keeps it.
+exec systemd-cat -t veyrune /usr/libexec/veyrune/veyrune --greeter
