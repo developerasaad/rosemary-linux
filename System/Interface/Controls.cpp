@@ -346,6 +346,11 @@ EventResult Slider::handle(const TouchEvent& event) {
   if (event.phase == TouchPhase::Up && (tap || state == DragRecognizer::State::Finished)) {
     change(event.position.x());
   }
+  if (event.phase == TouchPhase::Up || event.phase == TouchPhase::Cancel) {
+    if (const auto callback = released_) {
+      callback();
+    }
+  }
   return EventResult::Handled;
 }
 

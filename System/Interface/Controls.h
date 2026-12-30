@@ -190,6 +190,8 @@ class Slider : public View {
   void setValue(float value);
   void setIcon(sk_sp<SkImage> icon);
   void setOnChange(std::function<void(float)> callback) { changed_ = std::move(callback); }
+  // The finger let go, so that the owner may show the actual value again.
+  void setOnRelease(std::function<void()> callback) { released_ = std::move(callback); }
 
   void paint(SkCanvas& canvas, const Appearance& appearance) const override;
   EventResult handle(const TouchEvent& event) override;
@@ -205,6 +207,7 @@ class Slider : public View {
   float value_ = 0;
   sk_sp<SkImage> icon_;
   std::function<void(float)> changed_;
+  std::function<void()> released_;
   TapRecognizer tap_;
   DragRecognizer drag_{Axis::Horizontal, 4};
 };

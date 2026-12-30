@@ -23,6 +23,7 @@ add_subdirectory(System/Graphics)
 add_subdirectory(System/Interface)
 add_subdirectory(System/Icons)
 add_subdirectory(System/Session)
+add_subdirectory(System/Shell)
 
 include(CTest)
 if(BUILD_TESTING)
