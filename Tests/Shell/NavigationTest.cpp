@@ -100,7 +100,10 @@ TEST(Navigation, OrdersTheRunningWindowsByUseAndLeavesDialogsOut) {
 
 TEST(Navigation, FindsTheApplicationOfAWindow) {
   const std::vector<services::ApplicationEntry> entries = {
-      {.id = "org.gnome.Calculator.desktop", .name = "Calculator", .iconName = "", .startupClass = ""},
+      {.id = "org.gnome.Calculator.desktop",
+       .name = "Calculator",
+       .iconName = "",
+       .startupClass = ""},
       {.id = "xterm.desktop", .name = "XTerm", .iconName = "", .startupClass = "XTerm"},
       {.id = "chromium.desktop", .name = "Chromium", .iconName = "", .startupClass = ""}};
   const auto name = [&entries](const char* appId) {

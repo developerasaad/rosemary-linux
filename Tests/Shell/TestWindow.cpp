@@ -90,7 +90,9 @@ int main(int argc, char** argv) {
     return 1;
   }
   static xdg_wm_base_listener pings = {};
-  pings.ping = [](void*, xdg_wm_base* base, std::uint32_t serial) { xdg_wm_base_pong(base, serial); };
+  pings.ping = [](void*, xdg_wm_base* base, std::uint32_t serial) {
+    xdg_wm_base_pong(base, serial);
+  };
   xdg_wm_base_add_listener(window.wmBase, &pings, nullptr);
 
   window.surface = wl_compositor_create_surface(window.compositor);

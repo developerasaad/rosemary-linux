@@ -49,8 +49,7 @@ graphics::LayerOptions screen(const char* name, bool opaque,
           .opaque = opaque};
 }
 
-std::string subtitle(const services::WifiNetwork& network,
-                     services::Connectivity connectivity) {
+std::string subtitle(const services::WifiNetwork& network, services::Connectivity connectivity) {
   if (network.active) {
     return connectivity == services::Connectivity::Limited ? "Connected, limited" : "Connected";
   }
@@ -163,10 +162,8 @@ void Shell::connectViews() {
     shadeOpen_ = false;
     schedule();
   });
-  shadeView_->setOnToggle(
-      [this](ControlCenter::ToggleId id, bool on) { toggle(id, on); });
-  shadeView_->setOnSlide(
-      [this](ControlCenter::SliderId id, float value) { slide(id, value); });
+  shadeView_->setOnToggle([this](ControlCenter::ToggleId id, bool on) { toggle(id, on); });
+  shadeView_->setOnSlide([this](ControlCenter::SliderId id, float value) { slide(id, value); });
   shadeView_->setOnSlideEnd(
       [this] { sliderTimer_ = loop_.after(kSliderSettle, [this] { schedule(); }); });
   shadeView_->setOnNetwork([this](const std::string& ssid) {
