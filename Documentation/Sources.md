@@ -67,8 +67,8 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 `phoc` is Debian's source with `session-lock.patch`, which adds
 `ext-session-lock-v1` using wlroots' `wlr_session_lock_v1`. It is version
 `0.46.0-1+veyrune1`, ships an APT preference that keeps a newer Debian version
-from replacing it, sets `sm.puri.phoc` `auto-maximize` and `scale-to-fit`, and
-doesn't recommend Phosh. A security update of Debian's `phoc` is therefore not
+from replacing it, turns `sm.puri.phoc` `auto-maximize` on and `scale-to-fit`
+off, and doesn't recommend Phosh. A security update of Debian's `phoc` is therefore not
 installed by itself: rebase the patch and raise the version.
 
 While locked, only the lock client's surfaces are drawn and receive input. A

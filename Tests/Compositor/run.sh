@@ -22,9 +22,8 @@ apt-get -qq source --only-source "phoc=${version%+*}" wlroots >/dev/null
 # The package pins its version and ships the window management defaults.
 apt-cache policy phoc | tee /build/policy
 grep -qF "*** $version 1001" /build/policy
-for key in auto-maximize scale-to-fit; do
-  [ "$(GSETTINGS_BACKEND=memory gsettings get sm.puri.phoc "$key")" = true ]
-done
+[ "$(GSETTINGS_BACKEND=memory gsettings get sm.puri.phoc auto-maximize)" = true ]
+[ "$(GSETTINGS_BACKEND=memory gsettings get sm.puri.phoc scale-to-fit)" = false ]
 
 protocols=$(pkg-config --variable=pkgdatadir wayland-protocols)
 phoc=(/build/sources/phoc-*/protocols)
