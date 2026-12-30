@@ -29,8 +29,8 @@ dpkg-deb -x "$device" "$w/build/device"
 # The libraries, what the smoke tests need to run a compositor, and what the
 # service tests run their fakes with: polkitd only for its authentication helper.
 # The input method protocol of the interface's test client comes from the wlroots
-# source. The last command shows what the smoke tests rendered with, which ctest
-# hides.
+# source. The last command shows what the smoke tests rendered with and how often
+# the lock property reached an unlock, which ctest hides.
 #
 # The session is installed as its package will install it, with a test user whose
 # password PAM checks, and a PAM service that is broken on purpose.
@@ -70,7 +70,7 @@ in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE m
   ctest --test-dir /build/cmake --output-on-failure --no-tests=error
   bash Tests/Session/compositor.sh /build/cmake/Tests/session_compositor_tests \
     /build/device/etc/veyrune/phoc.ini
-  grep -E '^== |rendering |repainted |frames in |\[ +(OK|FAILED|SKIPPED) +\] (Graphics|InterfaceSmoke)' \
+  grep -E '^== |rendering |repainted |frames in |% unlocked|\[ +(OK|FAILED|SKIPPED) +\] (Graphics|InterfaceSmoke)' \
     /build/cmake/Testing/Temporary/LastTest.log"
 # Reference images of the interface, for review.
 rm -rf -- "${OUT:?}/reference"
