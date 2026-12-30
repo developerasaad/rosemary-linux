@@ -291,7 +291,7 @@ void Presentation::connectServices() {
     subscriptions_.push_back(login_.sleepRequested().connect([this] {
       runLock(machine_.lockAndBlank());
       // The display is off, so nothing private shows as the system wakes.
-      openingTimer_ = loop_.after(100ms, [this] { login_.releaseSleepDelay(); });
+      sleepTimer_ = loop_.after(100ms, [this] { login_.releaseSleepDelay(); });
     }));
   }
 }
@@ -784,7 +784,7 @@ void Presentation::refreshPrompts() {
       if (auto done = network_.providePassword(id, values.front()); !done) {
         showMessage(done.error().message);
         // Asked again, as the request is still open.
-        openingTimer_ = loop_.after(10ms, [this] { refreshPrompts(); });
+        promptTimer_ = loop_.after(10ms, [this] { refreshPrompts(); });
       }
     };
     dialog.rejected = [this, id = request.id] {
@@ -896,6 +896,12 @@ void Presentation::runLock(const auth::LockMachine::Commands& commands) {
         authenticator_->authenticate(std::move(secret),
                                      [this, attempt = command.attempt](auth::Verdict verdict) {
                                        lock_->setBusy(false);
+                                       // greetd accepted the session and starts it once this
+                                       // process ends, even if the attempt was dropped meanwhile.
+                                       if (greetd_ && verdict == auth::Verdict::Success) {
+                                         loop_.quit();
+                                         return;
+                                       }
                                        runLock(machine_.authenticated(attempt, verdict));
                                      });
         break;

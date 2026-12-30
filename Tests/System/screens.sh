@@ -101,7 +101,8 @@ pkill -u "$user" -x foot 2>/dev/null || true
 sleep 1.5
 
 tell open lock
-# Locking by the power key path also blanks; the same path wakes it.
+# Locking by the power key path also turns the display off; the same path turns
+# it on again.
 tell open lock
 shot lock
 tell open unlock-entry

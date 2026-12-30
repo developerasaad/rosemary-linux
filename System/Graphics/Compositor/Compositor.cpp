@@ -424,6 +424,13 @@ void Compositor::setDisplayOn(bool on) {
   wlr_output_state state;
   wlr_output_state_init(&state);
   wlr_output_state_set_enabled(&state, on);
+  if (on) {
+    wlr_output* output = impl_->output->output;
+    if (wlr_output_mode* mode =
+            output->current_mode ? output->current_mode : wlr_output_preferred_mode(output)) {
+      wlr_output_state_set_mode(&state, mode);
+    }
+  }
   wlr_output_commit_state(impl_->output->output, &state);
   wlr_output_state_finish(&state);
   if (on) {

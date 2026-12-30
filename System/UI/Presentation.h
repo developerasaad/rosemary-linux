@@ -166,6 +166,8 @@ class Presentation final : public graphics::CompositorDelegate {
   ui::Animator windowOpening_{1, 0.002F};
   foundation::Source windowTimer_;
   foundation::Source openingTimer_;
+  foundation::Source sleepTimer_;
+  foundation::Source promptTimer_;
 
   // Locking. The machine decides, the authenticator alone can unlock.
   auth::LockMachine machine_;
