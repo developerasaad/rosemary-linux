@@ -26,7 +26,7 @@ override_dh_auto_install:
 
 # Units are enabled, and an upgrade does not restart a running session.
 override_dh_installsystemd:
-	dh_installsystemd --no-start
+	dh_installsystemd --no-start --no-stop-on-upgrade
 
 override_dh_installsystemduser:
 

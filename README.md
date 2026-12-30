@@ -3,10 +3,10 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 
-# rosemary-linux
+# Veyrune
 
-Debian 13 (arm64) running natively on the Redmi Note 10S (rosemary). No Android
-userspace.
+A Debian 13 (arm64) distribution for mobile devices, running natively on the
+Redmi Note 10S (`rosemary`). No Android userspace.
 
 ## Layout
 
@@ -16,18 +16,49 @@ userspace.
 | `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
 | `Base/Packages/` | packages of the Debian base system |
 | `System/Foundation/` | shared C++: errors, resource ownership, GLib main loop |
-| `System/Services/` | one object per system service: network, audio, power, display, Bluetooth, login, applications, notifications, authentication, on-screen keyboard |
-| `System/Session/` | lock screen, idle and power key, the greetd login screen, the user target and `veyrune-session-select` |
-| `System/Shell/` | home screen, status and gesture bars, switcher, control center, notification banners and authentication prompts |
-| `System/Icons/` | icon resolution: the application's own icon, else Vetrio's; decoding off the render thread and a bounded cache |
+| `System/Services/` | one object per system capability, authentication and first-run setup; no graphics |
+| `System/Graphics/` | the wlroots compositor: outputs, input, application windows, Skia layers |
+| `System/Interface/` | components, layout, typography, theme, animation, presentation and icons |
+| `System/UI/` | the screens and the root presentation that composes them |
 | `Resources/` | pin of the Vetrio release |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
 | `Build/` | build scripts run by GitHub Actions |
-| `Packaging/` | Debian packaging of the `veyrune-*` packages |
-| `Installer/` | scripts that run on the Mac: snapshot, update, provision, flash |
+| `Packaging/` | Debian packaging of the `veyrune*` packages and the system integration files |
+| `Installer/` | scripts that run on the host: snapshot, update, migrate, provision, flash |
 | `Tests/` | tests and device check scripts |
 | `Documentation/Hardware.md` | hardware capabilities, access and recovery |
 | `Documentation/Sources.md` | external sources, their revisions and licences |
+
+## The system
+
+`greetd` starts `veyrune --greeter` as `_greetd`, which shows the lock screen, or
+the setup assistant when there is no account. After sign-in it starts `veyrune`
+as the user. That one process is the compositor and the whole interface:
+
+- Lock screen, home, status bar, quick settings, notifications, volume panel,
+  power menu, on-screen keyboard.
+- Settings and Terminal. The shell runs in a process of its own, as the user.
+- Applications are maximized below the status bar, which holds the close control.
+  There is no application switcher and no system gesture.
+
+Locking is the compositor's own state: while locked, applications are neither
+shown nor given input. If the process ends, so does the session, and `greetd`
+asks for the password again. A short press of the power key locks and turns the
+screen off; a long press opens the power menu.
+
+First-run setup makes its changes in a root service (`veyrune-setup`), reached
+over a socket that only the login screen's user can open, and only until setup
+is complete. A system that already has an account is not set up again.
+
+### Limitations
+
+- Nothing built from this source has run on the phone yet.
+- The on-screen keyboard types ASCII only, and Veyrune's own screens are in
+  English.
+- X11 applications do not run; there is no Xwayland.
+- Bluetooth pairing, brightness control and audio routing are unverified on the
+  device (`Documentation/Hardware.md`). There is no control for the flashlight,
+  vibration or screen rotation.
 
 ## Build
 
@@ -38,8 +69,8 @@ natively on arm64, from the scripts in `Build/`:
 |---|---|
 | `checks` | formatting (`.clang-format` for C++), shell lint, device boundary, private files, action pins |
 | `kernel` | kernel package, DTB and config; cached on its inputs |
-| `packages` | device support, compositor, icon, shell and session packages from a Debian snapshot, cached on their inputs; their installation into a clean root; the tests, and the C++ build (`CMakeLists.txt`) with its tests |
-| `image` | root file system; `boot.img`, `userdata.img` and `testboot.img`; checks of the images and the Installer |
+| `packages` | device support, icon and `veyrune` packages from a Debian snapshot, cached on their inputs; their installation into a clean root; the tests and the C++ build; the screens of the system on a headless compositor (`interface-reference` artifact) |
+| `image` | root file system with Veyrune; `boot.img`, `userdata.img` and `testboot.img`; checks of the images and the Installer |
 | `publish` | a GitHub release, only for a manual run with `release` set |
 
 A successful run has two artifacts, each with `SHA256SUMS`, `SOURCES` and
@@ -47,11 +78,11 @@ A successful run has two artifacts, each with `SHA256SUMS`, `SOURCES` and
 
 | Artifact | Contents |
 |---|---|
-| `veyrune-packages` | kernel, device, `phoc`, `veyrune-vetrio`, `veyrune-shell` and `veyrune-session` packages, kernel config, DTB, package manifest |
+| `veyrune-packages` | kernel, device, `veyrune-vetrio` and `veyrune` packages, kernel config, DTB, package manifest |
 | `veyrune-image` | `boot.img`, `userdata.img` (Android sparse ext4), `testboot.img`, `Firmware.list` |
 
-The images hold the Debian base with kernel and device support, without a
-desktop, firmware, SSH key or account. None of them has been booted on a phone.
+The image holds Debian, kernel, device support and Veyrune, without firmware, SSH
+key or account. It has not been booted on a phone.
 
 ## Installer
 
@@ -84,17 +115,16 @@ and install them first, then deploy again:
     apt-get -s install --no-remove NAMES      # on the phone: read the plan
     apt-get install --no-remove NAMES
 
-### Start the Veyrune session
+### Move an installed phone to Veyrune
 
-Installing the packages changes neither the running nor the default session. On
-the phone:
+    Installer/Deploy.sh out/packages --boot --apply   # installs Veyrune
+    Installer/Migrate.sh out/packages                 # plan only
+    Installer/Migrate.sh out/packages --apply         # removes the earlier environments
 
-    sudo veyrune-session-select try veyrune       # until the next reboot
-    sudo veyrune-session-select try cutefish      # back, for example over SSH
-    sudo veyrune-session-select default veyrune   # also at boot
-
-`try` stops the other display manager, which ends its session and the
-applications in it.
+`Migrate.sh` makes `greetd` the display manager and purges Cutefish, Glacier,
+`phoc`, Squeekboard and the earlier Veyrune packages. It keeps accounts and home
+directories. It takes a snapshot first and reboots nothing. An account that
+exists already signs in on the lock screen.
 
 `Installer/Snapshot.sh out/packages` saves a snapshot on its own, under
 `private/recovery/snapshots/`, with the restore commands in `RESTORE.txt`.

@@ -17,8 +17,6 @@ file in the last column holds the pin; change both together.
 | [bindgen-cli](https://github.com/rust-lang/rust-bindgen) | 0.72.1 | BSD-3-Clause | `Toolchain/Kernel.lock` |
 | Debian 13 arm64 build roots, [snapshot.debian.org](https://snapshot.debian.org) | `20261229T000000Z` | per package, in `/usr/share/doc/PACKAGE/copyright` | `Toolchain/Sysroots/Trixie.lock` |
 | [Skia](https://skia.googlesource.com/skia), `chrome/m159` | `9512aca3e71f1f5b9d8148e3936b43e7213d3c91` | BSD-3-Clause | `Build/Dependencies/Skia/Source.lock` |
-| [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), for the layer-shell XML | `1106a4a1c57562ddd438c547da4c0d6dc150d624` | HPND-sell-variant, stated in each file | `Build/Dependencies/WlrProtocols/Source.lock` |
-| [Phoc](https://gitlab.gnome.org/World/Phosh/phoc), Debian source of the same snapshot, checked by SHA-256 | `0.46.0-1` | GPL-3.0-or-later, some files GPL-3.0-or-later or MIT | `Build/Dependencies/Phoc/Source.lock` |
 | [Vetrio](https://github.com/developerasaad/Vetrio) release `v3.0.9`, checked by SHA-256 | 3.0.9 | Vetrio Community License 1.0 (non-commercial); notices in the `veyrune-vetrio` package | `Resources/Vetrio.lock` |
 | [actions/checkout](https://github.com/actions/checkout) | `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/cache](https://github.com/actions/cache) | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0) | MIT | `.github/workflows/veyrune.yml` |
@@ -41,6 +39,9 @@ The C++ code is built and tested with these packages of the Debian snapshot:
 | `libxkbcommon-dev` | 1.7.0 | MIT |
 | `libegl-dev`, `libgles-dev` (libglvnd) | 1.7.0 | MIT |
 | `libfontconfig-dev` | 2.15.0 | HPND-sell-variant |
+| `libwlroots-0.18-dev` ([wlroots](https://gitlab.freedesktop.org/wlroots/wlroots)) | 0.18.2 | MIT |
+| `libvterm-dev` ([libvterm](https://www.leonerd.org.uk/code/libvterm/)) | 0.3.3 | MIT |
+| `libcrypt-dev` (libxcrypt) | 4.4 | LGPL-2.1-or-later |
 | `libnm-dev` | 1.52.1 | LGPL-2.1-or-later |
 | `libpolkit-agent-1-dev`, `libpolkit-gobject-1-dev` | 126 | LGPL-2.0-or-later |
 | `libpulse-dev` | 17.0 | LGPL-2.1-or-later |
@@ -53,12 +54,9 @@ The C++ code is built and tested with these packages of the Debian snapshot:
 | `libpng-dev` | 1.6.48 | libpng-2.0 |
 | `zlib1g-dev` | 1.3.1 | Zlib |
 
-The graphics and interface tests also install `sway` 1.10.1, `grim`, `wtype` 0.4,
-`fonts-inter` and Mesa 25.0.7 from the same snapshot, and take
-`input-method-unstable-v2.xml` (MIT, stated in the file) from its `wlroots`
-source for their test client. The service tests install `python3-dbusmock` 0.34.3
-(LGPL-3.0-or-later), `pulseaudio` 17.0 and, for its authentication helper,
-`polkitd` 126. None of the three is part of an image.
+The tests also install `grim`, `foot`, `fonts-inter` and `fonts-dejavu-core`,
+`python3-dbusmock` 0.34.3 (LGPL-3.0-or-later), `pulseaudio` 17.0 and, for its
+authentication helper, `polkitd` 126.
 
 The images are assembled from the current Debian 13 archive, which is not pinned.
 Each image artifact lists its packages and versions in `rootfs-core.manifest`.
@@ -67,33 +65,29 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 
 | Source | Used as | Licence |
 |---|---|---|
-| [cutefish-toolkit](https://github.com/cutefishos/cutefish-toolkit) at `6c8e76b97a6916f22db1ad47e849cb8795d8ec56`: `cmake/Skia.cmake`, `scripts/fetch-skia.sh`, `src/gpu/egl_context.cpp` | adapted in `Build/Dependencies/Skia/` and `System/Graphics/EglRenderer.cpp`, whose headers keep the author's notice | BSD-3-Clause, Copyright 2026 Reion Wong |
+| [cutefish-toolkit](https://github.com/cutefishos/cutefish-toolkit) at `6c8e76b97a6916f22db1ad47e849cb8795d8ec56`: `cmake/Skia.cmake`, `scripts/fetch-skia.sh`, `src/gpu/egl_context.cpp` | adapted in `Build/Dependencies/Skia/` and `System/Graphics/Compositor/LayerRenderer.cpp`, whose headers keep the author's notice | BSD-3-Clause, Copyright 2026 Reion Wong |
 | Files of the pinned kernel tree | changed by the patches in `Kernel/Mt6785/Patches/` | stated in each file and patch header |
 | `tools/audio-ucm/` of the pinned kernel tree | the ALSA use-case profile in `veyrune-device-rosemary`, changed by patch `0003` | GPL-2.0-only WITH Linux-syscall-note, from the tree's `COPYING`; the files carry no notice |
-| Phoc `0.46.0` | the `phoc` package, changed by `session-lock.patch` and `full-output.patch` in `Build/Dependencies/Phoc/` | GPL-3.0-or-later |
 
-`veyrune-shell` and `veyrune-session` link Skia statically and hold code generated
-from `wlr-protocols`; their `copyright` files carry the notices.
+`veyrune` links Skia statically; its `copyright` file carries the notice. wlroots
+and libvterm are Debian's shared libraries.
+
+## Interaction reference
+
+The Android Open Source Project at tag `android-17.0.0_r2` was consulted for how
+screens, settings and panels behave. None of its code or resources is included.
+
+| Repository | Commit | Consulted |
+|---|---|---|
+| `platform/frameworks/base` | `008444ab4b0b846a884dcbe6de97d8d5cd4e7451` | SystemUI scene transitions |
+| `platform/frameworks/native` | `593e3052380a5890d9c5fcefcda1e7275f6a2c01` | checked out, not studied |
+| `platform/packages/apps/Settings` | `b4105a769c098f3a9e80f4f97487cde1118c9ffd` | Wi-Fi details and network screens |
+| `platform/packages/apps/Launcher3` | `91b64952f67240db038e90bfeed2c7e297697d9c` | checked out, not studied |
+| `platform/packages/apps/Provision` | `b371531cac22752f5135471688e5924ce225414b` | checked out, not studied |
 
 ## Vetrio icons
 
 `veyrune-vetrio` holds unchanged files of the pinned release: the application,
 device, folder, settings and system object icons, the generic executable icon,
-the shell's status and action symbols, and Vetrio's licence and notices. It is
+the system's status and action symbols, and Vetrio's licence and notices. It is
 not under the licence of Veyrune, and its licence does not permit commercial use.
-
-## Patched compositor
-
-`phoc` is Debian's source with `session-lock.patch`, which adds
-`ext-session-lock-v1` using wlroots' `wlr_session_lock_v1`, and with
-`full-output.patch`, which sizes what fills the screen by the output's logical size
-rounded up, so that a fractional scale leaves no pixel undrawn. It is version
-`0.46.0-1+veyrune2`, ships an APT preference that keeps a newer Debian version
-from replacing it, turns `sm.puri.phoc` `auto-maximize` on and `scale-to-fit`
-off, and doesn't recommend Phosh. A security update of Debian's `phoc` is therefore not
-installed by itself: rebase the patches and raise the version.
-
-While locked, only the lock client's surfaces are drawn and receive input. A
-client that may capture the screen can still capture the lock screen itself, and
-privileged clients can still list window titles. Neither shows application
-content.
