@@ -14,23 +14,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 find_package(PkgConfig REQUIRED)
 
-# The warning set. Every project target links it privately.
-add_library(veyrune_warnings INTERFACE)
-target_compile_options(veyrune_warnings INTERFACE
-  -Werror
-  -Wall
-  -Wextra
-  -Wpedantic
-  -Wconversion
-  -Wsign-conversion
-  -Wshadow
-  -Wold-style-cast
-  -Wnon-virtual-dtor
-  -Woverloaded-virtual
-  -Wimplicit-fallthrough
-  -Wnull-dereference
-  -Wdouble-promotion
-  -Wformat=2)
+include(Toolchain/Warnings.cmake)
 
 add_subdirectory(System/Foundation)
 include(Build/Dependencies/Skia/Skia.cmake)
