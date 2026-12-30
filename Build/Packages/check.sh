@@ -85,7 +85,7 @@ if [ "$name" = veyrune-shell ] || [ "$name" = veyrune-session ]; then
   else
     needs+=" libpam0g phoc greetd squeekboard xwayland xdg-desktop-portal-gtk"
   fi
-  depends=$(dpkg-deb -f "$deb" Depends | tr ',|' '\n\n' | awk '{print $1}')
+  depends=$(dpkg-deb -f "$deb" Depends | sed 's/[,|]/\n/g' | awk '{print $1}')
   for package in $needs; do
     grep -qxF "$package" <<<"$depends" || fail "does not depend on $package"
   done
