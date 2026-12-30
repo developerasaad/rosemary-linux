@@ -26,6 +26,7 @@ class Keyboard : public View {
     Action action;
     std::string label;  // the text that a Type key types
     SkRect area;        // where it can be touched
+    SkRect cap;         // where it is drawn
   };
 
   // The events a key stands for, as a hardware keyboard would send them.
