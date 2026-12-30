@@ -14,6 +14,7 @@
 
 #include "Graphics/Compositor/Wlroots.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
 #include "include/core/SkGraphics.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkSurface.h"

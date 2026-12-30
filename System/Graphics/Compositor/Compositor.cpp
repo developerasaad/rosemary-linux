@@ -52,7 +52,8 @@ gboolean dispatchSource(GSource* source, GSourceFunc, gpointer) {
 
 GSourceFuncs kWaylandLoop = {prepareSource, nullptr, dispatchSource, nullptr, nullptr, nullptr};
 
-void logWlroots(wlr_log_importance importance, const char* format, va_list arguments) {
+__attribute__((format(printf, 2, 0))) void logWlroots(wlr_log_importance importance,
+                                                      const char* format, va_list arguments) {
   if (importance > WLR_ERROR) {
     return;
   }
@@ -234,7 +235,7 @@ void Compositor::Impl::addOutput(wlr_output* added) {
   output->sceneOutput = wlr_scene_output_create(scene, added);
   wlr_scene_output_layout_add_output(sceneLayout, placed, output->sceneOutput);
   output->frame.connect(added->events.frame, [this](void*) { renderFrame(); });
-  output->requestState.connect(added->events.request_state, [this](void* data) {
+  output->requestState.connect(added->events.request_state, [](void* data) {
     const auto* event = static_cast<wlr_output_event_request_state*>(data);
     wlr_output_commit_state(event->output, event->state);
   });
@@ -540,8 +541,8 @@ void Compositor::close(std::uint64_t id) {
 
 void Compositor::injectTouch(const TouchEvent& event) {
   const auto time = static_cast<std::uint32_t>(event.time.count());
-  const double x = event.position.x();
-  const double y = event.position.y();
+  const auto x = static_cast<double>(event.position.x());
+  const auto y = static_cast<double>(event.position.y());
   switch (event.phase) {
     case TouchPhase::Down:
       if (impl_->delegate.userInput()) {
