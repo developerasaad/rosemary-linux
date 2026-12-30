@@ -11,10 +11,12 @@
 #include <vector>
 
 #include "Foundation/Handle.h"
+#include "ext-idle-notify-v1-client-protocol.h"
 #include "ext-session-lock-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
+#include "wlr-output-power-management-unstable-v1-client-protocol.h"
 // The layer-shell protocol names an argument "namespace".
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wkeyword-macro"
@@ -43,6 +45,8 @@ struct Connection {
   Handle<wp_fractional_scale_manager_v1, wp_fractional_scale_manager_v1_destroy> fractionalScale;
   Handle<zwlr_layer_shell_v1, zwlr_layer_shell_v1_destroy> layerShell;
   Handle<ext_session_lock_manager_v1, ext_session_lock_manager_v1_destroy> lockManager;
+  Handle<ext_idle_notifier_v1, ext_idle_notifier_v1_destroy> idleNotifier;
+  Handle<zwlr_output_power_manager_v1, zwlr_output_power_manager_v1_destroy> outputPowerManager;
   Handle<wl_seat, wl_seat_destroy> seat;
   Handle<wl_touch, wl_touch_release> touch;
   Handle<wl_keyboard, wl_keyboard_release> keyboard;

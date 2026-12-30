@@ -127,6 +127,12 @@ void Display::bindGlobal(std::uint32_t name, const char* interface, std::uint32_
   } else if (offered == ext_session_lock_manager_v1_interface.name) {
     connection.lockManager.reset(
         static_cast<ext_session_lock_manager_v1*>(bind(ext_session_lock_manager_v1_interface, 1)));
+  } else if (offered == ext_idle_notifier_v1_interface.name) {
+    connection.idleNotifier.reset(
+        static_cast<ext_idle_notifier_v1*>(bind(ext_idle_notifier_v1_interface, 1)));
+  } else if (offered == zwlr_output_power_manager_v1_interface.name) {
+    connection.outputPowerManager.reset(static_cast<zwlr_output_power_manager_v1*>(
+        bind(zwlr_output_power_manager_v1_interface, 1)));
   } else if (offered == zwp_text_input_manager_v3_interface.name) {
     connection.textInputManager.reset(
         static_cast<zwp_text_input_manager_v3*>(bind(zwp_text_input_manager_v3_interface, 1)));
@@ -147,6 +153,9 @@ void Display::bindGlobal(std::uint32_t name, const char* interface, std::uint32_
     if (sessionLock_) {
       sessionLock_->addOutput(name, output->output.get());
     }
+    if (outputPower_) {
+      outputPower_->addOutput(name, output->output.get());
+    }
     connection.outputs.push_back(std::move(output));
   }
 }
@@ -154,6 +163,9 @@ void Display::bindGlobal(std::uint32_t name, const char* interface, std::uint32_
 void Display::removeGlobal(std::uint32_t name) {
   if (sessionLock_) {
     sessionLock_->removeOutput(name);
+  }
+  if (outputPower_) {
+    outputPower_->removeOutput(name);
   }
   std::erase_if(connection_->outputs, [name](const auto& output) { return output->name == name; });
 }
@@ -419,6 +431,37 @@ foundation::Result<std::unique_ptr<SessionLock>> Display::lockSession(SurfaceDel
   std::unique_ptr<SessionLock> lock(new SessionLock(*this, delegate, std::move(callbacks)));
   sessionLock_ = lock.get();
   return lock;
+}
+
+foundation::Result<std::unique_ptr<IdleTimer>> Display::createIdleTimer(
+    std::chrono::milliseconds timeout, IdleTimer::Callbacks callbacks) {
+  Connection& connection = *connection_;
+  if (!connection.idleNotifier || !connection.seat) {
+    return waylandError("the compositor lacks ext_idle_notifier_v1");
+  }
+  return std::unique_ptr<IdleTimer>(new IdleTimer(
+      ext_idle_notifier_v1_get_idle_notification(
+          connection.idleNotifier.get(), static_cast<std::uint32_t>(timeout.count()),
+          connection.seat.get()),
+      std::move(callbacks)));
+}
+
+foundation::Result<std::unique_ptr<OutputPower>> Display::createOutputPower(
+    OutputPower::Changed changed) {
+  Connection& connection = *connection_;
+  if (!connection.outputPowerManager) {
+    return waylandError("the compositor lacks zwlr_output_power_manager_v1");
+  }
+  if (outputPower_) {
+    return waylandError("the display power is already controlled");
+  }
+  std::unique_ptr<OutputPower> power(
+      new OutputPower(*this, connection.outputPowerManager.get(), std::move(changed)));
+  outputPower_ = power.get();
+  for (const auto& output : connection.outputs) {
+    power->addOutput(output->name, output->output.get());
+  }
+  return power;
 }
 
 foundation::Result<void> Display::roundtrip() {

@@ -10,9 +10,11 @@
 
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
+#include "Graphics/IdleTimer.h"
 #include "Graphics/Input.h"
 #include "Graphics/Keyboard.h"
 #include "Graphics/LayerSurface.h"
+#include "Graphics/OutputPower.h"
 #include "Graphics/SessionLock.h"
 #include "Graphics/Surface.h"
 
@@ -51,6 +53,13 @@ class Display {
   // Locks the session; the delegate paints the lock surface of every output.
   foundation::Result<std::unique_ptr<SessionLock>> lockSession(SurfaceDelegate& delegate,
                                                                LockCallbacks callbacks);
+  // Reports when the user has been idle for timeout. Fails without
+  // ext-idle-notify-v1 or a seat.
+  foundation::Result<std::unique_ptr<IdleTimer>> createIdleTimer(std::chrono::milliseconds timeout,
+                                                                 IdleTimer::Callbacks callbacks);
+  // Switches the displays off and on. Fails without
+  // wlr-output-power-management, and while another one exists.
+  foundation::Result<std::unique_ptr<OutputPower>> createOutputPower(OutputPower::Changed changed);
   // Sends what is queued and waits until the compositor handled it.
   foundation::Result<void> roundtrip();
 
@@ -58,6 +67,7 @@ class Display {
   friend class Surface;
   friend class LayerSurface;
   friend class SessionLock;
+  friend class OutputPower;
 
   Display(foundation::MainLoop& loop, FailureHandler onFailure);
   foundation::Result<void> initialize();
@@ -97,6 +107,7 @@ class Display {
   bool textEnabled_ = false;
   TextInputUpdate textUpdate_;
   SessionLock* sessionLock_ = nullptr;
+  OutputPower* outputPower_ = nullptr;
 };
 
 }  // namespace veyrune::graphics
