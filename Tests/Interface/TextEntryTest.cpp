@@ -132,6 +132,22 @@ TEST_F(TextEntry, KeepsAPasswordToItself) {
   EXPECT_FALSE(output.textInput);
 }
 
+TEST_F(TextEntry, WipesAClearedPassword) {
+  TextField& field = showField(TextFieldKind::Password);
+  tap(field);
+  press(0, "s");
+  press(0, "e");
+  press(0, "c");
+  // One buffer for the field's life; reading past the size looks at what is left.
+  const char* const buffer = field.text().data();
+  press(XKB_KEY_BackSpace);
+  field.clear();
+  EXPECT_EQ(field.text().data(), buffer);
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(buffer[i], '\0') << i;
+  }
+}
+
 TEST_F(TextEntry, TypesEveryPrintableAsciiCharacter) {
   Keyboard& keyboard = showKeyboard();
   std::set<std::string> labels;

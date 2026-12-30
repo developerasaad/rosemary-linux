@@ -16,13 +16,14 @@ enum class TextFieldKind { Plain, Password };
 
 // One line of text. It takes keys, from a keyboard or an on-screen one, and the
 // changes of an input method. While focused it asks the system for text input,
-// which raises the system's on-screen keyboard.
+// which raises the system's on-screen keyboard. A password keeps its text in one
+// buffer, which is wiped when the text is replaced or the field destroyed.
 class TextField : public View {
  public:
   static constexpr std::size_t kMaxBytes = 512;
 
-  explicit TextField(std::string placeholder, TextFieldKind kind = TextFieldKind::Plain)
-      : placeholder_(std::move(placeholder)), kind_(kind) {}
+  explicit TextField(std::string placeholder, TextFieldKind kind = TextFieldKind::Plain);
+  ~TextField() override;
 
   const std::string& text() const { return text_; }
   // The cursor, in bytes of text().
@@ -50,6 +51,7 @@ class TextField : public View {
   SkSize onMeasure(const Constraints& constraints, const Appearance& appearance) override;
 
  private:
+  void wipe();
   void insert(const std::string& text);
   void erase(std::size_t from, std::size_t to);
   // The start of the character before or after a position.

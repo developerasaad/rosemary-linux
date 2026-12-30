@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Interface/TextField.h"
 
+#include <string.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 #include "Interface/Shapes.h"
 #include "include/core/SkCanvas.h"
@@ -19,7 +21,7 @@ constexpr const char* kBullet = "\u2022";
 
 bool continuation(char byte) { return (static_cast<unsigned char>(byte) & 0xC0) == 0x80; }
 
-std::string bullets(const std::string& text) {
+std::string bullets(std::string_view text) {
   std::string result;
   for (const char byte : text) {
     if (!continuation(byte)) {
@@ -30,6 +32,26 @@ std::string bullets(const std::string& text) {
 }
 
 }  // namespace
+
+TextField::TextField(std::string placeholder, TextFieldKind kind)
+    : placeholder_(std::move(placeholder)), kind_(kind) {
+  if (kind_ == TextFieldKind::Password) {
+    // Never reallocated, so that no copy of the password is left behind.
+    text_.reserve(kMaxBytes);
+  }
+}
+
+TextField::~TextField() { wipe(); }
+
+void TextField::wipe() {
+  if (kind_ != TextFieldKind::Password) {
+    return;
+  }
+  // Up to the capacity, where erased characters remain.
+  text_.resize(text_.capacity());
+  explicit_bzero(text_.data(), text_.size());
+  text_.clear();
+}
 
 std::size_t TextField::previous(std::size_t position) const {
   while (position > 0 && continuation(text_[--position])) {
@@ -55,7 +77,13 @@ void TextField::setText(std::string text) {
     }
     text.resize(end);
   }
-  text_ = std::move(text);
+  if (kind_ == TextFieldKind::Password) {
+    wipe();
+    text_.append(text);
+    explicit_bzero(text.data(), text.size());
+  } else {
+    text_ = std::move(text);
+  }
   preedit_.clear();
   cursor_ = text_.size();
   moved();
@@ -166,12 +194,13 @@ void TextField::handleTextInput(const TextInputEvent& event) {
 
 std::string TextField::shown(std::size_t& caret) const {
   const bool password = kind_ == TextFieldKind::Password;
-  const std::string before = text_.substr(0, cursor_);
-  const std::string after = text_.substr(cursor_);
-  std::string result = password ? bullets(before) : before;
+  // Views, so that a password is not copied.
+  const std::string_view before = std::string_view(text_).substr(0, cursor_);
+  const std::string_view after = std::string_view(text_).substr(cursor_);
+  std::string result = password ? bullets(before) : std::string(before);
   result += password ? bullets(preedit_) : preedit_;
   caret = result.size();
-  result += password ? bullets(after) : after;
+  result += password ? bullets(after) : std::string(after);
   return result;
 }
 
