@@ -74,8 +74,10 @@ TEST(Login, FindsTheGraphicalSessionOfTheUser) {
   mock->addMethod(kPath, kManager, "GetUser", "u", "o",
                   "ret = '/org/freedesktop/login1/user/' + str(args[0])");
   const std::string user = "/org/freedesktop/login1/user/" + std::to_string(getuid());
-  mock->update(user, "org.freedesktop.login1.User",
-               "{'Display': <('c1', objectpath '/org/freedesktop/login1/session/c1')>}");
+  // dbusmock's UpdateProperties cannot announce a structure; setting it can.
+  mock->call(user, "org.freedesktop.DBus.Properties", "Set",
+             g_variant_new_parsed("('org.freedesktop.login1.User', 'Display',"
+                                  " <('c1', objectpath '/org/freedesktop/login1/session/c1')>)"));
   g_unsetenv("XDG_SESSION_ID");
   Login login;
   EXPECT_TRUE(waitFor([&] { return login.state() && login.state()->session == "c1"; }));

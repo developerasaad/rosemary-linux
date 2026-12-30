@@ -220,7 +220,7 @@ TEST(Network, AsksForThePasswordNetworkManagerNeeds) {
   mock->call(kTest, kTestInterface, "AskForPassword", g_variant_new("(s)", self));
   ASSERT_TRUE(waitFor([&] { return network.state()->secretRequest.has_value(); }));
   network.cancelPassword(network.state()->secretRequest->id);
-  EXPECT_NE(answer(*mock).find("UserCanceled"), std::string::npos);
+  EXPECT_EQ(answer(*mock), "org.freedesktop.NetworkManager.SecretAgent.UserCanceled");
 }
 
 }  // namespace

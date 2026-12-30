@@ -19,13 +19,10 @@ namespace {
 constexpr const char* kSecurityAgent = "org.veyrune.Shell";
 constexpr const char* kWifiSecuritySetting = "802-11-wireless-security";
 
-// What NetworkManager is told when there is no password. These are the D-Bus
-// names of NMSecretAgentError, whose quark libnm does not export.
-#define VEYRUNE_SECRET_ERROR "org.freedesktop.NetworkManager.SecretManager."
-constexpr const char* kUserCanceled = VEYRUNE_SECRET_ERROR "UserCanceled";
-constexpr const char* kAgentCanceled = VEYRUNE_SECRET_ERROR "AgentCanceled";
-constexpr const char* kNoSecrets = VEYRUNE_SECRET_ERROR "NoSecrets";
-#undef VEYRUNE_SECRET_ERROR
+// The domain of NMSecretAgentError, with which libnm names what NetworkManager is
+// told when there is no password. libnm declares but does not export
+// nm_secret_agent_error_quark().
+GQuark secretAgentError() { return g_quark_from_static_string("nm-secret-agent-error-quark"); }
 
 std::string ssidOf(GBytes* bytes) {
   if (bytes == nullptr) {
@@ -122,7 +119,7 @@ struct Network::Impl {
 
   ~Impl() {
     if (agent) {
-      answer(kAgentCanceled, "the agent is closing");
+      answer(NM_SECRET_AGENT_ERROR_AGENT_CANCELED, "the agent is closing");
       nm_secret_agent_old_destroy(agent.get());
     }
   }
@@ -219,7 +216,7 @@ struct Network::Impl {
       next = read();
     } else {
       deviceSignals.clear();
-      answer(kAgentCanceled, "NetworkManager stopped");
+      answer(NM_SECRET_AGENT_ERROR_AGENT_CANCELED, "NetworkManager stopped");
       fail("NetworkManager stopped");
     }
     if (next != state) {
@@ -395,19 +392,19 @@ struct Network::Impl {
   }
 
   // Ends the waiting secret request without a password.
-  void answer(const char* name, const char* why) {
+  void answer(NMSecretAgentError code, const char* why) {
     if (!secrets) {
       return;
     }
     const PendingSecrets pending = std::move(*secrets);
     secrets.reset();
-    reply(pending.connection.get(), pending.callback, pending.data, name, why);
+    reply(pending.connection.get(), pending.callback, pending.data, code, why);
     scheduleUpdate();
   }
 
   void reply(NMConnection* connection, NMSecretAgentOldGetSecretsFunc callback, gpointer data,
-             const char* name, const char* why) {
-    const foundation::GErrorPtr error(g_dbus_error_new_for_dbus_error(name, why));
+             NMSecretAgentError code, const char* why) {
+    const foundation::GErrorPtr error(g_error_new_literal(secretAgentError(), code, why));
     callback(agent.get(), connection, nullptr, error.get(), data);
   }
 
@@ -436,10 +433,11 @@ struct Network::Impl {
       management = nullptr;
     }
     if (management == nullptr) {
-      reply(connection, callback, data, kNoSecrets, "only Wi-Fi passwords can be asked for");
+      reply(connection, callback, data, NM_SECRET_AGENT_ERROR_NO_SECRETS,
+            "only Wi-Fi passwords can be asked for");
       return;
     }
-    answer(kAgentCanceled, "replaced by a newer request");
+    answer(NM_SECRET_AGENT_ERROR_AGENT_CANCELED, "replaced by a newer request");
     pending.request.id = ++lastId;
     pending.request.networkName = displayText(profileSsid(connection), 128);
     pending.request.retry = (static_cast<guint>(flags) &
@@ -494,7 +492,7 @@ struct Network::Impl {
     Impl* impl = ownerOf(self);
     if (impl->secrets && impl->secrets->path == path &&
         std::strcmp(setting, kWifiSecuritySetting) == 0) {
-      impl->answer(kAgentCanceled, "cancelled by NetworkManager");
+      impl->answer(NM_SECRET_AGENT_ERROR_AGENT_CANCELED, "cancelled by NetworkManager");
     }
   }
 
@@ -580,7 +578,7 @@ foundation::Result<void> Network::providePassword(std::uint64_t request,
 
 void Network::cancelPassword(std::uint64_t request) {
   if (impl_->secrets && impl_->secrets->request.id == request) {
-    impl_->answer(kUserCanceled, "cancelled by the user");
+    impl_->answer(NM_SECRET_AGENT_ERROR_USER_CANCELED, "cancelled by the user");
   }
 }
 
