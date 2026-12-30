@@ -19,8 +19,7 @@ Clock::Clock(foundation::MainLoop& loop, Changed changed, const std::filesystem:
   if (timer_) {
     watch_.reset(g_unix_fd_source_new(timer_.get(), G_IO_IN));
     g_source_set_callback(
-        watch_.get(),
-        G_SOURCE_FUNC(+[](gint fd, GIOCondition, gpointer data) -> gboolean {
+        watch_.get(), G_SOURCE_FUNC(+[](gint fd, GIOCondition, gpointer data) -> gboolean {
           // Fails with ECANCELED when the clock was set; either way it is told.
           std::uint64_t expirations = 0;
           if (read(fd, &expirations, sizeof(expirations)) < 0 && errno == EAGAIN) {

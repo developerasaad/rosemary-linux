@@ -37,8 +37,7 @@ void TaskCard::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
   canvas.translate(bounds.centerX(), bounds.centerY());
   canvas.scale(scale, scale);
   canvas.translate(-bounds.centerX(), -bounds.centerY());
-  ui::fillRect(canvas, bounds, metrics.radiusLarge,
-               appearance.color(ui::ColorRole::SurfaceRaised));
+  ui::fillRect(canvas, bounds, metrics.radiusLarge, appearance.color(ui::ColorRole::SurfaceRaised));
   const float middle = bounds.centerY() - metrics.grid * 2;
   ui::drawImage(canvas, icon_,
                 SkRect::MakeXYWH(bounds.centerX() - kIconSize / 2, middle - kIconSize / 2,
@@ -58,8 +57,8 @@ Switcher::Switcher() : ui::Panel(ui::ColorRole::Scrim) {
   scroll_ = &emplace<ui::ScrollView>(ui::Axis::Horizontal);
   scroll_->setAlign(ui::Align::Stretch, ui::Align::Center);
   scroll_->setPreferredSize({0, TaskCard::kHeight});
-  row_ = &scroll_->setContent(std::make_unique<ui::Linear>(
-      ui::Axis::Horizontal, kSpacing, ui::Insets::symmetric(kPadding, 0)));
+  row_ = &scroll_->setContent(std::make_unique<ui::Linear>(ui::Axis::Horizontal, kSpacing,
+                                                           ui::Insets::symmetric(kPadding, 0)));
   empty_ = &emplace<ui::Label>("No open applications", ui::TextRole::Headline,
                                ui::ColorRole::TextPrimary);
   empty_->setAlignment(ui::TextAlignment::Center);

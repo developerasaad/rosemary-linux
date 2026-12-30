@@ -84,9 +84,7 @@ class ControlCenter final : public ui::DragView {
   const std::string& message() const { return message_->text(); }
 
   // The user asks for another state.
-  void setOnToggle(std::function<void(ToggleId, bool)> callback) {
-    toggled_ = std::move(callback);
-  }
+  void setOnToggle(std::function<void(ToggleId, bool)> callback) { toggled_ = std::move(callback); }
   void setOnSlide(std::function<void(SliderId, float)> callback) { slid_ = std::move(callback); }
   // A slider was let go: it should show the actual value again.
   void setOnSlideEnd(std::function<void()> callback) { slideEnded_ = std::move(callback); }

@@ -22,8 +22,8 @@ constexpr float kUnavailable = 0.4F;
 }  // namespace
 
 StatusBar::StatusBar() {
-  auto& row = emplace<ui::Linear>(ui::Axis::Horizontal, kSpacing,
-                                  ui::Insets::symmetric(kMargin, 0));
+  auto& row =
+      emplace<ui::Linear>(ui::Axis::Horizontal, kSpacing, ui::Insets::symmetric(kMargin, 0));
   clock_ = &row.emplace<ui::Label>("", ui::TextRole::Label);
   row.emplace<ui::View>().setFlex(1);
   for (ui::Icon*& icon : icons_) {
@@ -69,12 +69,10 @@ ui::EventResult StatusBar::handle(const ui::TouchEvent& event) {
     }
     return ui::EventResult::Captured;
   }
-  const bool over =
-      event.phase == ui::TouchPhase::Up || event.phase == ui::TouchPhase::Cancel;
+  const bool over = event.phase == ui::TouchPhase::Up || event.phase == ui::TouchPhase::Cancel;
   if (over && pulling_) {
     pulling_ = false;
-    const float velocity =
-        state == ui::DragRecognizer::State::Finished ? drag_.velocity() : 0.0F;
+    const float velocity = state == ui::DragRecognizer::State::Finished ? drag_.velocity() : 0.0F;
     drag_.reset();
     if (released_) {
       released_(velocity);
@@ -85,9 +83,9 @@ ui::EventResult StatusBar::handle(const ui::TouchEvent& event) {
 
 void GestureBar::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
   ui::fillRect(canvas, localBounds(), 0, appearance.color(ui::ColorRole::Background));
-  const SkRect pill = SkRect::MakeXYWH((size().width() - kPillWidth) / 2,
-                                       (size().height() - kPillHeight) / 2, kPillWidth,
-                                       kPillHeight);
+  const SkRect pill =
+      SkRect::MakeXYWH((size().width() - kPillWidth) / 2, (size().height() - kPillHeight) / 2,
+                       kPillWidth, kPillHeight);
   ui::fillRect(canvas, pill, kPillHeight / 2,
                ui::withAlpha(appearance.color(ui::ColorRole::TextPrimary), 0.6F));
 }
@@ -105,8 +103,8 @@ ui::EventResult GestureBar::handle(const ui::TouchEvent& event) {
   holdTimer_.reset();
   // A finger that has stopped sends nothing more, so a timer decides.
   if (const auto deadline = swipe_.deadline()) {
-    holdTimer_ = after(*deadline - event.time,
-                       [this, due = *deadline] { report(swipe_.advance(due)); });
+    holdTimer_ =
+        after(*deadline - event.time, [this, due = *deadline] { report(swipe_.advance(due)); });
   }
   report(swipe);
   return ui::EventResult::Captured;

@@ -49,8 +49,8 @@ class CompositorTest : public testing::Test {
     const std::string entry = std::string("[Desktop Entry]\nType=Application\nName=Test Window\n") +
                               "Icon=utilities-terminal\nExec=" + VEYRUNE_TEST_WINDOW + " " +
                               kAppId + " Test\n";
-    ASSERT_TRUE(g_file_set_contents((data / "applications" / kDesktopId).c_str(), entry.c_str(),
-                                    -1, nullptr));
+    ASSERT_TRUE(g_file_set_contents((data / "applications" / kDesktopId).c_str(), entry.c_str(), -1,
+                                    nullptr));
     g_setenv("XDG_DATA_HOME", data.c_str(), TRUE);
     auto connected = graphics::Display::connect(
         loop, [](const foundation::Error& error) { ADD_FAILURE() << error.describe(); });
@@ -157,8 +157,7 @@ class CompositorTest : public testing::Test {
   }
 
   struct System {
-    explicit System(foundation::MainLoop& loop)
-        : network(loop), audio(loop), notifications(loop) {}
+    explicit System(foundation::MainLoop& loop) : network(loop), audio(loop), notifications(loop) {}
     services::Applications applications;
     services::Network network;
     services::Audio audio;
@@ -185,9 +184,8 @@ TEST_F(CompositorTest, LaunchesFromHomeAndFitsTheWindowBetweenTheBars) {
     return tile && tile->originInSurface().y() > 0 && showsHome();
   }));
   tap(shell->homeWindow(), *shell->home().tile(kDesktopId));
-  ASSERT_TRUE(waitFor([&] {
-    return shell->navigation().screen() == Screen::Application && showsWindow();
-  }));
+  ASSERT_TRUE(waitFor(
+      [&] { return shell->navigation().screen() == Screen::Application && showsWindow(); }));
   EXPECT_FALSE(shell->homeWindow().shown());
   // The window reaches the bars and the sides, and no further.
   EXPECT_EQ(outputColor(3, static_cast<int>(StatusBar::kHeight) + 2), SK_ColorRED);
@@ -208,9 +206,8 @@ TEST_F(CompositorTest, ShowsTheApplicationThatRanBeforeTheShell) {
 TEST_F(CompositorTest, GoesHomeSwitchesAndClosesByGestures) {
   start();
   openWindow();
-  ASSERT_TRUE(waitFor([&] {
-    return shell->navigation().screen() == Screen::Application && showsWindow();
-  }));
+  ASSERT_TRUE(waitFor(
+      [&] { return shell->navigation().screen() == Screen::Application && showsWindow(); }));
   swipeHome();
   ASSERT_TRUE(waitFor([] { return showsHome(); }));
 
@@ -233,9 +230,7 @@ TEST_F(CompositorTest, GoesHomeSwitchesAndClosesByGestures) {
   send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() + 50}, 30);
   send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() - 100}, 60);
   send(switcher, ui::TouchPhase::Up, {origin.x() + 100, origin.y() - 100}, 60);
-  ASSERT_TRUE(waitFor([&] {
-    return shell->navigation().screen() == Screen::Home && showsHome();
-  }));
+  ASSERT_TRUE(waitFor([&] { return shell->navigation().screen() == Screen::Home && showsHome(); }));
   EXPECT_TRUE(shell->navigation().running().empty());
   EXPECT_TRUE(g_subprocess_wait(window.get(), nullptr, nullptr));
 }
@@ -268,14 +263,13 @@ TEST_F(CompositorTest, ShowsNotificationsAboveTheApplication) {
   const foundation::GObjectPtr<GDBusConnection> bus(
       g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr));
   ASSERT_TRUE(bus);
-  g_dbus_connection_call(
-      bus.get(), "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-      "org.freedesktop.Notifications", "Notify",
-      g_variant_new("(susssasa{sv}i)", "test", 0U, "", "Download finished", "Done", nullptr,
-                    nullptr, 0),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
-  const SkColor card =
-      ui::Appearance::darkGraphite().color(ui::ColorRole::SurfaceRaised);
+  g_dbus_connection_call(bus.get(), "org.freedesktop.Notifications",
+                         "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+                         "Notify",
+                         g_variant_new("(susssasa{sv}i)", "test", 0U, "", "Download finished",
+                                       "Done", nullptr, nullptr, 0),
+                         nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
+  const SkColor card = ui::Appearance::darkGraphite().color(ui::ColorRole::SurfaceRaised);
   const int inside = static_cast<int>(StatusBar::kHeight + Banner::kMargin) + 4;
   ASSERT_TRUE(waitFor([&] { return outputColor(kWidth / 2, inside) == card; }));
   // Swiped up, it goes.

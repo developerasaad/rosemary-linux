@@ -116,8 +116,7 @@ class ShellScreens : public ShellImages {
   ShellScreens() {
     statusScene = std::make_unique<ui::Scene>(loop, appearance, makeStatus());
     statusScene->resize({kWidth, kTop});
-    gestureScene =
-        std::make_unique<ui::Scene>(loop, appearance, std::make_unique<GestureBar>());
+    gestureScene = std::make_unique<ui::Scene>(loop, appearance, std::make_unique<GestureBar>());
     gestureScene->resize({kWidth, kBottom});
   }
 
@@ -189,9 +188,8 @@ class ShellScreens : public ShellImages {
     SkCanvas& canvas = *surface->getCanvas();
     canvas.clear(appearance.color(ui::ColorRole::Background));
     canvas.scale(kScale, kScale);
-    std::vector<Part> parts = {{statusScene.get(), 0},
-                               {scene.get(), kTop},
-                               {gestureScene.get(), kHeight - kBottom}};
+    std::vector<Part> parts = {
+        {statusScene.get(), 0}, {scene.get(), kTop}, {gestureScene.get(), kHeight - kBottom}};
     if (banner) {
       EXPECT_GT(bannerHeight, 0);
       parts.push_back({banner, kTop});
@@ -212,8 +210,7 @@ class ShellScreens : public ShellImages {
                   appearance.color(color), std::move(set));
   }
 
-  void application(const std::string& name, float size,
-                   std::function<void(sk_sp<SkImage>)> set) {
+  void application(const std::string& name, float size, std::function<void(sk_sp<SkImage>)> set) {
     shadeSlots_.push_back(std::make_unique<ImageSlot>());
     images.application(*shadeSlots_.back(), name, size, true, std::move(set));
   }
@@ -244,12 +241,10 @@ TEST_F(ShellScreens, Home) {
   auto& home = show(std::make_unique<HomeScreen>());
   std::vector<services::ApplicationEntry> entries;
   for (const auto& [name, icon] : installed()) {
-    entries.push_back({.id = icon + ".desktop", .name = name, .iconName = icon,
-                       .startupClass = ""});
+    entries.push_back(
+        {.id = icon + ".desktop", .name = name, .iconName = icon, .startupClass = ""});
     application(icon, appearance.metrics.iconApplication,
-                [&home, id = icon + ".desktop"](sk_sp<SkImage> image) {
-                  home.setIcon(id, image);
-                });
+                [&home, id = icon + ".desktop"](sk_sp<SkImage> image) { home.setIcon(id, image); });
   }
   home.setApplications(entries);
   load();
@@ -279,12 +274,16 @@ TEST_F(ShellScreens, ControlCenter) {
   center.setToggle(Center::kKeyboard, Toggle{.on = false, .subtitle = "Hidden"});
   center.setSlider(Center::kBrightness, 0.65F, true);
   center.setSlider(Center::kVolume, 0.35F, true);
-  center.setNetworks({{.ssid = "a", .name = "Home", .subtitle = "Connected", .signal = "full",
-                       .secured = true, .active = true},
-                      {.ssid = "b", .name = "Cafe", .subtitle = "Secured", .signal = "medium",
-                       .secured = true},
-                      {.ssid = "c", .name = "Station", .subtitle = "Open", .signal = "low"}},
-                     "", true);
+  center.setNetworks(
+      {{.ssid = "a",
+        .name = "Home",
+        .subtitle = "Connected",
+        .signal = "full",
+        .secured = true,
+        .active = true},
+       {.ssid = "b", .name = "Cafe", .subtitle = "Secured", .signal = "medium", .secured = true},
+       {.ssid = "c", .name = "Station", .subtitle = "Open", .signal = "low"}},
+      "", true);
   symbol("status/wifi", "full", ui::ColorRole::OnAccent,
          [&center](sk_sp<SkImage> image) { center.setToggleIcon(Center::kWifi, image); });
   symbol("status/bluetooth", "off", ui::ColorRole::TextPrimary,
@@ -318,11 +317,11 @@ TEST_F(ShellScreens, ControlCenter) {
 }
 
 TEST_F(ShellScreens, Prompt) {
-  auto& prompt = show(std::make_unique<Prompt>(
-      PromptContent{.title = "Join \u201cCafe\u201d",
-                    .message = "Enter the network\u2019s password.",
-                    .field = "Password",
-                    .confirm = "Join"}));
+  auto& prompt =
+      show(std::make_unique<Prompt>(PromptContent{.title = "Join \u201cCafe\u201d",
+                                                  .message = "Enter the network\u2019s password.",
+                                                  .field = "Password",
+                                                  .confirm = "Join"}));
   prompt.field().setText("secret");
   prompt.field().focus();
   settle();

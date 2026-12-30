@@ -149,9 +149,8 @@ TEST_F(ShellViews, ControlCenterScrollsItsNetworksAndAsksForChanges) {
   auto& center = show(std::make_unique<ControlCenter>(), kScreen);
   std::vector<std::pair<ControlCenter::ToggleId, bool>> toggled;
   std::vector<std::string> chosen;
-  center.setOnToggle([&toggled](ControlCenter::ToggleId id, bool on) {
-    toggled.emplace_back(id, on);
-  });
+  center.setOnToggle(
+      [&toggled](ControlCenter::ToggleId id, bool on) { toggled.emplace_back(id, on); });
   center.setOnNetwork([&chosen](const std::string& ssid) { chosen.push_back(ssid); });
   center.setToggle(ControlCenter::kWifi, Toggle{.on = true, .subtitle = "Home"});
   center.setSlider(ControlCenter::kVolume, 0.5F, true);
@@ -206,10 +205,10 @@ TEST_F(ShellViews, SwitcherSelectsClosesAndLeaves) {
 }
 
 TEST_F(ShellViews, PromptSubmitsWhatWasTyped) {
-  auto& prompt = show(std::make_unique<Prompt>(PromptContent{.title = "Join \u201cCafe\u201d",
-                                                            .field = "Password",
-                                                            .confirm = "Join"}),
-                      {393, 500});
+  auto& prompt =
+      show(std::make_unique<Prompt>(PromptContent{
+               .title = "Join \u201cCafe\u201d", .field = "Password", .confirm = "Join"}),
+           {393, 500});
   int submitted = 0;
   int cancelled = 0;
   prompt.setOnSubmit([&submitted] { ++submitted; });

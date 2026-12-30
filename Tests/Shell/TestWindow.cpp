@@ -43,8 +43,8 @@ bool draw(Window& window) {
   }
   std::fill_n(static_cast<std::uint32_t*>(data), size / 4, 0xFFFF0000U);
   wl_shm_pool* pool = wl_shm_create_pool(window.shm, fd, static_cast<std::int32_t>(size));
-  wl_buffer* buffer = wl_shm_pool_create_buffer(pool, 0, width, height, width * 4,
-                                                WL_SHM_FORMAT_ARGB8888);
+  wl_buffer* buffer =
+      wl_shm_pool_create_buffer(pool, 0, width, height, width * 4, WL_SHM_FORMAT_ARGB8888);
   wl_shm_pool_destroy(pool);
   close(fd);
   munmap(data, size);
@@ -73,8 +73,8 @@ int main(int argc, char** argv) {
                       std::uint32_t) {
     auto* self = static_cast<Window*>(data);
     if (std::strcmp(interface, wl_compositor_interface.name) == 0) {
-      self->compositor = static_cast<wl_compositor*>(
-          wl_registry_bind(bound, name, &wl_compositor_interface, 4));
+      self->compositor =
+          static_cast<wl_compositor*>(wl_registry_bind(bound, name, &wl_compositor_interface, 4));
     } else if (std::strcmp(interface, wl_shm_interface.name) == 0) {
       self->shm = static_cast<wl_shm*>(wl_registry_bind(bound, name, &wl_shm_interface, 1));
     } else if (std::strcmp(interface, xdg_wm_base_interface.name) == 0) {

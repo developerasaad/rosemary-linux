@@ -51,8 +51,7 @@ void Navigation::use(std::uint64_t id) {
 }
 
 void Navigation::update(std::vector<graphics::Toplevel> toplevels) {
-  const std::vector<graphics::Toplevel> previous =
-      std::exchange(toplevels_, std::move(toplevels));
+  const std::vector<graphics::Toplevel> previous = std::exchange(toplevels_, std::move(toplevels));
   for (const graphics::Toplevel& before : previous) {
     if (find(toplevels_, before.id)) {
       continue;

@@ -26,8 +26,8 @@ ControlCenter::ControlCenter() : ui::DragView(ui::Axis::Vertical) {
   const ui::Metrics metrics;
   scrim_ = &emplace<ui::Panel>(ui::ColorRole::Scrim);
   scrim_->setOnTap([this] { close(); });
-  panel_ = &emplace<ui::Panel>(ui::ColorRole::Surface, metrics.radiusLarge,
-                               ui::Insets::all(kPadding));
+  panel_ =
+      &emplace<ui::Panel>(ui::ColorRole::Surface, metrics.radiusLarge, ui::Insets::all(kPadding));
   auto& column = panel_->emplace<ui::Linear>(ui::Axis::Vertical, kSpacing);
   auto& tiles = column.emplace<ui::Grid>(2, kTileHeight, kSpacing);
   const std::array<const char*, 3> names = {"Wi-Fi", "Bluetooth", "Keyboard"};
@@ -121,10 +121,10 @@ void ControlCenter::setNetworks(std::vector<NetworkRow> networks, const std::str
         std::find_if(list.begin(), list.end(), [](const NetworkRow& row) { return row.active; });
     return found == list.end() ? std::string() : found->ssid;
   };
-  const bool same =
-      networks.size() == networks_.size() && connected(networks) == connected(networks_) &&
-      std::all_of(networks.begin(), networks.end(),
-                  [this](const NetworkRow& row) { return rows_.contains(row.ssid); });
+  const bool same = networks.size() == networks_.size() &&
+                    connected(networks) == connected(networks_) &&
+                    std::all_of(networks.begin(), networks.end(),
+                                [this](const NetworkRow& row) { return rows_.contains(row.ssid); });
   networks_ = std::move(networks);
   if (!same) {
     rebuildNetworks();
@@ -253,10 +253,9 @@ bool ControlCenter::intercept(const ui::TouchEvent& event) {
     // A drag on a list longer than its place scrolls it; elsewhere it moves the
     // panel.
     const SkPoint list = list_->originInSurface() - originInSurface();
-    const SkRect area = SkRect::MakeXYWH(list.x(), list.y(), list_->size().width(),
-                                         list_->size().height());
-    const bool onList = list_->visible() && list_->maxScrollOffset() > 0 &&
-                        !position_.running() &&
+    const SkRect area =
+        SkRect::MakeXYWH(list.x(), list.y(), list_->size().width(), list_->size().height());
+    const bool onList = list_->visible() && list_->maxScrollOffset() > 0 && !position_.running() &&
                         area.contains(event.position.x(), event.position.y());
     listTouch_ = onList ? std::optional<int>(event.id) : std::nullopt;
   }

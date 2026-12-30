@@ -39,9 +39,9 @@ graphics::LayerOptions bar(const char* name, std::uint32_t edge, float height) {
 }
 
 // A surface over the area between the bars, and above the on-screen keyboard.
-graphics::LayerOptions screen(const char* name, bool opaque,
-                              graphics::KeyboardInteractivity keyboard =
-                                  graphics::KeyboardInteractivity::None) {
+graphics::LayerOptions screen(
+    const char* name, bool opaque,
+    graphics::KeyboardInteractivity keyboard = graphics::KeyboardInteractivity::None) {
   return {.name = name,
           .layer = graphics::Layer::Top,
           .anchor = graphics::anchor::kAll,
@@ -128,11 +128,11 @@ void Shell::createWindows() {
   bannerView_ = banner.get();
   banner_ = std::make_unique<Window>(
       loop_, std::move(banner),
-      graphics::LayerOptions{.name = "veyrune-banner",
-                             .layer = graphics::Layer::Overlay,
-                             .anchor = graphics::anchor::kTop | graphics::anchor::kLeft |
-                                       graphics::anchor::kRight,
-                             .size = {0, 1}},
+      graphics::LayerOptions{
+          .name = "veyrune-banner",
+          .layer = graphics::Layer::Overlay,
+          .anchor = graphics::anchor::kTop | graphics::anchor::kLeft | graphics::anchor::kRight,
+          .size = {0, 1}},
       nullptr);
 
   status_->show(display_);
@@ -183,9 +183,9 @@ void Shell::connectViews() {
   bannerView_->setOnOpen([this] {
     if (notification_) {
       const auto& actions = notification_->actions;
-      const bool hasDefault =
-          std::any_of(actions.begin(), actions.end(),
-                      [](const auto& action) { return action.key == Banner::kDefaultAction; });
+      const bool hasDefault = std::any_of(actions.begin(), actions.end(), [](const auto& action) {
+        return action.key == Banner::kDefaultAction;
+      });
       if (hasDefault) {
         services_.notifications.invoke(notification_->id, Banner::kDefaultAction);
       } else {
@@ -263,11 +263,10 @@ void Shell::refreshStatus() {
     const auto slot = static_cast<StatusBar::Slot>(i);
     statusView_->setIndicator(slot, indicators[i]);
     if (indicators[i]) {
-      images_.symbol(statusImages_[i], indicators[i]->symbol, indicators[i]->state,
-                     StatusBar::kIconSize, appearance_.color(ui::ColorRole::TextPrimary),
-                     [this, slot](sk_sp<SkImage> image) {
-                       statusView_->setImage(slot, std::move(image));
-                     });
+      images_.symbol(
+          statusImages_[i], indicators[i]->symbol, indicators[i]->state, StatusBar::kIconSize,
+          appearance_.color(ui::ColorRole::TextPrimary),
+          [this, slot](sk_sp<SkImage> image) { statusView_->setImage(slot, std::move(image)); });
     }
   }
 }
@@ -279,11 +278,10 @@ void Shell::refreshHome() {
   }
   homeView_->setApplications(*entries);
   for (const services::ApplicationEntry& entry : *entries) {
-    images_.application(applicationImages_[entry.id], entry.iconName,
-                        appearance_.metrics.iconApplication, appearance_.dark,
-                        [this, id = entry.id](sk_sp<SkImage> image) {
-                          homeView_->setIcon(id, std::move(image));
-                        });
+    images_.application(
+        applicationImages_[entry.id], entry.iconName, appearance_.metrics.iconApplication,
+        appearance_.dark,
+        [this, id = entry.id](sk_sp<SkImage> image) { homeView_->setIcon(id, std::move(image)); });
   }
 }
 
@@ -338,10 +336,10 @@ void Shell::refreshShade() {
   const auto& bluetooth = services_.bluetooth.state();
   std::optional<Toggle> radio = Toggle{.on = false, .subtitle = "Unavailable", .enabled = false};
   if (bluetooth) {
-    radio = bluetooth->adapter ? std::optional<Toggle>(Toggle{
-                                     .on = bluetooth->powered,
-                                     .subtitle = bluetooth->powered ? "On" : "Off"})
-                               : std::nullopt;
+    radio = bluetooth->adapter
+                ? std::optional<Toggle>(Toggle{.on = bluetooth->powered,
+                                               .subtitle = bluetooth->powered ? "On" : "Off"})
+                : std::nullopt;
   }
   shadeView_->setToggle(ControlCenter::kBluetooth, radio);
 
@@ -366,9 +364,9 @@ void Shell::refreshShade() {
   const auto& backlight = services_.backlight.state();
   std::optional<float> brightness;
   if (backlight) {
-    brightness = std::clamp(static_cast<float>(backlight->percent - kDimmest) /
-                                static_cast<float>(100 - kDimmest),
-                            0.0F, 1.0F);
+    brightness = std::clamp(
+        static_cast<float>(backlight->percent - kDimmest) / static_cast<float>(100 - kDimmest),
+        0.0F, 1.0F);
     images_.symbol(shadeImages_["brightness"], "status/brightness",
                    brightnessState(backlight->percent), appearance_.metrics.iconSmall,
                    tint(*brightness > kFilled), [this](sk_sp<SkImage> image) {
@@ -393,10 +391,9 @@ void Shell::refreshShade() {
   const std::array<const char*, 3> actions = {"action/lock", "action/restart", "action/power"};
   for (std::size_t i = 0; i < actions.size(); ++i) {
     const auto id = static_cast<ControlCenter::ActionId>(i);
-    images_.symbol(shadeImages_[actions[i]], actions[i], "", appearance_.metrics.iconSmall,
-                   tint(false), [this, id](sk_sp<SkImage> image) {
-                     shadeView_->setActionIcon(id, std::move(image));
-                   });
+    images_.symbol(
+        shadeImages_[actions[i]], actions[i], "", appearance_.metrics.iconSmall, tint(false),
+        [this, id](sk_sp<SkImage> image) { shadeView_->setActionIcon(id, std::move(image)); });
   }
   refreshNetworks();
 }
@@ -425,7 +422,7 @@ void Shell::refreshNetworks() {
   shadeView_->setNetworks(std::move(rows), note, !network || network->wifiPresent);
 
   const auto set = [this](const char* slot, const char* symbol, const char* state,
-                          ui::ColorRole color, sk_sp<SkImage> ControlCenter::NetworkIcons::*icon) {
+                          ui::ColorRole color, sk_sp<SkImage> ControlCenter::NetworkIcons::* icon) {
     images_.symbol(shadeImages_[slot], symbol, state, appearance_.metrics.iconSmall,
                    appearance_.color(color), [this, icon](sk_sp<SkImage> image) {
                      networkIcons_.*icon = std::move(image);
@@ -451,7 +448,7 @@ void Shell::refreshBanner() {
     notification_ = newest;
     bannerView_->setNotification(newest);
     bannerImage_ = {};
-    std::string icon = !newest.appIcon.empty()      ? newest.appIcon
+    std::string icon = !newest.appIcon.empty()        ? newest.appIcon
                        : !newest.desktopEntry.empty() ? newest.desktopEntry
                                                       : newest.appName;
     if (icon.starts_with("file://")) {
@@ -466,8 +463,7 @@ void Shell::refreshBanner() {
 
 void Shell::refreshPrompt() {
   std::optional<PromptKey> key;
-  const auto* polkit = authorization_ && authorization_->state() &&
-                               authorization_->state()->request
+  const auto* polkit = authorization_ && authorization_->state() && authorization_->state()->request
                            ? &*authorization_->state()->request
                            : nullptr;
   const auto& network = services_.network.state();
@@ -496,23 +492,23 @@ void Shell::showPrompt(const PromptKey& key) {
   PromptContent content;
   if (key.polkit) {
     const services::AuthenticationRequest& request = *authorization_->state()->request;
-    content = PromptContent{.title = "Authentication required",
-                            .message = request.message,
-                            .field = request.user.empty() ? "Password"
-                                                          : "Password for " + request.user,
-                            .confirm = "Authenticate",
-                            .secret = key.secret};
+    content =
+        PromptContent{.title = "Authentication required",
+                      .message = request.message,
+                      .field = request.user.empty() ? "Password" : "Password for " + request.user,
+                      .confirm = "Authenticate",
+                      .secret = key.secret};
     if (!key.secret && !request.prompt.empty()) {
       content.field = request.prompt;
     }
   } else {
     const services::SecretRequest& request = *services_.network.state()->secretRequest;
-    content = PromptContent{.title = "Join \u201c" + request.networkName + "\u201d",
-                            .message = request.retry
-                                           ? "The password was not accepted. Enter it again."
-                                           : "Enter the network\u2019s password.",
-                            .field = "Password",
-                            .confirm = "Join"};
+    content =
+        PromptContent{.title = "Join \u201c" + request.networkName + "\u201d",
+                      .message = request.retry ? "The password was not accepted. Enter it again."
+                                               : "Enter the network\u2019s password.",
+                      .field = "Password",
+                      .confirm = "Join"};
   }
   auto view = std::make_unique<Prompt>(std::move(content));
   promptView_ = view.get();

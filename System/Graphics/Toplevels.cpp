@@ -52,14 +52,10 @@ void Toplevels::add(zwlr_foreign_toplevel_handle_v1* handle) {
   head->handle = handle;
   head->pending.id = ++lastId_;
   static const zwlr_foreign_toplevel_handle_v1_listener listener = {
-      .title =
-          [](void* data, zwlr_foreign_toplevel_handle_v1*, const char* title) {
-            static_cast<Head*>(data)->pending.title = title;
-          },
-      .app_id =
-          [](void* data, zwlr_foreign_toplevel_handle_v1*, const char* appId) {
-            static_cast<Head*>(data)->pending.appId = appId;
-          },
+      .title = [](void* data, zwlr_foreign_toplevel_handle_v1*,
+                  const char* title) { static_cast<Head*>(data)->pending.title = title; },
+      .app_id = [](void* data, zwlr_foreign_toplevel_handle_v1*,
+                   const char* appId) { static_cast<Head*>(data)->pending.appId = appId; },
       .output_enter = [](void*, zwlr_foreign_toplevel_handle_v1*, wl_output*) {},
       .output_leave = [](void*, zwlr_foreign_toplevel_handle_v1*, wl_output*) {},
       .state =

@@ -17,11 +17,10 @@ constexpr float kSpacing = 12;
 }  // namespace
 
 Prompt::Prompt(PromptContent content)
-    : ui::Panel(ui::ColorRole::Scrim, 0, ui::Insets::all(kMargin)),
-      confirmTitle_(content.confirm) {
+    : ui::Panel(ui::ColorRole::Scrim, 0, ui::Insets::all(kMargin)), confirmTitle_(content.confirm) {
   const ui::Metrics metrics;
-  auto& dialog = emplace<ui::Panel>(ui::ColorRole::Surface, metrics.radiusLarge,
-                                    ui::Insets::all(kPadding));
+  auto& dialog =
+      emplace<ui::Panel>(ui::ColorRole::Surface, metrics.radiusLarge, ui::Insets::all(kPadding));
   dialog.setAlign(ui::Align::Stretch, ui::Align::Center);
   auto& form = dialog.emplace<ui::Linear>(ui::Axis::Vertical, kSpacing);
   title_ = &form.emplace<ui::Label>(std::move(content.title), ui::TextRole::Title);
@@ -29,9 +28,9 @@ Prompt::Prompt(PromptContent content)
   auto& message = form.emplace<ui::Label>(std::move(content.message), ui::TextRole::Body,
                                           ui::ColorRole::TextSecondary);
   message.setMaxLines(4);
-  field_ = &form.emplace<ui::TextField>(
-      std::move(content.field),
-      content.secret ? ui::TextFieldKind::Password : ui::TextFieldKind::Plain);
+  field_ = &form.emplace<ui::TextField>(std::move(content.field), content.secret
+                                                                      ? ui::TextFieldKind::Password
+                                                                      : ui::TextFieldKind::Plain);
   field_->setOnSubmit([this] { submit(); });
   error_ = &form.emplace<ui::Label>("", ui::TextRole::Label, ui::ColorRole::Accent);
   error_->setMaxLines(2);

@@ -39,8 +39,7 @@ class Images {
 
   // Unless the slot has this image already, set is called at once if it is
   // cached, otherwise once it is decoded, with null if it cannot be.
-  void application(ImageSlot& slot, const std::string& iconName, float size, bool dark,
-                   Set set);
+  void application(ImageSlot& slot, const std::string& iconName, float size, bool dark, Set set);
   void symbol(ImageSlot& slot, const std::string& id, const std::string& state, float size,
               SkColor color, Set set);
 
