@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Windows fill the space between the bars, and one that is too large for the
+# screen is scaled down.
+[sm.puri.phoc]
+auto-maximize=true
+scale-to-fit=true

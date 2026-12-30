@@ -1,0 +1,55 @@
+#!/bin/bash
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# phoc.sh SOURCE_DIR: stage Debian's phoc source with the session lock patch,
+# the APT pin that keeps the patched build and the Veyrune window settings.
+# shellcheck source=Build/common.sh
+. "$(dirname "$0")/../common.sh"
+S=${1:?source directory}
+D=$ROOT/Build/Dependencies/Phoc
+# shellcheck source=Build/Dependencies/Phoc/Source.lock
+. "$D/Source.lock"
+downloads=$TMP/src/phoc
+mkdir -p "$downloads"
+for entry in "${PHOC_FILES[@]}"; do
+  file=${entry##* }
+  if [ ! -f "$downloads/$file" ]; then
+    curl -fsSL --retry 5 -o "$downloads/$file.part" \
+      "https://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT/$PHOC_POOL/$file"
+    mv "$downloads/$file.part" "$downloads/$file"
+  fi
+  (cd "$downloads" && sha256sum -c --quiet <<<"$entry")
+done
+# The checksums above are the trust anchor, so no signature check is needed.
+dpkg-source --no-check -x "$downloads/phoc_$PHOC_VERSION.dsc" "$S"
+
+mkdir -p "$S/debian/patches"
+cp "$D/session-lock.patch" "$S/debian/patches/"
+echo session-lock.patch >>"$S/debian/patches/series"
+# Fails here if the patch no longer applies.
+dpkg-source --before-build "$S"
+
+cp "$D/veyrune-phoc.pref" "$D/50_veyrune-phoc.gschema.override" "$S/debian/"
+cat >>"$S/debian/phoc.install" <<'EOF'
+debian/veyrune-phoc.pref etc/apt/preferences.d/
+debian/50_veyrune-phoc.gschema.override usr/share/glib-2.0/schemas/
+EOF
+# Phoc recommends Phosh, a second graphical environment.
+grep -qx ' phosh,' "$S/debian/control" || { echo "debian/control has changed" >&2; exit 1; }
+sed -i '/^ phosh,$/d' "$S/debian/control"
+
+{
+  cat <<EOF
+phoc ($PHOC_LOCAL_VERSION) $DEBIAN_SUITE; urgency=medium
+
+  * Add ext-session-lock-v1 (session-lock.patch).
+  * Pin this build and set the Veyrune window management defaults.
+  * Don't recommend phosh.
+
+ -- Veyrune <root@localhost>  $(date -u -R -d "@$VERSION_STAMP")
+
+EOF
+  cat "$S/debian/changelog"
+} >"$S/debian/changelog.new"
+mv "$S/debian/changelog.new" "$S/debian/changelog"

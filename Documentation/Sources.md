@@ -18,6 +18,7 @@ file in the last column holds the pin; change both together.
 | Debian 13 arm64 build roots, [snapshot.debian.org](https://snapshot.debian.org) | `20261229T000000Z` | per package, in `/usr/share/doc/PACKAGE/copyright` | `Toolchain/Sysroots/Trixie.lock` |
 | [Skia](https://skia.googlesource.com/skia), `chrome/m159` | `9512aca3e71f1f5b9d8148e3936b43e7213d3c91` | BSD-3-Clause | `Build/Dependencies/Skia/Source.lock` |
 | [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), for the layer-shell XML | `1106a4a1c57562ddd438c547da4c0d6dc150d624` | HPND-sell-variant, stated in each file | `Build/Dependencies/WlrProtocols/Source.lock` |
+| [Phoc](https://gitlab.gnome.org/World/Phosh/phoc), Debian source of the same snapshot, checked by SHA-256 | `0.46.0-1` | GPL-3.0-or-later, some files GPL-3.0-or-later or MIT | `Build/Dependencies/Phoc/Source.lock` |
 | [actions/checkout](https://github.com/actions/checkout) | `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/cache](https://github.com/actions/cache) | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact) | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2) | MIT | `.github/workflows/veyrune.yml` |
@@ -59,3 +60,18 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 | [cutefish-toolkit](https://github.com/cutefishos/cutefish-toolkit) at `6c8e76b97a6916f22db1ad47e849cb8795d8ec56`: `cmake/Skia.cmake`, `scripts/fetch-skia.sh`, `src/gpu/egl_context.cpp` | adapted in `Build/Dependencies/Skia/` and `System/Graphics/EglRenderer.cpp`, whose headers keep the author's notice | BSD-3-Clause, Copyright 2026 Reion Wong |
 | Files of the pinned kernel tree | changed by the patches in `Kernel/Mt6785/Patches/` | stated in each file and patch header |
 | `tools/audio-ucm/` of the pinned kernel tree | the ALSA use-case profile in `veyrune-device-rosemary`, changed by patch `0003` | GPL-2.0-only WITH Linux-syscall-note, from the tree's `COPYING`; the files carry no notice |
+| Phoc `0.46.0` | the `phoc` package, changed by `Build/Dependencies/Phoc/session-lock.patch` | GPL-3.0-or-later |
+
+## Patched compositor
+
+`phoc` is Debian's source with `session-lock.patch`, which adds
+`ext-session-lock-v1` using wlroots' `wlr_session_lock_v1`. It is version
+`0.46.0-1+veyrune1`, ships an APT preference that keeps a newer Debian version
+from replacing it, sets `sm.puri.phoc` `auto-maximize` and `scale-to-fit`, and
+doesn't recommend Phosh. A security update of Debian's `phoc` is therefore not
+installed by itself: rebase the patch and raise the version.
+
+While locked, only the lock client's surfaces are drawn and receive input. A
+client that may capture the screen can still capture the lock screen itself, and
+privileged clients can still list window titles. Neither shows application
+content.

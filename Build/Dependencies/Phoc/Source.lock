@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Debian's phoc source at the sysroot's snapshot, sourced by the build scripts.
+# The checksums are those of the snapshot's source index.
+PHOC_VERSION=0.46.0-1
+# Raise the suffix whenever session-lock.patch or the packaging changes, so that
+# APT replaces an installed build.
+PHOC_LOCAL_VERSION=0.46.0-1+veyrune1
+PHOC_POOL=pool/main/p/phoc
+PHOC_FILES=(
+  "2b88ce6f84e95e6ab4ba56830443b625f2c1c33a09ee9f05cdbbd65e75ec44a0  phoc_0.46.0-1.dsc"
+  "862e93ed915ffa7230db3e6fbf80c348f5d36f027e49b69d1b23220239bef899  phoc_0.46.0.orig.tar.xz"
+  "920d023291ad37739c048014db2b3fd1d41ca35a715fd459ac35f3530b7e26f5  phoc_0.46.0-1.debian.tar.xz"
+)

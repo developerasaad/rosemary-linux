@@ -20,7 +20,7 @@ SCHEMA = {
     "kernel": {"source": str, "defconfig": str, "fragment": str, "dtb": str},
     "boot": {"format": str, "partition": str, "fastboot_product": str, "slot": str,
              "writable": list},
-    "system": {"packages": list, "firmware": str, "scale": float},
+    "system": {"packages": list, "firmware": str, "panel": str, "scale": float},
 }
 PATHS = {"kernel.source", "kernel.defconfig", "kernel.fragment", "kernel.dtb", "system.firmware"}
 

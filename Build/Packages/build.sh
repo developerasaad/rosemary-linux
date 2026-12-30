@@ -15,6 +15,7 @@ device=${DEVICE_DIR#"$ROOT"/}
 # name, the script that stages its source tree, and the paths it is built from.
 PACKAGES=(
   "veyrune-device-$DEVICE_CODENAME device.sh Packaging/veyrune-device-$DEVICE_CODENAME $device/Configuration $device/Device.toml $KERNEL_SOURCE"
+  "phoc phoc.sh Build/Dependencies/Phoc"
 )
 # Inputs of every package: the builder and the build root. The snapshot timestamp
 # in Toolchain/Sysroots fixes all dependency versions.
@@ -56,7 +57,7 @@ for i in "${!PACKAGES[@]}"; do
       cd /build/source
       apt-get -y --no-install-recommends build-dep ./
       dpkg-query -W -f '\${Package}=\${Version}\n' >/build/SYSROOT
-      DEB_BUILD_OPTIONS='parallel=$(nproc)' dpkg-buildpackage -b -uc -us"
+      DEB_BUILD_OPTIONS='parallel=$(nproc) noautodbgsym' dpkg-buildpackage -b -uc -us"
     echo "::endgroup::"
     rm -rf -- "${c:?}"
     mkdir -p "$c"

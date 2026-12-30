@@ -1,0 +1,1776 @@
+Description: Add ext-session-lock-v1
+ While the session is locked only the lock client's surfaces are drawn, over an
+ opaque background, and only they receive input. The session stays locked when
+ the lock client goes away until a replacement unlocks it, and `locked` is sent
+ once every output has presented a locked frame.
+ .
+ Virtual keyboards and pointers of other clients, xdg popup grabs, drags, the
+ input method, compositor gestures and keybindings, direct scan-out and
+ phosh-private thumbnails are blocked while locked. Switching virtual terminals
+ stays possible.
+Forwarded: no
+Copyright (c) 2026 Asaad Khan
+SPDX-License-Identifier: GPL-3.0-or-later
+---
+diff --git a/src/cursor.c b/src/cursor.c
+index 6d140cd..bbc7cdc 100644
+--- a/src/cursor.c
++++ b/src/cursor.c
+@@ -15,6 +15,7 @@
+ #include "gesture-drag.h"
+ #include "gesture-swipe.h"
+ #include "layer-shell-effects.h"
++#include "session-lock.h"
+ 
+ #define _XOPEN_SOURCE 700
+ #include <assert.h>
+@@ -438,6 +439,11 @@ send_pointer_button (PhocSeat                    *seat,
+ {
+   uint32_t serial;
+ 
++  if (!phoc_session_lock_allows_surface (seat->seat->pointer_state.focused_surface)) {
++    wlr_seat_pointer_clear_focus (seat->seat);
++    return;
++  }
++
+   if (should_ignore_pointer_grab (seat, surface)) {
+     serial = wlr_seat_pointer_send_button (seat->seat, time, button, state);
+     phoc_seat_update_last_button_serial (seat, serial);
+@@ -454,6 +460,11 @@ send_pointer_axis (PhocSeat                      *seat,
+                    struct wlr_surface            *surface,
+                    struct wlr_pointer_axis_event *event)
+ {
++  if (!phoc_session_lock_allows_surface (seat->seat->pointer_state.focused_surface)) {
++    wlr_seat_pointer_clear_focus (seat->seat);
++    return;
++  }
++
+   if (should_ignore_pointer_grab (seat, surface)) {
+     wlr_seat_pointer_send_axis (seat->seat,
+                                 event->time_msec,
+@@ -688,7 +699,8 @@ handle_gestures_for_event_at (PhocCursor   *self,
+   g_autoptr (PhocEvent) event = phoc_event_new (type, wlr_event, size);
+   GSList *gestures = phoc_cursor_get_gestures (self);
+ 
+-  if (gestures == NULL)
++  /* Compositor gestures act on layer surfaces, which a locked session hides */
++  if (gestures == NULL || phoc_session_lock_is_locked ())
+     return;
+ 
+   for (GSList *elem = gestures; elem; elem = elem->next) {
+@@ -779,6 +791,10 @@ phoc_handle_shell_reveal (struct wlr_surface *surface, double lx, double ly, int
+ {
+   PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
+ 
++  /* There is no shell to reveal and no edge may swallow a touch */
++  if (phoc_session_lock_is_locked ())
++    return false;
++
+   if (surface) {
+     struct wlr_xdg_surface *wlr_xdg_surface;
+     struct wlr_surface *iter = wlr_surface_get_root_surface (surface);
+@@ -1196,6 +1212,37 @@ phoc_cursor_update_focus (PhocCursor *self)
+   phoc_passthrough_cursor (self, timespec_to_msec (&now));
+ }
+ 
++/**
++ * phoc_cursor_lock:
++ * @self: The cursor
++ *
++ * Abandon every pointer and gesture operation that began before the session
++ * locked and drop the cursor image a client may have set.
++ */
++void
++phoc_cursor_lock (PhocCursor *self)
++{
++  PhocCursorPrivate *priv;
++
++  g_assert (PHOC_IS_CURSOR (self));
++  priv = phoc_cursor_get_instance_private (self);
++
++  phoc_cursor_clear_view_state_change (self);
++  priv->mode = PHOC_CURSOR_PASSTHROUGH;
++
++  if (priv->drag_surface) {
++    phoc_draggable_layer_surface_drag_end (priv->drag_surface, 0, 0);
++    priv->drag_surface = NULL;
++  }
++  for (GSList *l = priv->gestures; l; l = l->next)
++    phoc_gesture_reset (PHOC_GESTURE (l->data));
++
++  self->pointer_view = NULL;
++  self->wlr_surface = NULL;
++  phoc_cursor_constrain (self, NULL, 0, 0);
++  phoc_cursor_set_name (self, NULL, NULL);
++}
++
+ void
+ phoc_cursor_update_position (PhocCursor *self, uint32_t time)
+ {
+@@ -1360,6 +1407,9 @@ phoc_cursor_press_button (PhocCursor              *self,
+   if (!phoc_handle_shell_reveal (surface, lx, ly, PHOC_SHELL_REVEAL_POINTER_THRESHOLD) && !is_touch)
+     send_pointer_button (seat, surface, time, button, state);
+ 
++  if (surface && state == WLR_BUTTON_PRESSED && phoc_session_lock_is_locked ())
++    phoc_session_lock_focus (seat, wlr_surface_get_root_surface (surface));
++
+   if (surface)
+     phoc_input_method_relay_im_submit (&seat->im_relay, surface);
+ }
+@@ -1421,6 +1471,9 @@ handle_pointer_motion_relative (struct wl_listener *listener, void *data)
+   double dx = event->delta_x;
+   double dy = event->delta_y;
+ 
++  if (!phoc_session_lock_allows_device (&event->pointer->base))
++    return;
++
+   phoc_cursor_pointer_motion (self,
+                               &event->pointer->base,
+                               dx,
+@@ -1438,6 +1491,9 @@ handle_pointer_motion_absolute (struct wl_listener *listener, void *data)
+   struct wlr_pointer_motion_absolute_event *event = data;
+   double dx, dy, lx, ly;
+ 
++  if (!phoc_session_lock_allows_device (&event->pointer->base))
++    return;
++
+   wlr_cursor_absolute_to_layout_coords (self->cursor,
+                                         &event->pointer->base,
+                                         event->x, event->y,
+@@ -1460,6 +1516,9 @@ handle_pointer_button (struct wl_listener *listener, void *data)
+   PhocEventType type;
+   bool is_touch = event->pointer->base.type == WLR_INPUT_DEVICE_TOUCH;
+ 
++  if (!phoc_session_lock_allows_device (&event->pointer->base))
++    return;
++
+   phoc_seat_notify_activity (self->seat);
+   g_debug ("%s %d is_touch: %d", __func__, __LINE__, is_touch);
+   if (!is_touch) {
+@@ -1499,6 +1558,9 @@ handle_pointer_axis (struct wl_listener *listener, void *data)
+   struct wlr_pointer_axis_event *event = data;
+   PhocCursorPrivate *priv = phoc_cursor_get_instance_private (self);
+ 
++  if (!phoc_session_lock_allows_device (&event->pointer->base))
++    return;
++
+   if (!priv->has_pointer_motion) {
+     priv->has_pointer_motion = TRUE;
+     phoc_cursor_show (self);
+@@ -1514,7 +1576,9 @@ handle_pointer_frame (struct wl_listener *listener, void *data)
+ {
+   PhocCursor *self = wl_container_of (listener, self, frame);
+ 
+-  phoc_seat_notify_activity (self->seat);
++  /* Frames carry no device, so while locked only the other events count as activity */
++  if (!phoc_session_lock_is_locked ())
++    phoc_seat_notify_activity (self->seat);
+   wlr_seat_pointer_notify_frame (self->seat->seat);
+ 
+   // make sure to always send frame events when necessary even when bypassing seat grabs
+@@ -1555,6 +1619,9 @@ phoc_cursor_handle_touch_down (PhocCursor                  *self,
+ 
+     send_touch_down (seat, surface, event, sx, sy);
+ 
++    if (phoc_session_lock_is_locked ())
++      phoc_session_lock_focus (seat, root);
++
+     if (view)
+       phoc_seat_set_focus_view (seat, view);
+ 
+@@ -1646,7 +1713,13 @@ phoc_cursor_handle_touch_motion (PhocCursor                    *self,
+ 
+     struct wlr_surface *root = wlr_surface_get_root_surface (surface);
+     struct wlr_layer_surface_v1 *wlr_layer_surface = wlr_layer_surface_v1_try_from_wlr_surface (root);
+-    if (wlr_layer_surface) {
++    double ox, oy;
++
++    if (phoc_session_lock_get_surface_origin (root, &ox, &oy)) {
++      sx = lx - ox;
++      sy = ly - oy;
++      found = true;
++    } else if (wlr_layer_surface) {
+ 
+       struct wlr_box output_box;
+       wlr_output_layout_get_box (desktop->layout, output->wlr_output, &output_box);
+@@ -1704,7 +1777,8 @@ phoc_cursor_handle_touch_motion (PhocCursor                    *self,
+       }
+     }
+ 
+-    if (phoc_seat_allow_input (self->seat, surface->resource))
++    if (phoc_seat_allow_input (self->seat, surface->resource) &&
++        phoc_session_lock_allows_surface (point->surface))
+       send_touch_motion (self->seat, surface, event, sx, sy);
+   }
+ 
+diff --git a/src/cursor.h b/src/cursor.h
+index 700a464..f65cf8d 100644
+--- a/src/cursor.h
++++ b/src/cursor.h
+@@ -116,6 +116,7 @@ void        phoc_cursor_handle_focus_change (PhocCursor
+ void        phoc_cursor_update_position (PhocCursor                                      *self,
+                                          uint32_t                                         time);
+ void        phoc_cursor_update_focus (PhocCursor                                         *self);
++void        phoc_cursor_lock (PhocCursor                                                 *self);
+ void        phoc_cursor_constrain (PhocCursor                                            *self,
+                                    struct wlr_pointer_constraint_v1                      *constraint,
+                                    double                                                 sx,
+diff --git a/src/desktop.c b/src/desktop.c
+index 1092cdc..f356ac7 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -42,6 +42,7 @@
+ #include "output.h"
+ #include "seat.h"
+ #include "server.h"
++#include "session-lock.h"
+ #include "color-rect.h"
+ #include "timed-animation.h"
+ #include "utils.h"
+@@ -84,6 +85,7 @@ typedef struct _PhocDesktopPrivate {
+   GQueue                *views;
+ 
+   PhocIdleInhibit       *idle_inhibit;
++  PhocSessionLock       *session_lock;
+ 
+   gboolean               enable_animations;
+ 
+@@ -254,6 +256,9 @@ phoc_desktop_wlr_surface_at (PhocDesktop *desktop,
+   if (view)
+     *view = NULL;
+ 
++  if (phoc_session_lock_is_locked ())
++    return phoc_session_lock_surface_at (lx, ly, sx, sy);
++
+   if (output)
+     wlr_output_layout_output_coords (desktop->layout, output->wlr_output, &ox, &oy);
+ 
+@@ -525,6 +530,7 @@ on_output_destroyed (PhocDesktop *self, PhocOutput *destroyed_output)
+     }
+   }
+   g_object_unref (destroyed_output);
++  phoc_session_lock_check_hidden ();
+ }
+ 
+ static void
+@@ -618,6 +624,7 @@ phoc_desktop_constructed (GObject *object)
+ 
+   priv->gtk_shell = phoc_gtk_shell_create (self, wl_display);
+   priv->phosh = phoc_phosh_private_new ();
++  priv->session_lock = phoc_session_lock_new (wl_display);
+ 
+   self->xdg_activation_v1 = wlr_xdg_activation_v1_create (wl_display);
+   self->xdg_activation_v1_request_activate.notify = phoc_xdg_activation_v1_handle_request_activate;
+@@ -716,6 +723,7 @@ phoc_desktop_finalize (GObject *object)
+   phoc_desktop_destroy_xwayland (self);
+ 
+   g_clear_pointer (&priv->idle_inhibit, phoc_idle_inhibit_destroy);
++  g_clear_pointer (&priv->session_lock, phoc_session_lock_destroy);
+   g_clear_object (&priv->phosh);
+   g_clear_pointer (&priv->gtk_shell, phoc_gtk_shell_destroy);
+   g_clear_object (&priv->layer_shell_effects);
+@@ -1101,6 +1109,23 @@ phoc_desktop_get_phosh_private (PhocDesktop *self)
+   return priv->phosh;
+ }
+ 
++/**
++ * phoc_desktop_get_session_lock:
++ * @self: The `PhocDesktop`
++ *
++ * Returns: (transfer none) (nullable): The ext-session-lock implementation
++ */
++PhocSessionLock *
++phoc_desktop_get_session_lock (PhocDesktop *self)
++{
++  PhocDesktopPrivate *priv;
++
++  g_assert (PHOC_IS_DESKTOP (self));
++  priv = phoc_desktop_get_instance_private (self);
++
++  return priv->session_lock;
++}
++
+ void
+ phoc_desktop_notify_activity (PhocDesktop *self, PhocSeat *seat)
+ {
+@@ -1135,6 +1160,7 @@ phoc_desktop_is_privileged_protocol (PhocDesktop *self, const struct wl_global *
+     global == self->output_manager_v1->global ||
+     global == self->output_power_manager_v1->global ||
+     global == self->security_context_manager_v1->global ||
++    global == phoc_session_lock_get_global (priv->session_lock) ||
+     global == self->virtual_keyboard->global ||
+     global == self->virtual_pointer->global
+     );
+diff --git a/src/desktop.h b/src/desktop.h
+index e182e1f..8e7baa7 100644
+--- a/src/desktop.h
++++ b/src/desktop.h
+@@ -39,6 +39,8 @@
+ 
+ G_DECLARE_FINAL_TYPE (PhocDesktop, phoc_desktop, PHOC, DESKTOP, GObject);
+ 
++typedef struct _PhocSessionLock PhocSessionLock;
++
+ /* TODO: we keep the struct public for now due to the list links and
+    notifiers but we should avoid other member access */
+ struct _PhocDesktop {
+@@ -138,6 +140,7 @@ GSList              *phoc_desktop_get_layer_surface_stacks       (PhocDesktop *s
+ 
+ PhocGtkShell        *phoc_desktop_get_gtk_shell                  (PhocDesktop *self);
+ PhocPhoshPrivate    *phoc_desktop_get_phosh_private              (PhocDesktop *self);
++PhocSessionLock     *phoc_desktop_get_session_lock               (PhocDesktop *self);
+ 
+ void                 phoc_desktop_notify_activity                (PhocDesktop *self,
+                                                                   PhocSeat    *seat);
+diff --git a/src/input-method-relay.c b/src/input-method-relay.c
+index 1c62aa8..474914d 100644
+--- a/src/input-method-relay.c
++++ b/src/input-method-relay.c
+@@ -4,6 +4,7 @@
+ 
+ #include "seat.h"
+ #include "server.h"
++#include "session-lock.h"
+ #include "input-method-relay.h"
+ 
+ #include <gmobile.h>
+@@ -482,6 +483,11 @@ phoc_input_method_relay_set_focus (PhocInputMethodRelay *relay, struct wlr_surfa
+ {
+   PhocTextInput *text_input;
+ 
++  /* A locked session hides what is typed from the input method and ignores
++   * what it sends, so no text input is entered */
++  if (phoc_session_lock_is_locked ())
++    surface = NULL;
++
+   wl_list_for_each (text_input, &relay->text_inputs, link) {
+ 
+     if (text_input->pending_focused_surface) {
+diff --git a/src/keyboard.c b/src/keyboard.c
+index fc50438..7da5794 100644
+--- a/src/keyboard.c
++++ b/src/keyboard.c
+@@ -16,6 +16,7 @@
+ #include <stdbool.h>
+ #include <stdint.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <wayland-server-core.h>
+ #include <wlr/backend/session.h>
+ #include <wlr/types/wlr_pointer.h>
+@@ -23,6 +24,7 @@
+ #include "keyboard.h"
+ #include "phosh-private.h"
+ #include "seat.h"
++#include "session-lock.h"
+ 
+ #include <glib.h>
+ #include <glib/gprintf.h>
+@@ -373,7 +375,7 @@ phoc_keyboard_get_grab (PhocKeyboard *self)
+   struct wlr_virtual_keyboard_v1 *virtual_keyboard =
+     wlr_input_device_get_virtual_keyboard (device);
+ 
+-  if (!input_method || !input_method->keyboard_grab)
++  if (!input_method || !input_method->keyboard_grab || phoc_session_lock_is_locked ())
+     return NULL;
+ 
+   /* Do not forward virtual events back to the client that generated them */
+@@ -386,6 +388,40 @@ phoc_keyboard_get_grab (PhocKeyboard *self)
+ }
+ 
+ 
++/* Keys of a locked session go to the lock surface and nowhere else: no
++ * bindings, forwarded accelerators or input method grab. Switching to another
++ * virtual terminal is kept, as that has its own login. */
++static void
++phoc_keyboard_handle_key_locked (PhocKeyboard *self, struct wlr_keyboard_key_event *event)
++{
++  PhocInputDevice *input_device = PHOC_INPUT_DEVICE (self);
++  struct wlr_input_device *device = phoc_input_device_get_device (input_device);
++  PhocSeat *seat = phoc_input_device_get_seat (input_device);
++  const xkb_keysym_t *keysyms;
++  uint32_t modifiers;
++  size_t len;
++
++  self->meta_press_valid = false;
++  memset (self->pressed_keysyms_translated, 0, sizeof (self->pressed_keysyms_translated));
++  memset (self->pressed_keysyms_raw, 0, sizeof (self->pressed_keysyms_raw));
++
++  len = keyboard_keysyms_translated (self, event->keycode + 8, &keysyms, &modifiers);
++  for (size_t i = 0; i < len; i++) {
++    if (keysyms[i] >= XKB_KEY_XF86Switch_VT_1 && keysyms[i] <= XKB_KEY_XF86Switch_VT_12 &&
++        event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
++      keyboard_execute_compositor_binding (self, keysyms[i]);
++      return;
++    }
++  }
++
++  if (!phoc_session_lock_allows_surface (seat->seat->keyboard_state.focused_surface))
++    return;
++
++  wlr_seat_set_keyboard (seat->seat, wlr_keyboard_from_input_device (device));
++  wlr_seat_keyboard_notify_key (seat->seat, event->time_msec, event->keycode, event->state);
++}
++
++
+ static void
+ phoc_keyboard_handle_key (PhocKeyboard *self, struct wlr_keyboard_key_event *event)
+ {
+@@ -395,6 +431,11 @@ phoc_keyboard_handle_key (PhocKeyboard *self, struct wlr_keyboard_key_event *eve
+   const xkb_keysym_t *keysyms;
+   size_t keysyms_len;
+ 
++  if (phoc_session_lock_is_locked ()) {
++    phoc_keyboard_handle_key_locked (self, event);
++    return;
++  }
++
+   /* Handle translated keysyms */
+   keysyms_len = keyboard_keysyms_translated (self, keycode, &keysyms, &modifiers);
+   pressed_keysyms_update (self->pressed_keysyms_translated, keysyms, keysyms_len, event->state);
+@@ -632,6 +673,9 @@ handle_keyboard_key (struct wl_listener *listener, void *data)
+ 
+   g_assert (PHOC_IS_KEYBOARD (self));
+ 
++  if (!phoc_session_lock_allows_device (phoc_input_device_get_device (PHOC_INPUT_DEVICE (self))))
++    return;
++
+   phoc_keyboard_handle_key (self, event);
+   g_signal_emit (self, signals[ACTIVITY], 0, event->keycode);
+ }
+@@ -644,6 +688,9 @@ handle_keyboard_modifiers (struct wl_listener *listener, void *data)
+ 
+   g_assert (PHOC_IS_KEYBOARD (self));
+ 
++  if (!phoc_session_lock_allows_device (phoc_input_device_get_device (PHOC_INPUT_DEVICE (self))))
++    return;
++
+   phoc_keyboard_handle_modifiers (self);
+   g_signal_emit (self, signals[ACTIVITY], 0);
+ }
+diff --git a/src/meson.build b/src/meson.build
+index d5341b6..3fd2402 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -91,6 +91,8 @@ sources = files(
+   'seat.h',
+   'server.c',
+   'server.h',
++  'session-lock.c',
++  'session-lock.h',
+   'settings.c',
+   'settings.h',
+   'spinner.c',
+diff --git a/src/output.c b/src/output.c
+index afdad6f..57b4fa4 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -32,6 +32,7 @@
+ #include "render-private.h"
+ #include "seat.h"
+ #include "server.h"
++#include "session-lock.h"
+ #include "surface.h"
+ #include "input-method-relay.h"
+ #include "utils.h"
+@@ -70,6 +71,12 @@ typedef struct _PhocOutputPrivate {
+   struct wl_listener     frame;
+   struct wl_listener     needs_frame;
+   struct wl_listener     request_state;
++  struct wl_listener     present;
++
++  /* Whether the display stopped showing session content since it was locked */
++  uint32_t               lock_frame_seq;
++  gboolean               lock_frame_submitted;
++  gboolean               content_hidden;
+ 
+   PhocOutputScaleFilter  scale_filter;
+   gboolean               gamma_lut_changed;
+@@ -304,6 +311,7 @@ phoc_output_init (PhocOutput *self)
+   wl_list_init (&priv->frame.link);
+   wl_list_init (&priv->needs_frame.link);
+   wl_list_init (&priv->request_state.link);
++  wl_list_init (&priv->present.link);
+   wl_list_init (&self->commit.link);
+   wl_list_init (&self->output_destroy.link);
+ 
+@@ -600,7 +608,7 @@ phoc_output_draw (PhocOutput *self)
+   pixman_region32_fini (&frame_damage);
+ 
+   /* Check if we can delegate the fullscreen surface to the output */
+-  if (phoc_output_has_fullscreen_view (self))
++  if (phoc_output_has_fullscreen_view (self) && !phoc_session_lock_is_locked ())
+     scanned_out = scan_out_fullscreen_view (self, self->fullscreen_view, &pending);
+ 
+   if (scanned_out)
+@@ -642,8 +650,17 @@ phoc_output_draw (PhocOutput *self)
+   wlr_output_state_set_buffer (&pending, buffer);
+   wlr_buffer_unlock (buffer);
+ 
+-  if (!wlr_output_commit_state (wlr_output, &pending))
++  if (!wlr_output_commit_state (wlr_output, &pending)) {
++    /* The next frame must not keep showing what was there before */
++    if (phoc_session_lock_is_locked ())
++      wlr_damage_ring_add_whole (&self->damage_ring);
+     goto out;
++  }
++
++  if (phoc_session_lock_is_locked () && !priv->lock_frame_submitted) {
++    priv->lock_frame_seq = wlr_output->commit_seq;
++    priv->lock_frame_submitted = TRUE;
++  }
+ 
+  out:
+   wlr_output_state_finish (&pending);
+@@ -687,7 +704,16 @@ phoc_output_handle_frame (struct wl_listener *listener, void *data)
+ 
+   /* Send frame done events to all visible surfaces */
+   clock_gettime (CLOCK_MONOTONIC, &now);
+-  phoc_output_for_each_surface (self, surface_send_frame_done_iterator, &now, true);
++  if (phoc_session_lock_is_locked ()) {
++    struct wlr_surface *surface = phoc_session_lock_get_output_surface (self);
++
++    if (surface) {
++      phoc_output_surface_for_each_surface (self, surface, 0, 0,
++                                            surface_send_frame_done_iterator, &now);
++    }
++  } else {
++    phoc_output_for_each_surface (self, surface_send_frame_done_iterator, &now, true);
++  }
+ 
+   /* Want frame clock ticking as long as we have frame callbacks */
+   if (priv->frame_callbacks)
+@@ -699,6 +725,33 @@ phoc_output_handle_frame (struct wl_listener *listener, void *data)
+ }
+ 
+ 
++static void
++phoc_output_handle_present (struct wl_listener *listener, void *data)
++{
++  PhocOutputPrivate *priv = wl_container_of (listener, priv, present);
++  PhocOutput *self = PHOC_OUTPUT_SELF (priv);
++  struct wlr_output_event_present *event = data;
++
++  if (!phoc_session_lock_is_locked () || priv->content_hidden)
++    return;
++
++  if (!event->presented)
++    priv->lock_frame_submitted = FALSE;
++
++  if (!priv->lock_frame_submitted) {
++    phoc_output_damage_whole (self);
++    return;
++  }
++
++  /* An earlier commit than the first locked one might still show content */
++  if ((int32_t)(event->commit_seq - priv->lock_frame_seq) < 0)
++    return;
++
++  priv->content_hidden = TRUE;
++  phoc_session_lock_check_hidden ();
++}
++
++
+ static void
+ phoc_output_handle_needs_frame (struct wl_listener *listener, void *user_data)
+ {
+@@ -767,6 +820,19 @@ phoc_output_handle_commit (struct wl_listener *listener, void *data)
+ 
+   if (event->state->committed & WLR_OUTPUT_STATE_SCALE)
+     phoc_output_for_each_surface (self, update_output_scale_iterator, NULL, FALSE);
++
++  if (event->state->committed & (WLR_OUTPUT_STATE_MODE |
++                                 WLR_OUTPUT_STATE_SCALE |
++                                 WLR_OUTPUT_STATE_TRANSFORM)) {
++    phoc_session_lock_output_changed (self);
++  }
++
++  if (event->state->committed & WLR_OUTPUT_STATE_ENABLED && phoc_session_lock_is_locked ()) {
++    priv->lock_frame_submitted = FALSE;
++    priv->content_hidden = FALSE;
++    phoc_output_damage_whole (self);
++    phoc_session_lock_check_hidden ();
++  }
+ }
+ 
+ 
+@@ -1012,6 +1078,9 @@ phoc_output_initable_init (GInitable    *initable,
+   priv->frame.notify = phoc_output_handle_frame;
+   wl_signal_add (&self->wlr_output->events.frame, &priv->frame);
+ 
++  priv->present.notify = phoc_output_handle_present;
++  wl_signal_add (&self->wlr_output->events.present, &priv->present);
++
+   priv->needs_frame.notify = phoc_output_handle_needs_frame;
+   wl_signal_add (&self->wlr_output->events.needs_frame, &priv->needs_frame);
+ 
+@@ -1091,6 +1160,7 @@ phoc_output_finalize (GObject *object)
+   wl_list_remove (&priv->damage.link);
+   wl_list_remove (&priv->frame.link);
+   wl_list_remove (&priv->needs_frame.link);
++  wl_list_remove (&priv->present.link);
+   wlr_damage_ring_finish (&self->damage_ring);
+ 
+   /* Remove all frame callbacks, this will also free associated user data */
+@@ -2374,6 +2444,42 @@ phoc_output_get_wlr_output (PhocOutput *self)
+   return self->wlr_output;
+ }
+ 
++/**
++ * phoc_output_is_content_hidden:
++ * @self: The output
++ *
++ * Returns: %TRUE if a locked session's content is no longer visible: the output
++ *   is off or has presented a locked frame
++ */
++gboolean
++phoc_output_is_content_hidden (PhocOutput *self)
++{
++  PhocOutputPrivate *priv;
++
++  g_assert (PHOC_IS_OUTPUT (self));
++  priv = phoc_output_get_instance_private (self);
++
++  return !self->wlr_output->enabled || priv->content_hidden;
++}
++
++/**
++ * phoc_output_reset_content_hidden:
++ * @self: The output
++ *
++ * Wait for a new locked frame to be presented. Called when the session locks.
++ */
++void
++phoc_output_reset_content_hidden (PhocOutput *self)
++{
++  PhocOutputPrivate *priv;
++
++  g_assert (PHOC_IS_OUTPUT (self));
++  priv = phoc_output_get_instance_private (self);
++
++  priv->lock_frame_submitted = FALSE;
++  priv->content_hidden = FALSE;
++}
++
+ /**
+  * phoc_output_get_debug_damage:
+  * @self: The output
+diff --git a/src/output.h b/src/output.h
+index 6594128..d63c099 100644
+--- a/src/output.h
++++ b/src/output.h
+@@ -173,6 +173,8 @@ bool       phoc_output_has_frame_callbacks   (PhocOutput        *self);
+ 
+ void       phoc_output_lower_shield          (PhocOutput *self, PhocEasing easing, guint duration);
+ void       phoc_output_raise_shield          (PhocOutput *self, gboolean show_spinner);
++gboolean   phoc_output_is_content_hidden     (PhocOutput *self);
++void       phoc_output_reset_content_hidden  (PhocOutput *self);
+ float      phoc_output_get_scale             (PhocOutput *self);
+ const char *phoc_output_get_name             (PhocOutput *self);
+ void       phoc_output_transform_damage      (PhocOutput *self, pixman_region32_t *damage);
+diff --git a/src/phosh-private.c b/src/phosh-private.c
+index 6eccc1f..dd250cc 100644
+--- a/src/phosh-private.c
++++ b/src/phosh-private.c
+@@ -22,6 +22,7 @@
+ #include "server.h"
+ #include "desktop.h"
+ #include "render.h"
++#include "session-lock.h"
+ #include "utils.h"
+ 
+ #include <drm_fourcc.h>
+@@ -420,7 +421,8 @@ thumbnail_frame_handle_copy (struct wl_client   *wl_client,
+     return;
+   }
+ 
+-  if (!frame->view) {
++  /* Thumbnails are application content, which a locked session withholds */
++  if (!frame->view || phoc_session_lock_is_locked ()) {
+     zwlr_screencopy_frame_v1_send_failed (frame->resource);
+     return;
+   }
+diff --git a/src/render.c b/src/render.c
+index 9303f4e..da37111 100644
+--- a/src/render.c
++++ b/src/render.c
+@@ -18,6 +18,7 @@
+ #include "layer-shell.h"
+ #include "seat.h"
+ #include "server.h"
++#include "session-lock.h"
+ #include "render.h"
+ #include "render-private.h"
+ #include "xwayland-surface.h"
+@@ -273,6 +274,20 @@ render_drag_icons (PhocInput *input, PhocRenderContext *ctx)
+ }
+ 
+ 
++/* The only content of a locked session */
++static void
++render_lock_surface (PhocRenderContext *ctx)
++{
++  struct wlr_surface *surface = phoc_session_lock_get_output_surface (ctx->output);
++
++  if (!surface)
++    return;
++
++  ctx->alpha = 1.0;
++  phoc_output_surface_for_each_surface (ctx->output, surface, 0, 0, render_surface_iterator, ctx);
++}
++
++
+ static void
+ render_touch_point_cb (gpointer key, gpointer value, gpointer user_data)
+ {
+@@ -470,6 +485,11 @@ phoc_renderer_render_output (PhocRenderer *self, PhocOutput *output, PhocRenderC
+                               .clip = &transformed_damage,
+                             });
+ 
++  if (phoc_session_lock_is_locked ()) {
++    render_lock_surface (ctx);
++    goto renderer_end;
++  }
++
+   /* If a view is fullscreen on this output, render it */
+   if (output->fullscreen_view != NULL) {
+     PhocView *view = output->fullscreen_view;
+@@ -517,7 +537,9 @@ phoc_renderer_render_output (PhocRenderer *self, PhocOutput *output, PhocRenderC
+   pixman_region32_fini (&transformed_damage);
+   wlr_output_add_software_cursors_to_render_pass (wlr_output, ctx->render_pass, damage);
+ 
+-  if (G_UNLIKELY (phoc_server_check_debug_flags (server, PHOC_SERVER_DEBUG_FLAG_TOUCH_POINTS)))
++  /* Touch points over a lock screen keyboard would show what is typed */
++  if (G_UNLIKELY (phoc_server_check_debug_flags (server, PHOC_SERVER_DEBUG_FLAG_TOUCH_POINTS)) &&
++      !phoc_session_lock_is_locked ())
+     render_touch_points (ctx);
+ 
+   g_signal_emit (self, signals[RENDER_END], 0, ctx);
+diff --git a/src/seat.c b/src/seat.c
+index 1ba8e88..22cc414 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -31,6 +31,7 @@
+ #include "switch.h"
+ #include "seat.h"
+ #include "server.h"
++#include "session-lock.h"
+ #include "tablet.h"
+ #include "input-method-relay.h"
+ #include "touch.h"
+@@ -311,6 +312,20 @@ handle_tablet_tool_position (PhocCursor             *cursor,
+ }
+ 
+ 
++/* A tool that was on application content when the session locked leaves it */
++static void
++release_hidden_tool (PhocTabletTool *tool)
++{
++  struct wlr_surface *surface = tool->tablet_v2_tool->focused_surface;
++
++  if (!surface || phoc_session_lock_allows_surface (surface))
++    return;
++
++  wlr_tablet_tool_v2_end_grab (tool->tablet_v2_tool);
++  wlr_tablet_v2_tablet_tool_notify_proximity_out (tool->tablet_v2_tool);
++}
++
++
+ static void
+ handle_tool_axis (struct wl_listener *listener, void *data)
+ {
+@@ -324,6 +339,8 @@ handle_tool_axis (struct wl_listener *listener, void *data)
+     return;
+   }
+ 
++  release_hidden_tool (phoc_tool);
++
+   /*
+    * We need to handle them ourselves, not pass it into the cursor
+    * without any consideration
+@@ -371,6 +388,8 @@ handle_tool_tip (struct wl_listener *listener, void *data)
+   struct wlr_tablet_tool_tip_event *event = data;
+   PhocTabletTool *phoc_tool = event->tool->data;
+ 
++  release_hidden_tool (phoc_tool);
++
+   if (event->state == WLR_TABLET_TOOL_TIP_DOWN) {
+     wlr_tablet_v2_tablet_tool_notify_down (phoc_tool->tablet_v2_tool);
+     wlr_tablet_tool_v2_start_implicit_grab (phoc_tool->tablet_v2_tool);
+@@ -402,6 +421,8 @@ handle_tool_button (struct wl_listener *listener, void *data)
+   struct wlr_tablet_tool_button_event *event = data;
+   PhocTabletTool *phoc_tool = event->tool->data;
+ 
++  release_hidden_tool (phoc_tool);
++
+   wlr_tablet_v2_tablet_tool_notify_button (phoc_tool->tablet_v2_tool,
+                                            (enum zwp_tablet_pad_v2_button_state)event->button,
+                                            (enum zwp_tablet_pad_v2_button_state)event->state);
+@@ -465,6 +486,8 @@ handle_tool_proximity (struct wl_listener *listener, void *data)
+     wl_list_init (&phoc_tool->tool_link);
+   }
+ 
++  release_hidden_tool (tool->data);
++
+   if (event->state == WLR_TABLET_TOOL_PROXIMITY_OUT) {
+     PhocTabletTool *phoc_tool = tool->data;
+     wlr_tablet_v2_tablet_tool_notify_proximity_out (phoc_tool->tablet_v2_tool);
+@@ -677,6 +700,11 @@ phoc_seat_handle_request_start_drag (struct wl_listener *listener, void *data)
+   struct wlr_seat_request_start_drag_event *event = data;
+   struct wlr_touch_point *point;
+ 
++  if (phoc_session_lock_is_locked ()) {
++    wlr_data_source_destroy (event->drag->source);
++    return;
++  }
++
+   if (wlr_seat_validate_pointer_grab_serial (seat->seat, event->origin, event->serial)) {
+     wlr_seat_start_pointer_drag (seat->seat, event->drag, event->serial);
+     return;
+@@ -724,6 +752,38 @@ phoc_seat_handle_request_set_primary_selection (struct wl_listener *listener, vo
+ }
+ 
+ 
++/* A grab would route input to its owner, and xdg popups can grab without any
++ * user action, so a locked session ends every grab as it starts */
++static void
++phoc_seat_handle_pointer_grab_begin (struct wl_listener *listener, void *data)
++{
++  PhocSeat *seat = wl_container_of (listener, seat, pointer_grab_begin);
++
++  if (phoc_session_lock_is_locked ())
++    wlr_seat_pointer_end_grab (seat->seat);
++}
++
++
++static void
++phoc_seat_handle_keyboard_grab_begin (struct wl_listener *listener, void *data)
++{
++  PhocSeat *seat = wl_container_of (listener, seat, keyboard_grab_begin);
++
++  if (phoc_session_lock_is_locked ())
++    wlr_seat_keyboard_end_grab (seat->seat);
++}
++
++
++static void
++phoc_seat_handle_touch_grab_begin (struct wl_listener *listener, void *data)
++{
++  PhocSeat *seat = wl_container_of (listener, seat, touch_grab_begin);
++
++  if (phoc_session_lock_is_locked ())
++    wlr_seat_touch_end_grab (seat->seat);
++}
++
++
+ static void seat_view_destroy (PhocSeatView *seat_view);
+ 
+ static void
+@@ -734,6 +794,9 @@ phoc_seat_handle_destroy (struct wl_listener *listener, void *data)
+ 
+   // TODO: probably more to be freed here
+   wl_list_remove (&self->destroy.link);
++  wl_list_remove (&self->pointer_grab_begin.link);
++  wl_list_remove (&self->keyboard_grab_begin.link);
++  wl_list_remove (&self->touch_grab_begin.link);
+ 
+   phoc_input_method_relay_destroy (&self->im_relay);
+ 
+@@ -885,7 +948,9 @@ seat_add_keyboard (PhocSeat *seat, struct wlr_input_device *device)
+                             G_CALLBACK (on_keyboard_activity),
+                             seat);
+ 
+-  wlr_seat_set_keyboard (seat->seat, wlr_keyboard_from_input_device (device));
++  /* Another client's virtual keyboard must not replace the lock screen's keymap */
++  if (phoc_session_lock_allows_device (device))
++    wlr_seat_set_keyboard (seat->seat, wlr_keyboard_from_input_device (device));
+ }
+ 
+ static void
+@@ -1052,6 +1117,9 @@ handle_tablet_pad_ring (struct wl_listener *listener, void *data)
+   PhocTabletPad *pad = wl_container_of (listener, pad, ring);
+   struct wlr_tablet_pad_ring_event *event = data;
+ 
++  if (phoc_session_lock_is_locked ())
++    return;
++
+   wlr_tablet_v2_tablet_pad_notify_ring (pad->tablet_v2_pad,
+                                         event->ring, event->position,
+                                         event->source == WLR_TABLET_PAD_RING_SOURCE_FINGER,
+@@ -1064,6 +1132,9 @@ handle_tablet_pad_strip (struct wl_listener *listener, void *data)
+   PhocTabletPad *pad = wl_container_of (listener, pad, strip);
+   struct wlr_tablet_pad_strip_event *event = data;
+ 
++  if (phoc_session_lock_is_locked ())
++    return;
++
+   wlr_tablet_v2_tablet_pad_notify_strip (pad->tablet_v2_pad,
+                                          event->strip, event->position,
+                                          event->source == WLR_TABLET_PAD_STRIP_SOURCE_FINGER,
+@@ -1076,6 +1147,9 @@ handle_tablet_pad_button (struct wl_listener *listener, void *data)
+   PhocTabletPad *pad = wl_container_of (listener, pad, button);
+   struct wlr_tablet_pad_button_event *event = data;
+ 
++  if (phoc_session_lock_is_locked ())
++    return;
++
+   wlr_tablet_v2_tablet_pad_notify_mode (pad->tablet_v2_pad,
+                                         event->group, event->mode, event->time_msec);
+ 
+@@ -1496,8 +1570,9 @@ phoc_seat_set_focus_view (PhocSeat *seat, PhocView *view)
+   if (phoc_view_get_activation_token (view))
+     phoc_view_flush_activation_token (view);
+ 
+-  if (seat->focused_layer) {
+-    g_debug ("Layer surface has focus, not focusing view %p yet", view);
++  /* A locked session only remembers which view to focus after unlocking */
++  if (seat->focused_layer || phoc_session_lock_is_locked ()) {
++    g_debug ("Not focusing view %p yet", view);
+     return;
+   }
+ 
+@@ -1557,6 +1632,9 @@ phoc_seat_set_focus_layer (PhocSeat                    *seat,
+     return;
+   }
+ 
++  if (phoc_session_lock_is_locked ())
++    return;
++
+   /* An existing keyboard grab might try to deny setting focus, so cancel it */
+   wlr_seat_keyboard_end_grab (seat->seat);
+ 
+@@ -1633,6 +1711,81 @@ phoc_seat_set_exclusive_client (PhocSeat *seat, struct wl_client *client)
+   priv->exclusive_client = client;
+ }
+ 
++/**
++ * phoc_seat_lock:
++ * @seat: The seat
++ *
++ * Take all input away from applications and layer surfaces. Must be called
++ * after the session is marked as locked.
++ */
++void
++phoc_seat_lock (PhocSeat *seat)
++{
++  struct wlr_keyboard *keyboard;
++
++  g_assert (PHOC_IS_SEAT (seat));
++
++  /* Ends popup grabs and drags, which would keep receiving input */
++  wlr_seat_keyboard_end_grab (seat->seat);
++  wlr_seat_pointer_end_grab (seat->seat);
++  wlr_seat_touch_end_grab (seat->seat);
++
++  while (!wl_list_empty (&seat->seat->touch_state.touch_points)) {
++    struct wlr_touch_point *point =
++      wl_container_of (seat->seat->touch_state.touch_points.next, point, link);
++
++    wlr_seat_touch_notify_cancel (seat->seat, point->client);
++  }
++  seat->touch_id = -1;
++
++  phoc_cursor_lock (seat->cursor);
++
++  phoc_seat_set_focus_view (seat, NULL);
++  seat->focused_layer = NULL;
++  wlr_seat_keyboard_clear_focus (seat->seat);
++  wlr_seat_pointer_clear_focus (seat->seat);
++  phoc_input_method_relay_set_focus (&seat->im_relay, NULL);
++
++  keyboard = wlr_seat_get_keyboard (seat->seat);
++  if (keyboard && !phoc_session_lock_allows_device (&keyboard->base)) {
++    wlr_seat_set_keyboard (seat->seat, NULL);
++
++    for (GSList *l = seat->keyboards; l; l = l->next) {
++      struct wlr_input_device *device =
++        phoc_input_device_get_device (PHOC_INPUT_DEVICE (l->data));
++
++      if (phoc_session_lock_allows_device (device)) {
++        wlr_seat_set_keyboard (seat->seat, wlr_keyboard_from_input_device (device));
++        break;
++      }
++    }
++  }
++}
++
++/**
++ * phoc_seat_unlock:
++ * @seat: The seat
++ *
++ * Give focus back to the view and layer surface that should have it. Must be
++ * called after the session is marked as unlocked.
++ */
++void
++phoc_seat_unlock (PhocSeat *seat)
++{
++  PhocSeatPrivate *priv;
++  PhocSeatView *seat_view;
++
++  g_assert (PHOC_IS_SEAT (seat));
++  priv = phoc_seat_get_instance_private (seat);
++
++  seat_view = g_queue_peek_head (priv->views);
++  if (seat_view)
++    phoc_seat_set_focus_view (seat, seat_view->view);
++
++  phoc_layer_shell_update_focus ();
++  phoc_cursor_update_focus (seat->cursor);
++}
++
+ /**
+  * phoc_seat_cycle_focus:
+  * @seat: The seat
+@@ -1686,7 +1839,7 @@ phoc_seat_begin_move (PhocSeat *seat, PhocView *view)
+ {
+   PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
+ 
+-  if (desktop->maximize)
++  if (phoc_session_lock_is_locked () || desktop->maximize)
+     return;
+ 
+   PhocCursor *cursor = seat->cursor;
+@@ -1724,7 +1877,7 @@ phoc_seat_begin_resize (PhocSeat *seat, PhocView *view, uint32_t edges)
+ {
+   PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
+ 
+-  if (desktop->maximize || phoc_view_is_fullscreen (view))
++  if (phoc_session_lock_is_locked () || desktop->maximize || phoc_view_is_fullscreen (view))
+     return;
+ 
+   PhocCursor *cursor = seat->cursor;
+@@ -1839,6 +1992,15 @@ phoc_seat_constructed (GObject *object)
+   self->start_drag.notify = phoc_seat_handle_start_drag;
+   wl_signal_add (&self->seat->events.start_drag, &self->start_drag);
+ 
++  self->pointer_grab_begin.notify = phoc_seat_handle_pointer_grab_begin;
++  wl_signal_add (&self->seat->events.pointer_grab_begin, &self->pointer_grab_begin);
++
++  self->keyboard_grab_begin.notify = phoc_seat_handle_keyboard_grab_begin;
++  wl_signal_add (&self->seat->events.keyboard_grab_begin, &self->keyboard_grab_begin);
++
++  self->touch_grab_begin.notify = phoc_seat_handle_touch_grab_begin;
++  wl_signal_add (&self->seat->events.touch_grab_begin, &self->touch_grab_begin);
++
+   self->destroy.notify = phoc_seat_handle_destroy;
+   wl_signal_add (&self->seat->events.destroy, &self->destroy);
+ 
+diff --git a/src/seat.h b/src/seat.h
+index 5d2da10..a5ac029 100644
+--- a/src/seat.h
++++ b/src/seat.h
+@@ -63,6 +63,9 @@ typedef struct _PhocSeat {
+   struct wl_listener              request_set_primary_selection;
+   struct wl_listener              request_start_drag;
+   struct wl_listener              start_drag;
++  struct wl_listener              pointer_grab_begin;
++  struct wl_listener              keyboard_grab_begin;
++  struct wl_listener              touch_grab_begin;
+   struct wl_listener              destroy;
+ } PhocSeat;
+ 
+@@ -149,6 +152,8 @@ void               phoc_seat_begin_resize (PhocSeat *seat, PhocView *view,
+ void               phoc_seat_end_compositor_grab (PhocSeat *seat);
+ 
+ PhocSeatView      *phoc_seat_view_from_view (PhocSeat *seat, PhocView *view);
++void               phoc_seat_lock (PhocSeat *seat);
++void               phoc_seat_unlock (PhocSeat *seat);
+ 
+ void               phoc_seat_set_exclusive_client (PhocSeat         *seat,
+                                                    struct wl_client *client);
+diff --git a/src/session-lock.c b/src/session-lock.c
+new file mode 100644
+index 0000000..1d10867
+--- /dev/null
++++ b/src/session-lock.c
+@@ -0,0 +1,627 @@
++/*
++ * Copyright (c) 2026 Asaad Khan
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#define G_LOG_DOMAIN "phoc-session-lock"
++
++#include "phoc-config.h"
++
++#include "cursor.h"
++#include "desktop.h"
++#include "input.h"
++#include "server.h"
++#include "session-lock.h"
++#include "utils.h"
++
++#include <wlr/types/wlr_virtual_keyboard_v1.h>
++#include <wlr/types/wlr_virtual_pointer_v1.h>
++
++/**
++ * PhocSessionLock:
++ *
++ * The ext-session-lock-v1 protocol.
++ *
++ * While locked only the lock surfaces of the lock client are drawn, over an
++ * opaque black background, and only they receive input. The session stays
++ * locked when the lock client goes away, until a new lock client unlocks it.
++ * Everything that draws or routes input asks this object first.
++ */
++struct _PhocSessionLock {
++  struct wlr_session_lock_manager_v1 *manager;
++  struct wlr_session_lock_v1         *lock; /* NULL once the lock client is gone */
++  gboolean                            locked;
++  gboolean                            confirmed; /* `locked` was sent to @lock */
++  GSList                             *surfaces;  /* (element-type: PhocLockSurface) */
++
++  struct wl_listener                  new_lock;
++  struct wl_listener                  new_surface;
++  struct wl_listener                  unlock;
++  struct wl_listener                  destroy;
++};
++
++typedef struct {
++  PhocSessionLock                    *session_lock;
++  struct wlr_session_lock_surface_v1 *wlr_lock_surface;
++
++  struct wl_listener                  map;
++  struct wl_listener                  destroy;
++} PhocLockSurface;
++
++
++static PhocSessionLock *
++get_session_lock (void)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++
++  return desktop ? phoc_desktop_get_session_lock (desktop) : NULL;
++}
++
++
++/**
++ * phoc_session_lock_is_locked:
++ *
++ * Returns: %TRUE while the session is locked, with or without a lock client
++ */
++gboolean
++phoc_session_lock_is_locked (void)
++{
++  PhocSessionLock *self = get_session_lock ();
++
++  return self && self->locked;
++}
++
++
++static gboolean
++is_lock_surface (PhocSessionLock *self, struct wlr_surface *surface)
++{
++  struct wlr_surface *root;
++
++  if (!surface)
++    return FALSE;
++
++  root = wlr_surface_get_root_surface (surface);
++  for (GSList *l = self->surfaces; l; l = l->next) {
++    PhocLockSurface *lock_surface = l->data;
++
++    if (lock_surface->wlr_lock_surface->surface == root)
++      return TRUE;
++  }
++
++  return FALSE;
++}
++
++
++/**
++ * phoc_session_lock_allows_surface:
++ * @surface: (nullable): A surface
++ *
++ * Returns: %TRUE if @surface may receive input: the session is not locked or
++ *   @surface belongs to a lock surface's tree
++ */
++gboolean
++phoc_session_lock_allows_surface (struct wlr_surface *surface)
++{
++  PhocSessionLock *self = get_session_lock ();
++
++  if (!self || !self->locked)
++    return TRUE;
++
++  return is_lock_surface (self, surface);
++}
++
++
++static struct wl_resource *
++get_virtual_device_resource (struct wlr_input_device *device, gboolean *is_virtual)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  struct wlr_virtual_keyboard_v1 *keyboard;
++  struct wlr_virtual_pointer_v1 *pointer;
++
++  *is_virtual = FALSE;
++
++  if (device->type == WLR_INPUT_DEVICE_KEYBOARD) {
++    keyboard = wlr_input_device_get_virtual_keyboard (device);
++    if (!keyboard)
++      return NULL;
++
++    *is_virtual = TRUE;
++    return keyboard->resource;
++  }
++
++  if (device->type == WLR_INPUT_DEVICE_POINTER) {
++    wl_list_for_each (pointer, &desktop->virtual_pointer->virtual_pointers, link) {
++      if (&pointer->pointer.base == device) {
++        *is_virtual = TRUE;
++        return pointer->resource;
++      }
++    }
++  }
++
++  return NULL;
++}
++
++
++/**
++ * phoc_session_lock_allows_device:
++ * @device: An input device
++ *
++ * While locked, virtual keyboards and pointers are only accepted from the lock
++ * client so that other clients can't type or click into the lock screen.
++ *
++ * Returns: %TRUE if events of @device may be processed
++ */
++gboolean
++phoc_session_lock_allows_device (struct wlr_input_device *device)
++{
++  PhocSessionLock *self = get_session_lock ();
++  struct wl_resource *resource;
++  gboolean is_virtual;
++
++  if (!self || !self->locked)
++    return TRUE;
++
++  resource = get_virtual_device_resource (device, &is_virtual);
++  if (!is_virtual)
++    return TRUE;
++
++  return self->lock && resource &&
++    wl_resource_get_client (resource) == wl_resource_get_client (self->lock->resource);
++}
++
++
++static gboolean
++get_output_origin (struct wlr_output *wlr_output, double *lx, double *ly)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  struct wlr_box box;
++
++  wlr_output_layout_get_box (desktop->layout, wlr_output, &box);
++  if (wlr_box_empty (&box))
++    return FALSE;
++
++  *lx = box.x;
++  *ly = box.y;
++  return TRUE;
++}
++
++
++/**
++ * phoc_session_lock_get_surface_origin:
++ * @surface: A surface
++ * @lx: (out): X coordinate of the lock surface in layout coordinates
++ * @ly: (out): Y coordinate of the lock surface in layout coordinates
++ *
++ * Returns: %TRUE if @surface belongs to a lock surface
++ */
++gboolean
++phoc_session_lock_get_surface_origin (struct wlr_surface *surface, double *lx, double *ly)
++{
++  PhocSessionLock *self = get_session_lock ();
++  struct wlr_surface *root;
++
++  if (!self || !surface)
++    return FALSE;
++
++  root = wlr_surface_get_root_surface (surface);
++  for (GSList *l = self->surfaces; l; l = l->next) {
++    PhocLockSurface *lock_surface = l->data;
++
++    if (lock_surface->wlr_lock_surface->surface == root)
++      return get_output_origin (lock_surface->wlr_lock_surface->output, lx, ly);
++  }
++
++  return FALSE;
++}
++
++
++/**
++ * phoc_session_lock_surface_at:
++ * @lx: X coordinate in layout coordinates
++ * @ly: Y coordinate in layout coordinates
++ * @sx: (out): Surface local x coordinate
++ * @sy: (out): Surface local y coordinate
++ *
++ * Returns: (nullable): The surface of a lock surface tree at that position
++ */
++struct wlr_surface *
++phoc_session_lock_surface_at (double lx, double ly, double *sx, double *sy)
++{
++  PhocSessionLock *self = get_session_lock ();
++
++  if (!self)
++    return NULL;
++
++  for (GSList *l = self->surfaces; l; l = l->next) {
++    PhocLockSurface *lock_surface = l->data;
++    struct wlr_session_lock_surface_v1 *wlr_lock_surface = lock_surface->wlr_lock_surface;
++    struct wlr_surface *surface;
++    double ox, oy, sub_x, sub_y;
++
++    if (!wlr_lock_surface->surface->mapped ||
++        !get_output_origin (wlr_lock_surface->output, &ox, &oy))
++      continue;
++
++    surface = wlr_surface_surface_at (wlr_lock_surface->surface, lx - ox, ly - oy, &sub_x, &sub_y);
++    if (surface) {
++      *sx = sub_x;
++      *sy = sub_y;
++      return surface;
++    }
++  }
++
++  return NULL;
++}
++
++
++/**
++ * phoc_session_lock_get_output_surface:
++ * @output: An output
++ *
++ * Returns: (nullable): The mapped lock surface for @output
++ */
++struct wlr_surface *
++phoc_session_lock_get_output_surface (PhocOutput *output)
++{
++  PhocSessionLock *self = get_session_lock ();
++
++  if (!self)
++    return NULL;
++
++  for (GSList *l = self->surfaces; l; l = l->next) {
++    PhocLockSurface *lock_surface = l->data;
++
++    if (lock_surface->wlr_lock_surface->output == output->wlr_output &&
++        lock_surface->wlr_lock_surface->surface->mapped)
++      return lock_surface->wlr_lock_surface->surface;
++  }
++
++  return NULL;
++}
++
++
++/**
++ * phoc_session_lock_focus:
++ * @seat: The seat
++ * @surface: (nullable): A lock surface or %NULL to clear the focus
++ *
++ * Give @surface the keyboard focus of a locked session.
++ */
++void
++phoc_session_lock_focus (PhocSeat *seat, struct wlr_surface *surface)
++{
++  struct wlr_keyboard *keyboard;
++
++  if (!surface) {
++    wlr_seat_keyboard_clear_focus (seat->seat);
++    return;
++  }
++
++  if (!phoc_session_lock_allows_surface (surface))
++    return;
++
++  keyboard = wlr_seat_get_keyboard (seat->seat);
++  if (keyboard) {
++    wlr_seat_keyboard_enter (seat->seat, surface, keyboard->keycodes, keyboard->num_keycodes,
++                             &keyboard->modifiers);
++  } else {
++    wlr_seat_keyboard_enter (seat->seat, surface, NULL, 0, NULL);
++  }
++}
++
++
++static void
++update_focus (PhocSessionLock *self)
++{
++  PhocInput *input = phoc_server_get_input (phoc_server_get_default ());
++  struct wlr_surface *first = NULL;
++
++  /* Lock clients are also destroyed while the server shuts down */
++  if (!input)
++    return;
++
++  for (GSList *l = self->surfaces; l; l = l->next) {
++    PhocLockSurface *lock_surface = l->data;
++
++    if (lock_surface->wlr_lock_surface->surface->mapped) {
++      first = lock_surface->wlr_lock_surface->surface;
++      break;
++    }
++  }
++
++  for (GSList *l = phoc_input_get_seats (input); l; l = l->next) {
++    PhocSeat *seat = PHOC_SEAT (l->data);
++
++    if (!is_lock_surface (self, seat->seat->keyboard_state.focused_surface))
++      phoc_session_lock_focus (seat, first);
++
++    phoc_cursor_update_focus (phoc_seat_get_cursor (seat));
++  }
++}
++
++
++static void
++damage_all_outputs (void)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  PhocOutput *output;
++
++  wl_list_for_each (output, &desktop->outputs, link)
++    phoc_output_damage_whole (output);
++}
++
++
++/**
++ * phoc_session_lock_surface_committed:
++ * @surface: The committed surface
++ *
++ * Redraw when a surface of a lock surface tree changes.
++ */
++void
++phoc_session_lock_surface_committed (struct wlr_surface *surface)
++{
++  PhocSessionLock *self = get_session_lock ();
++
++  if (!self || !self->locked || !is_lock_surface (self, surface))
++    return;
++
++  damage_all_outputs ();
++}
++
++
++static void
++configure_surface (PhocLockSurface *lock_surface)
++{
++  struct wlr_session_lock_surface_v1 *wlr_lock_surface = lock_surface->wlr_lock_surface;
++  int width, height;
++
++  wlr_output_effective_resolution (wlr_lock_surface->output, &width, &height);
++  wlr_session_lock_surface_v1_configure (wlr_lock_surface, width, height);
++}
++
++
++/**
++ * phoc_session_lock_output_changed:
++ * @output: The output whose mode, scale or transform changed
++ *
++ * Resize the output's lock surface.
++ */
++void
++phoc_session_lock_output_changed (PhocOutput *output)
++{
++  PhocSessionLock *self = get_session_lock ();
++
++  if (!self)
++    return;
++
++  for (GSList *l = self->surfaces; l; l = l->next) {
++    PhocLockSurface *lock_surface = l->data;
++
++    if (lock_surface->wlr_lock_surface->output != output->wlr_output)
++      continue;
++
++    configure_surface (lock_surface);
++    phoc_utils_wlr_surface_update_scales (lock_surface->wlr_lock_surface->surface);
++  }
++}
++
++
++/**
++ * phoc_session_lock_check_hidden:
++ *
++ * Send `locked` once no output shows session content anymore.
++ */
++void
++phoc_session_lock_check_hidden (void)
++{
++  PhocSessionLock *self = get_session_lock ();
++  PhocDesktop *desktop;
++  PhocOutput *output;
++
++  if (!self || !self->locked || !self->lock || self->confirmed)
++    return;
++
++  desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  wl_list_for_each (output, &desktop->outputs, link) {
++    if (!phoc_output_is_content_hidden (output))
++      return;
++  }
++
++  g_debug ("Session content is hidden");
++  self->confirmed = TRUE;
++  wlr_session_lock_v1_send_locked (self->lock);
++}
++
++
++static void
++lock_session (PhocSessionLock *self)
++{
++  PhocDesktop *desktop = phoc_server_get_desktop (phoc_server_get_default ());
++  PhocInput *input = phoc_server_get_input (phoc_server_get_default ());
++  PhocOutput *output;
++
++  g_message ("Locking the session");
++  /* Set first so that nothing below can hand out focus again */
++  self->locked = TRUE;
++
++  wl_list_for_each (output, &desktop->outputs, link) {
++    phoc_output_reset_content_hidden (output);
++    phoc_output_force_shell_reveal (output, FALSE);
++  }
++
++  for (GSList *l = phoc_input_get_seats (input); l; l = l->next)
++    phoc_seat_lock (PHOC_SEAT (l->data));
++
++  damage_all_outputs ();
++}
++
++
++static void
++unlock_session (PhocSessionLock *self)
++{
++  PhocInput *input = phoc_server_get_input (phoc_server_get_default ());
++
++  g_message ("Unlocking the session");
++  self->locked = FALSE;
++  self->confirmed = FALSE;
++
++  for (GSList *l = phoc_input_get_seats (input); l; l = l->next)
++    phoc_seat_unlock (PHOC_SEAT (l->data));
++
++  damage_all_outputs ();
++}
++
++
++static void
++lock_surface_free (PhocLockSurface *lock_surface)
++{
++  wl_list_remove (&lock_surface->map.link);
++  wl_list_remove (&lock_surface->destroy.link);
++  g_free (lock_surface);
++}
++
++
++static void
++handle_lock_surface_map (struct wl_listener *listener, void *data)
++{
++  PhocLockSurface *lock_surface = wl_container_of (listener, lock_surface, map);
++
++  damage_all_outputs ();
++  update_focus (lock_surface->session_lock);
++}
++
++
++static void
++handle_lock_surface_destroy (struct wl_listener *listener, void *data)
++{
++  PhocLockSurface *lock_surface = wl_container_of (listener, lock_surface, destroy);
++  PhocSessionLock *self = lock_surface->session_lock;
++
++  self->surfaces = g_slist_remove (self->surfaces, lock_surface);
++  lock_surface_free (lock_surface);
++
++  if (!self->locked)
++    return;
++
++  damage_all_outputs ();
++  update_focus (self);
++}
++
++
++static void
++handle_new_surface (struct wl_listener *listener, void *data)
++{
++  PhocSessionLock *self = wl_container_of (listener, self, new_surface);
++  struct wlr_session_lock_surface_v1 *wlr_lock_surface = data;
++  PhocLockSurface *lock_surface = g_new0 (PhocLockSurface, 1);
++
++  lock_surface->session_lock = self;
++  lock_surface->wlr_lock_surface = wlr_lock_surface;
++
++  lock_surface->map.notify = handle_lock_surface_map;
++  wl_signal_add (&wlr_lock_surface->surface->events.map, &lock_surface->map);
++  lock_surface->destroy.notify = handle_lock_surface_destroy;
++  wl_signal_add (&wlr_lock_surface->events.destroy, &lock_surface->destroy);
++
++  self->surfaces = g_slist_append (self->surfaces, lock_surface);
++
++  phoc_utils_wlr_surface_enter_output (wlr_lock_surface->surface, wlr_lock_surface->output);
++  configure_surface (lock_surface);
++}
++
++
++static void
++release_lock (PhocSessionLock *self)
++{
++  wl_list_remove (&self->new_surface.link);
++  wl_list_remove (&self->unlock.link);
++  wl_list_remove (&self->destroy.link);
++  self->lock = NULL;
++}
++
++
++static void
++handle_unlock (struct wl_listener *listener, void *data)
++{
++  PhocSessionLock *self = wl_container_of (listener, self, unlock);
++
++  release_lock (self);
++  unlock_session (self);
++}
++
++
++static void
++handle_lock_destroy (struct wl_listener *listener, void *data)
++{
++  PhocSessionLock *self = wl_container_of (listener, self, destroy);
++
++  g_message ("Lock client gone, the session stays locked");
++  release_lock (self);
++  self->confirmed = FALSE;
++  damage_all_outputs ();
++}
++
++
++static void
++handle_new_lock (struct wl_listener *listener, void *data)
++{
++  PhocSessionLock *self = wl_container_of (listener, self, new_lock);
++  struct wlr_session_lock_v1 *lock = data;
++
++  if (self->lock) {
++    g_debug ("Refusing a second lock client");
++    wlr_session_lock_v1_destroy (lock);
++    return;
++  }
++
++  self->lock = lock;
++  self->confirmed = FALSE;
++
++  self->new_surface.notify = handle_new_surface;
++  wl_signal_add (&lock->events.new_surface, &self->new_surface);
++  self->unlock.notify = handle_unlock;
++  wl_signal_add (&lock->events.unlock, &self->unlock);
++  self->destroy.notify = handle_lock_destroy;
++  wl_signal_add (&lock->events.destroy, &self->destroy);
++
++  if (!self->locked)
++    lock_session (self);
++
++  /* Already true if no output is enabled or a previous lock client left */
++  phoc_session_lock_check_hidden ();
++}
++
++
++struct wl_global *
++phoc_session_lock_get_global (PhocSessionLock *self)
++{
++  return self->manager->global;
++}
++
++
++PhocSessionLock *
++phoc_session_lock_new (struct wl_display *wl_display)
++{
++  PhocSessionLock *self = g_new0 (PhocSessionLock, 1);
++
++  self->manager = wlr_session_lock_manager_v1_create (wl_display);
++  g_assert (self->manager);
++
++  self->new_lock.notify = handle_new_lock;
++  wl_signal_add (&self->manager->events.new_lock, &self->new_lock);
++
++  return self;
++}
++
++
++void
++phoc_session_lock_destroy (PhocSessionLock *self)
++{
++  if (self->lock)
++    release_lock (self);
++
++  g_slist_free_full (self->surfaces, (GDestroyNotify)lock_surface_free);
++  wl_list_remove (&self->new_lock.link);
++  g_free (self);
++}
+diff --git a/src/session-lock.h b/src/session-lock.h
+new file mode 100644
+index 0000000..4efef3f
+--- /dev/null
++++ b/src/session-lock.h
+@@ -0,0 +1,36 @@
++/*
++ * Copyright (c) 2026 Asaad Khan
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++#pragma once
++
++#include "output.h"
++#include "seat.h"
++
++#include <wlr/types/wlr_input_device.h>
++#include <wlr/types/wlr_session_lock_v1.h>
++
++G_BEGIN_DECLS
++
++typedef struct _PhocSessionLock PhocSessionLock;
++
++PhocSessionLock    *phoc_session_lock_new (struct wl_display *wl_display);
++void                phoc_session_lock_destroy (PhocSessionLock *self);
++struct wl_global   *phoc_session_lock_get_global (PhocSessionLock *self);
++
++gboolean            phoc_session_lock_is_locked (void);
++gboolean            phoc_session_lock_allows_surface (struct wlr_surface *surface);
++gboolean            phoc_session_lock_allows_device (struct wlr_input_device *device);
++struct wlr_surface *phoc_session_lock_surface_at (double lx, double ly, double *sx, double *sy);
++gboolean            phoc_session_lock_get_surface_origin (struct wlr_surface *surface,
++                                                          double             *lx,
++                                                          double             *ly);
++struct wlr_surface *phoc_session_lock_get_output_surface (PhocOutput *output);
++void                phoc_session_lock_focus (PhocSeat *seat, struct wlr_surface *surface);
++void                phoc_session_lock_surface_committed (struct wlr_surface *surface);
++void                phoc_session_lock_output_changed (PhocOutput *output);
++void                phoc_session_lock_check_hidden (void);
++
++G_END_DECLS
+diff --git a/src/surface.c b/src/surface.c
+index 5ad14f7..e7727cf 100644
+--- a/src/surface.c
++++ b/src/surface.c
+@@ -10,6 +10,7 @@
+ 
+ #include "phoc-config.h"
+ 
++#include "session-lock.h"
+ #include "surface.h"
+ 
+ /**
+@@ -43,6 +44,8 @@ handle_commit (struct wl_listener *listener, void *data)
+   PhocSurface *self = wl_container_of (listener, self, commit);
+   struct wlr_surface *wlr_surface = self->wlr_surface;
+ 
++  phoc_session_lock_surface_committed (wlr_surface);
++
+   if (wlr_surface->previous.width == wlr_surface->current.width &&
+       wlr_surface->previous.height == wlr_surface->current.height &&
+       wlr_surface->current.dx == 0 && wlr_surface->current.dy ==  0)

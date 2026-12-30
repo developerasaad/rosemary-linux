@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Explanation: Keep the phoc build with the session lock. Without it the lock
+Explanation: screen cannot lock, so a newer Debian phoc must not replace it.
+Package: phoc
+Pin: version 0.46.0-1+veyrune*
+Pin-Priority: 1001

@@ -58,6 +58,7 @@ OTHER_LICENCES = {
     "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch": "GPL-2.0-only OR MIT",
     "Kernel/Mt6785/Patches/0002-ASoC-aw87xxx-use-receiver-profile-for-the-earpiece.patch": "GPL-2.0-only",
     "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch": "GPL-2.0-only",
+    "Build/Dependencies/Phoc/session-lock.patch": "GPL-3.0-or-later",
 }
 # Patches of a few lines to upstream files: they state a licence and claim no copyright.
 LICENCE_ONLY = frozenset({
@@ -67,7 +68,7 @@ LICENCE_ONLY = frozenset({
 # Licence texts, which carry no notice of their own.
 LICENCE_TEXTS = frozenset({
     "LICENSE", "LICENSES/BSD-3-Clause.txt", "LICENSES/GPL-2.0-only.txt",
-    "LICENSES/MIT.txt",
+    "LICENSES/GPL-3.0-or-later.txt", "LICENSES/MIT.txt",
 })
 
 

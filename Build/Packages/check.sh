@@ -45,5 +45,18 @@ if [ "$name" = "veyrune-device-$DEVICE_CODENAME" ]; then
     [ "$(mode "$path")" = "$expected" ] || fail "$path has mode '$(mode "$path")', expected $expected"
   done < <(git -C "$ROOT" ls-files -s -- "$configuration")
   [ -n "$(mode /usr/share/alsa/ucm2/conf.d/mt6785_mt6359/mt6785_mt6359.conf)" ] || fail "audio profile missing"
+  dpkg-deb --fsys-tarfile "$deb" | tar -xO ./etc/veyrune/phoc.ini |
+    grep -xF "scale = $SYSTEM_SCALE" >/dev/null || fail "phoc.ini does not set the display scale"
+fi
+
+if [ "$name" = phoc ]; then
+  # shellcheck source=Build/Dependencies/Phoc/Source.lock
+  . "$ROOT/Build/Dependencies/Phoc/Source.lock"
+  [ "$(dpkg-deb -f "$deb" Version)" = "$PHOC_LOCAL_VERSION" ] || fail "not version $PHOC_LOCAL_VERSION"
+  for path in /etc/apt/preferences.d/veyrune-phoc.pref \
+    /usr/share/glib-2.0/schemas/50_veyrune-phoc.gschema.override; do
+    [ -n "$(awk -v p=".$path" '$6 == p' <<<"$list")" ] || fail "$path is missing"
+  done
+  ! grep -qE '^Recommends:.*phosh' "$control/control" || fail "recommends phosh"
 fi
 echo "OK: ${deb##*/}"
