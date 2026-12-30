@@ -16,6 +16,5 @@ veyrune_add_test(services_tests
   MappingTest.cpp
   NetworkTest.cpp
   NotificationsTest.cpp
-  OnScreenKeyboardTest.cpp
   PowerTest.cpp
   LIBRARIES Veyrune::Services PkgConfig::GIO PkgConfig::LibNM)

@@ -1,8 +1,0 @@
-# Copyright (c) 2026 Asaad Khan
-# SPDX-License-Identifier: BSD-3-Clause
-
-[Unit]
-Description=Veyrune graphical session
-BindsTo=graphical-session.target
-Wants=graphical-session-pre.target veyrune-session.service veyrune-shell.service veyrune-keyboard.service
-After=graphical-session-pre.target

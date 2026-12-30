@@ -31,6 +31,21 @@ sudo python3 -B "$ROOT/Build/checks.py" root "$W/userdata" || fail "userdata.img
 # shellcheck disable=SC2016 # dpkg-query expands the format
 status=$(dpkg-query --admindir="$W/userdata/var/lib/dpkg" -W -f '${db:Status-Abbrev}' "veyrune-device-$DEVICE_CODENAME")
 [[ $status == ii* ]] || fail "device package not installed"
+# The system: installed, started at boot, and the only graphical environment.
+for package in veyrune veyrune-vetrio greetd; do
+  # shellcheck disable=SC2016
+  [[ $(dpkg-query --admindir="$W/userdata/var/lib/dpkg" -W -f '${db:Status-Abbrev}' "$package") == ii* ]] ||
+    fail "$package not installed"
+done
+[ -L "$W/userdata/etc/systemd/system/display-manager.service" ] || fail "greetd is not the display manager"
+[ -L "$W/userdata/etc/systemd/system/sockets.target.wants/veyrune-setup.socket" ] ||
+  fail "first-run setup is not enabled"
+grep -qx 'ID=veyrune' "$W/userdata/etc/os-release" || fail "os-release"
+# shellcheck disable=SC2016
+if dpkg-query --admindir="$W/userdata/var/lib/dpkg" -W -f '${Package}\n' |
+  grep -E '^(phoc|phosh.*|squeekboard|cutefish.*|glacier.*|lipstick.*|sddm|lightdm|gdm3)$'; then
+  fail "another graphical environment is installed"
+fi
 [ -L "$W/userdata/etc/systemd/system/multi-user.target.wants/rosemary-provision.socket" ] ||
   fail "key provisioning is not enabled"
 echo "OK: userdata.img"

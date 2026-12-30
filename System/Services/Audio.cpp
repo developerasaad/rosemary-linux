@@ -71,6 +71,10 @@ struct Audio::Impl {
   pa_context* context = nullptr;
   std::string sink;
   pa_cvolume volume{};
+  std::string source;
+  pa_cvolume sourceVolume{};
+  std::optional<VolumeState> input;
+  std::vector<OutputPort> ports;
   std::map<std::uint64_t, Pending> pending;
   std::uint64_t lastId = 0;
   std::size_t attempts = 0;
@@ -88,6 +92,20 @@ struct Audio::Impl {
   void publish(std::optional<VolumeState> next) {
     if (next != state) {
       state = next;
+      changed.emit();
+    }
+  }
+
+  void publishInput(std::optional<VolumeState> next) {
+    if (next != input) {
+      input = next;
+      changed.emit();
+    }
+  }
+
+  void publishPorts(std::vector<OutputPort> next) {
+    if (next != ports) {
+      ports = std::move(next);
       changed.emit();
     }
   }
@@ -122,6 +140,9 @@ struct Audio::Impl {
   // The context must not be destroyed here, which may be one of its callbacks.
   void lost() {
     sink.clear();
+    source.clear();
+    publishInput(std::nullopt);
+    publishPorts({});
     publish(std::nullopt);
     auto unanswered = std::move(pending);
     pending.clear();
@@ -151,6 +172,7 @@ struct Audio::Impl {
         drop(pa_context_subscribe(
             source,
             static_cast<pa_subscription_mask_t>(static_cast<unsigned>(PA_SUBSCRIPTION_MASK_SINK) |
+                                                static_cast<unsigned>(PA_SUBSCRIPTION_MASK_SOURCE) |
                                                 static_cast<unsigned>(PA_SUBSCRIPTION_MASK_SERVER)),
             nullptr, nullptr));
         impl->refresh();
@@ -180,6 +202,25 @@ struct Audio::Impl {
     }
     impl->sink = info->default_sink_name;
     drop(pa_context_get_sink_info_by_name(source, impl->sink.c_str(), onSink, data));
+    impl->source = info->default_source_name ? info->default_source_name : "";
+    // The monitor of an output is not a microphone.
+    if (impl->source.empty() || impl->source.ends_with(".monitor")) {
+      impl->source.clear();
+      impl->publishInput(std::nullopt);
+    } else {
+      drop(pa_context_get_source_info_by_name(source, impl->source.c_str(), onSource, data));
+    }
+  }
+
+  static void onSource(pa_context*, const pa_source_info* info, int eol, void* data) {
+    auto* impl = static_cast<Impl*>(data);
+    if (eol < 0) {
+      impl->source.clear();
+      impl->publishInput(std::nullopt);
+    } else if (eol == 0 && info != nullptr) {
+      impl->sourceVolume = info->volume;
+      impl->publishInput(VolumeState{volumeLevel(pa_cvolume_max(&info->volume)), info->mute != 0});
+    }
   }
 
   static void onSink(pa_context*, const pa_sink_info* info, int eol, void* data) {
@@ -189,6 +230,14 @@ struct Audio::Impl {
       impl->publish(std::nullopt);
     } else if (eol == 0 && info != nullptr) {
       impl->volume = info->volume;
+      std::vector<OutputPort> ports;
+      for (std::uint32_t i = 0; i < info->n_ports; ++i) {
+        const pa_sink_port_info* port = info->ports[i];
+        if (port->available != PA_PORT_AVAILABLE_NO) {
+          ports.push_back({port->name, port->description, port == info->active_port});
+        }
+      }
+      impl->publishPorts(std::move(ports));
       impl->publish(VolumeState{volumeLevel(pa_cvolume_max(&info->volume)), info->mute != 0});
     }
   }
@@ -271,6 +320,36 @@ void Audio::setMuted(bool muted, Completion done) {
   Impl* impl = impl_.get();
   impl->change(std::move(done), [impl, muted](void* data) {
     return pa_context_set_sink_mute_by_name(impl->context, impl->sink.c_str(), muted ? 1 : 0,
+                                            Impl::onChanged, data);
+  });
+}
+
+const std::optional<VolumeState>& Audio::input() const { return impl_->input; }
+
+const std::vector<OutputPort>& Audio::ports() const { return impl_->ports; }
+
+void Audio::setInputVolume(double level, Completion done) {
+  Impl* impl = impl_.get();
+  impl->change(std::move(done), [impl, level](void* data) {
+    pa_cvolume next = impl->sourceVolume;
+    pa_cvolume_scale(&next, volumeValue(level));
+    return pa_context_set_source_volume_by_name(impl->context, impl->source.c_str(), &next,
+                                                Impl::onChanged, data);
+  });
+}
+
+void Audio::setInputMuted(bool muted, Completion done) {
+  Impl* impl = impl_.get();
+  impl->change(std::move(done), [impl, muted](void* data) {
+    return pa_context_set_source_mute_by_name(impl->context, impl->source.c_str(), muted ? 1 : 0,
+                                              Impl::onChanged, data);
+  });
+}
+
+void Audio::setPort(const std::string& name, Completion done) {
+  Impl* impl = impl_.get();
+  impl->change(std::move(done), [impl, name](void* data) {
+    return pa_context_set_sink_port_by_name(impl->context, impl->sink.c_str(), name.c_str(),
                                             Impl::onChanged, data);
   });
 }

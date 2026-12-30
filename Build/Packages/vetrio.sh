@@ -6,8 +6,8 @@
 # Vetrio release. The icon files are copied unchanged.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
-# shellcheck source=Resources/Vetrio.lock
-. "$ROOT/Resources/Vetrio.lock"
+# shellcheck source=Resources/Icons/Vetrio.lock
+. "$ROOT/Resources/Icons/Vetrio.lock"
 S=${1:?source directory}
 NAME=veyrune-vetrio
 

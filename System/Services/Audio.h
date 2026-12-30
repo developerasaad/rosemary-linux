@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "Foundation/MainLoop.h"
 #include "Services/Completion.h"
@@ -19,7 +20,16 @@ struct VolumeState {
   bool operator==(const VolumeState&) const = default;
 };
 
-// The volume of the default output, through the PulseAudio protocol, which
+// A socket of the default output, such as the speaker or the earpiece.
+struct OutputPort {
+  std::string name;  // identifies the port
+  std::string description;
+  bool active = false;
+
+  bool operator==(const OutputPort&) const = default;
+};
+
+// The volume of the default output and input, through the PulseAudio protocol, which
 // pipewire-pulse serves.
 class Audio {
  public:
@@ -30,6 +40,12 @@ class Audio {
   // Empty while there is no server or no output.
   const std::optional<VolumeState>& state() const;
   Signal& changed();
+  // Empty while there is no microphone.
+  const std::optional<VolumeState>& input() const;
+  const std::vector<OutputPort>& ports() const;
+  void setInputVolume(double level, Completion done);
+  void setInputMuted(bool muted, Completion done);
+  void setPort(const std::string& name, Completion done);
 
   void setVolume(double level, Completion done);
   void setMuted(bool muted, Completion done);

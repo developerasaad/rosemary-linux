@@ -1,0 +1,30 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Build/Packages/userspace.sh puts the sources in this tree, with Skia in skia/
+# and the integration files in files/. The tests run in Build/test.sh.
+
+P = debian/veyrune
+
+%:
+	dh $@ --buildsystem=cmake+ninja --builddirectory=obj
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_TOOLCHAIN_FILE=$(CURDIR)/Toolchain/Userspace.cmake \
+	  -DBUILD_TESTING=OFF -DVEYRUNE_SKIA_DIR=$(CURDIR)/skia
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	DESTDIR=$(CURDIR)/$(P) cmake --install obj --component veyrune
+	cp -a files/. $(P)/
+
+# Units are enabled, and an upgrade does not restart a running session.
+override_dh_installsystemd:
+	dh_installsystemd --no-start
+
+override_dh_installsystemduser:
+
+# dwz does not read all of clang's DWARF, and the debug information is stripped.
+override_dh_dwz:

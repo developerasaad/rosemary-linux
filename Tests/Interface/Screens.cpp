@@ -4,10 +4,10 @@
 
 #include <array>
 
-#include "Interface/Controls.h"
-#include "Interface/Keyboard.h"
-#include "Interface/Layouts.h"
-#include "Interface/Shapes.h"
+#include "Interface/Components/Controls.h"
+#include "Interface/Components/Keyboard.h"
+#include "Interface/Components/Shapes.h"
+#include "Interface/Layout/Layouts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkSurface.h"
@@ -34,21 +34,21 @@ std::unique_ptr<View> home(const Appearance& appearance) {
   auto root = std::make_unique<Panel>(ColorRole::Background);
   Linear& content = root->emplace<Linear>(Axis::Vertical, 8.0F);
   addStatus(content, appearance);
-  Pager& pager = content.emplace<Pager>();
-  pager.setFlex(1);
+  Carousel& carousel = content.emplace<Carousel>();
+  carousel.setFlex(1);
   const std::array<const char*, 10> names = {"Files",  "Browser", "Terminal", "Photos", "Music",
                                              "Camera", "Notes",   "Clock",    "Maps",   "Mail"};
   const std::array<SkColor, 5> colors = {0xFF3E6B73, 0xFFB44D24, 0xFF4A4E69, 0xFF6B7F3A,
                                          0xFF8A5A83};
-  for (int page = 0; page < 2; ++page) {
-    Grid& grid = pager.addPage(std::make_unique<Grid>(4, 100.0F, 8.0F, Insets::all(16)));
+  for (int screen = 0; screen < 2; ++screen) {
+    Grid& grid = carousel.addScreen(std::make_unique<Grid>(4, 100.0F, 8.0F, Insets::all(16)));
     for (std::size_t i = 0; i < names.size(); ++i) {
       Button& tile = grid.emplace<Button>(names[i], ButtonStyle::Tile);
       tile.setIcon(sampleIcon(colors[i % colors.size()], static_cast<int>(i)));
       tile.setAlign(Align::Center, Align::Start);
     }
   }
-  content.emplace<PageIndicator>().setPages(0, 2);
+  content.emplace<ScreenIndicator>().setScreens(0, 2);
   content.emplace<View>().setPreferredSize({0, 24});
   return root;
 }

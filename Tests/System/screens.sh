@@ -1,0 +1,123 @@
+#!/bin/bash
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# screens.sh OUTPUT_DIR: run the installed veyrune on a headless compositor with
+# software rendering, drive it through its test control and capture its screens.
+# It fails if veyrune stops, or if a wrong password unlocks it or the right one
+# does not. Needs the veyrune packages, grim, foot and the test user of
+# Build/test.sh, as root in the build root.
+set -euo pipefail
+out=${1:?output directory}
+user=${VEYRUNE_TEST_USER:?}
+password=${VEYRUNE_TEST_PASSWORD:?}
+run=/tmp/veyrune-screens
+log=$run/veyrune.log
+pid=
+fail() {
+  echo "FAIL: screens: $*" >&2
+  [ ! -f "$log" ] || tail -n 80 "$log" >&2
+  exit 1
+}
+stop() {
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
+  pkill -u "$user" -x veyrune 2>/dev/null || true
+  pid=
+}
+trap stop EXIT
+mkdir -p "$out"
+rm -rf -- "$run"
+mkdir -m 700 "$run"
+chown "$user" "$run"
+
+# as_user COMMAND...: in the environment of the test session.
+as_user() {
+  runuser -u "$user" -- env HOME="/home/$user" XDG_RUNTIME_DIR="$run" "$@"
+}
+start() { # [veyrune arguments...]
+  rm -f -- "$run"/wayland-* "$run/control"
+  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 \
+    VEYRUNE_SCREENCOPY=1 VEYRUNE_CONTROL="$run/control" GREETD_SOCK="$run/no-greetd" \
+    dbus-run-session /usr/libexec/veyrune/veyrune "$@" >>"$log" 2>&1 &
+  pid=$!
+  for _ in $(seq 100); do
+    [ -p "$run/control" ] && break
+    sleep 0.2
+  done
+  [ -p "$run/control" ] || fail "veyrune did not start"
+  sleep 2
+}
+socket() {
+  find "$run" -maxdepth 1 -name 'wayland-*' ! -name '*.lock' -printf '%f\n' | head -n 1
+}
+tell() {
+  kill -0 "$pid" 2>/dev/null || fail "veyrune stopped before: $*"
+  echo "$*" >"$run/control"
+  sleep 1.5
+}
+shot() { # name
+  kill -0 "$pid" 2>/dev/null || fail "veyrune stopped before the screen $1"
+  as_user env WAYLAND_DISPLAY="$(socket)" grim "$run/$1.png" || fail "cannot capture $1"
+  cp "$run/$1.png" "$out/$1.png"
+}
+
+start
+shot home
+tell open settings
+shot settings
+tell open settings wifi
+shot settings-network
+tell open settings display
+shot settings-display
+tell open settings about
+shot settings-about
+tell open home
+tell open quick
+shot quick-settings
+tell open power
+shot power-menu
+tell open home
+tell open terminal
+tell "type echo Veyrune terminal"
+tell return
+shot terminal
+tell open home
+
+# An application: maximized below the status bar, with the close control there.
+as_user env WAYLAND_DISPLAY="$(socket)" foot >>"$log" 2>&1 &
+client=$!
+sleep 3
+shot application
+kill "$client" 2>/dev/null || true
+pkill -u "$user" -x foot 2>/dev/null || true
+sleep 1.5
+
+tell open lock
+# Locking by the power key path also blanks; the same path wakes it.
+tell open lock
+shot lock
+tell open unlock-entry
+shot lock-entry
+tell "type not-$password"
+tell return
+sleep 4
+shot lock-rejected
+tell "type $password"
+tell return
+sleep 3
+shot unlocked
+stop
+sleep 1
+
+# The login screen's setup assistant, as after an interrupted setup.
+mkdir -p /var/lib/veyrune
+echo nobody-yet >/var/lib/veyrune/setup-pending
+start --greeter
+shot setup
+rm -f /var/lib/veyrune/setup-pending
+stop
+sleep 1
+start --greeter
+shot login
+
+echo "OK: screens in $out"

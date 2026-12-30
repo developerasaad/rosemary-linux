@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Animator.h"
+#include "Interface/Animation/Animator.h"
 
 #include <gtest/gtest.h>
 #include <rapidcheck.h>

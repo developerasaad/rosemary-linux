@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# First-run setup, for the login screen's user only. The service does nothing
+# once the system is set up.
+[Unit]
+Description=Veyrune first-run setup socket
+ConditionPathExists=!/var/lib/veyrune/setup-complete
+
+[Socket]
+ListenStream=/run/veyrune/setup.sock
+SocketUser=_greetd
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

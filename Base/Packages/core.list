@@ -27,3 +27,6 @@ alsa-utils
 evtest
 libdrm-tests
 kmscube
+locales
+sudo
+tzdata

@@ -40,13 +40,13 @@ class BoundaryTest(unittest.TestCase):
         for text in [b'#include "../../Devices/Xiaomi/Rosemary/Pins.h"\n', b"/sys/mt6785\n",
                      b"Mali-G76\n", b"MaliG76\n", b"use mali\n", b"MediaTek\n", b"rosemary\n"]:
             with self.subTest(text=text):
-                self.assertTrue(checks.check_boundary("System/Shell/Home.cpp", text))
+                self.assertTrue(checks.check_boundary("System/UI/Home/Home.cpp", text))
         self.assertTrue(checks.check_boundary("Base/Packages/rosemary.list", b""))
-        self.assertTrue(checks.check_boundary("Packaging/veyrune-shell/debian/rules", b"xiaomi\n"))
+        self.assertTrue(checks.check_boundary("Packaging/veyrune/debian/rules", b"xiaomi\n"))
 
     def test_ordinary_words_pass(self):
         text = b"normalize abnormality malicious format1234 devices\n"
-        self.assertEqual(checks.check_boundary("System/Shell/Home.cpp", text), [])
+        self.assertEqual(checks.check_boundary("System/UI/Home/Home.cpp", text), [])
 
     def test_device_owned_files_may_name_the_device(self):
         for path in ["Devices/Xiaomi/Rosemary/Device.toml", "Build/common.sh",

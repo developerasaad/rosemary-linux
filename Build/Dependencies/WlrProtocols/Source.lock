@@ -1,7 +1,0 @@
-# Copyright (c) 2026 Asaad Khan
-# SPDX-License-Identifier: BSD-3-Clause
-#
-# wlr-protocols, for the layer-shell protocol that Debian does not package,
-# sourced by Build/Dependencies/WlrProtocols/fetch.sh.
-WLR_PROTOCOLS_URL=https://gitlab.freedesktop.org/wlroots/wlr-protocols.git
-WLR_PROTOCOLS_COMMIT=1106a4a1c57562ddd438c547da4c0d6dc150d624

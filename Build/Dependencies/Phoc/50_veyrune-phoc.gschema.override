@@ -1,9 +1,0 @@
-# Copyright (c) 2026 Asaad Khan
-# SPDX-License-Identifier: BSD-3-Clause
-#
-# Windows fill the space between the bars. Global scale-to-fit stays off: with it
-# a window that draws its old size while the keyboard opens is scaled down
-# instead of resized. It can still be enabled for one application.
-[sm.puri.phoc]
-auto-maximize=true
-scale-to-fit=false

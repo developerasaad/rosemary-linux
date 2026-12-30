@@ -3,6 +3,7 @@
 #include "Services/Network.h"
 
 #include <NetworkManager.h>
+#include <netinet/in.h>
 #include <nm-secret-agent-old.h>
 
 #include <algorithm>
@@ -16,7 +17,7 @@
 namespace veyrune::services {
 namespace {
 
-constexpr const char* kSecurityAgent = "org.veyrune.Shell";
+constexpr const char* kSecurityAgent = "org.veyrune.Interface";
 constexpr const char* kWifiSecuritySetting = "802-11-wireless-security";
 
 // The domain of NMSecretAgentError, with which libnm names what NetworkManager is
@@ -327,16 +328,8 @@ struct Network::Impl {
       return;
     }
 
-    fail("another connection was requested");
-    attempt = std::make_unique<Attempt>();
-    attempt->id = ++lastId;
-    attempt->name = displayText(ssid, 128);
-    attempt->created = profile == nullptr;
-    attempt->done = std::move(done);
     const char* path = nm_object_get_path(NM_OBJECT(point));
-    const gpointer pending = pendingAsync(
-        cancellable.get(), [this, id = attempt->id, created = attempt->created](
-                               GObject*, GAsyncResult* result) { started(id, created, result); });
+    const gpointer pending = begin(ssid, profile == nullptr, std::move(done));
     if (profile != nullptr) {
       nm_client_activate_connection_async(client.get(), profile, device, path, cancellable.get(),
                                           finishAsync, pending);
@@ -345,6 +338,319 @@ struct Network::Impl {
       nm_client_add_and_activate_connection_async(client.get(), nullptr, device, path,
                                                   cancellable.get(), finishAsync, pending);
     }
+  }
+
+  std::vector<NMConnection*> profilesFor(const std::string& ssid) const {
+    std::vector<NMConnection*> found;
+    const GPtrArray* profiles = client ? nm_client_get_connections(client.get()) : nullptr;
+    for (guint i = 0; profiles != nullptr && i < profiles->len; ++i) {
+      auto* each = static_cast<NMConnection*>(g_ptr_array_index(profiles, i));
+      if (profileSsid(each) == ssid) {
+        found.push_back(each);
+      }
+    }
+    return found;
+  }
+
+  // Starts an activation that connect() or add() waits for.
+  gpointer begin(const std::string& ssid, bool created, Completion done) {
+    fail("another connection was requested");
+    attempt = std::make_unique<Attempt>();
+    attempt->id = ++lastId;
+    attempt->name = displayText(ssid, 128);
+    attempt->created = created;
+    attempt->done = std::move(done);
+    return pendingAsync(cancellable.get(),
+                        [this, id = attempt->id, created](GObject*, GAsyncResult* result) {
+                          started(id, created, result);
+                        });
+  }
+
+  void add(const NewNetwork& network, Completion done) {
+    const auto devices = state ? wifiDevices(client.get()) : std::vector<NMDevice*>();
+    if (devices.empty()) {
+      refuse(std::move(done), "there is no Wi-Fi device");
+      return;
+    }
+    if (network.ssid.empty() || network.ssid.size() > 32) {
+      refuse(std::move(done), "a network name has 1 to 32 bytes");
+      return;
+    }
+    if (network.security != WifiSecurity::Open && network.security != WifiSecurity::Enterprise &&
+        !acceptsPassword(network.security, network.password)) {
+      refuse(std::move(done), "this is not a valid password for the network");
+      return;
+    }
+    if (network.security == WifiSecurity::Enterprise &&
+        (network.identity.empty() || network.password.empty())) {
+      refuse(std::move(done), "enter the identity and password");
+      return;
+    }
+    const foundation::GObjectPtr<NMConnection> connection(nm_simple_connection_new());
+    NMSetting* general = nm_setting_connection_new();
+    const std::string name = displayText(network.ssid, 128);
+    g_object_set(general, NM_SETTING_CONNECTION_ID, name.c_str(), NM_SETTING_CONNECTION_TYPE,
+                 NM_SETTING_WIRELESS_SETTING_NAME, nullptr);
+    nm_connection_add_setting(connection.get(), general);
+    NMSetting* wireless = nm_setting_wireless_new();
+    GBytes* bytes = g_bytes_new(network.ssid.data(), network.ssid.size());
+    g_object_set(wireless, NM_SETTING_WIRELESS_SSID, bytes, NM_SETTING_WIRELESS_HIDDEN,
+                 network.hidden ? TRUE : FALSE, nullptr);
+    g_bytes_unref(bytes);
+    nm_connection_add_setting(connection.get(), wireless);
+    if (network.security != WifiSecurity::Open) {
+      NMSetting* security = nm_setting_wireless_security_new();
+      const char* management = network.security == WifiSecurity::Wpa3         ? "sae"
+                               : network.security == WifiSecurity::Wep        ? "none"
+                               : network.security == WifiSecurity::Enterprise ? "wpa-eap"
+                                                                              : "wpa-psk";
+      g_object_set(security, NM_SETTING_WIRELESS_SECURITY_KEY_MGMT, management, nullptr);
+      if (network.security == WifiSecurity::Wep) {
+        g_object_set(security, NM_SETTING_WIRELESS_SECURITY_WEP_KEY0, network.password.c_str(),
+                     nullptr);
+      } else if (network.security != WifiSecurity::Enterprise) {
+        g_object_set(security, NM_SETTING_WIRELESS_SECURITY_PSK, network.password.c_str(), nullptr);
+      }
+      nm_connection_add_setting(connection.get(), security);
+    }
+    if (network.security == WifiSecurity::Enterprise) {
+      NMSetting* authentication = nm_setting_802_1x_new();
+      nm_setting_802_1x_add_eap_method(NM_SETTING_802_1X(authentication),
+                                       network.eap == EapMethod::Ttls ? "ttls" : "peap");
+      g_object_set(authentication, NM_SETTING_802_1X_IDENTITY, network.identity.c_str(),
+                   NM_SETTING_802_1X_PASSWORD, network.password.c_str(),
+                   NM_SETTING_802_1X_PHASE2_AUTH, "mschapv2", NM_SETTING_802_1X_SYSTEM_CA_CERTS,
+                   TRUE, nullptr);
+      nm_connection_add_setting(connection.get(), authentication);
+    }
+    const gpointer pending = begin(network.ssid, true, std::move(done));
+    nm_client_add_and_activate_connection_async(client.get(), connection.get(), devices.front(),
+                                                nullptr, cancellable.get(), finishAsync, pending);
+  }
+
+  void disconnectWifi(Completion done) {
+    for (NMDevice* device : state ? wifiDevices(client.get()) : std::vector<NMDevice*>()) {
+      if (nm_device_get_active_connection(device) == nullptr) {
+        continue;
+      }
+      nm_device_disconnect_async(
+          device, cancellable.get(), finishAsync,
+          pendingAsync(cancellable.get(),
+                       [this, done = std::move(done)](GObject* source, GAsyncResult* result) {
+                         GError* error = nullptr;
+                         nm_device_disconnect_finish(NM_DEVICE(source), result, &error);
+                         report(done, message(error));
+                       }));
+      return;
+    }
+    refuse(std::move(done), "not connected");
+  }
+
+  void forget(const std::string& ssid, Completion done) {
+    const std::vector<NMConnection*> profiles = profilesFor(ssid);
+    if (profiles.empty()) {
+      refuse(std::move(done), "nothing is saved for this network");
+      return;
+    }
+    struct Removal {
+      std::size_t remaining;
+      std::optional<std::string> error;
+      Completion done;
+    };
+    auto shared =
+        std::make_shared<Removal>(Removal{profiles.size(), std::nullopt, std::move(done)});
+    for (NMConnection* profile : profiles) {
+      nm_remote_connection_delete_async(
+          NM_REMOTE_CONNECTION(profile), cancellable.get(), finishAsync,
+          pendingAsync(cancellable.get(), [this, shared](GObject* source, GAsyncResult* result) {
+            GError* error = nullptr;
+            nm_remote_connection_delete_finish(NM_REMOTE_CONNECTION(source), result, &error);
+            if (auto failure = message(error)) {
+              shared->error = std::move(failure);
+            }
+            if (--shared->remaining == 0) {
+              report(shared->done, shared->error);
+              scheduleUpdate();
+            }
+          }));
+    }
+  }
+
+  static ProfileSettings settingsOf(NMConnection* connection) {
+    ProfileSettings settings;
+    if (NMSettingConnection* general = nm_connection_get_setting_connection(connection)) {
+      settings.autoconnect = nm_setting_connection_get_autoconnect(general) != FALSE;
+      const NMMetered metered = nm_setting_connection_get_metered(general);
+      settings.metered = metered == NM_METERED_YES  ? Metered::Yes
+                         : metered == NM_METERED_NO ? Metered::No
+                                                    : Metered::Automatic;
+    }
+    if (NMSettingWireless* wireless = nm_connection_get_setting_wireless(connection)) {
+      const char* mac = nm_setting_wireless_get_cloned_mac_address(wireless);
+      if (mac != nullptr) {
+        settings.mac = std::strcmp(mac, "random") == 0      ? MacPrivacy::Random
+                       : std::strcmp(mac, "stable") == 0    ? MacPrivacy::Stable
+                       : std::strcmp(mac, "permanent") == 0 ? MacPrivacy::Permanent
+                                                            : MacPrivacy::Default;
+      }
+    }
+    if (NMSettingIPConfig* ip = nm_connection_get_setting_ip4_config(connection)) {
+      const char* method = nm_setting_ip_config_get_method(ip);
+      settings.ip.automatic = method == nullptr || std::strcmp(method, "manual") != 0;
+      if (nm_setting_ip_config_get_num_addresses(ip) > 0) {
+        NMIPAddress* address = nm_setting_ip_config_get_address(ip, 0);
+        settings.ip.address = nm_ip_address_get_address(address);
+        settings.ip.prefix = static_cast<int>(nm_ip_address_get_prefix(address));
+      }
+      if (const char* gateway = nm_setting_ip_config_get_gateway(ip)) {
+        settings.ip.gateway = gateway;
+      }
+      for (guint i = 0; i < nm_setting_ip_config_get_num_dns(ip); ++i) {
+        settings.ip.dns += (i > 0 ? ", " : "") +
+                           std::string(nm_setting_ip_config_get_dns(ip, static_cast<int>(i)));
+      }
+    }
+    return settings;
+  }
+
+  std::optional<NetworkDetails> details(const std::string& ssid) const {
+    if (!state) {
+      return std::nullopt;
+    }
+    NetworkDetails result;
+    result.ssid = ssid;
+    result.name = displayText(ssid, 128);
+    const std::vector<NMConnection*> profiles = profilesFor(ssid);
+    if (!profiles.empty()) {
+      result.profile = settingsOf(profiles.front());
+    }
+    for (NMDevice* device : wifiDevices(client.get())) {
+      if (const char* address = nm_device_get_hw_address(device)) {
+        result.macAddress = address;
+      }
+      for (NMAccessPoint* point : accessPoints(device)) {
+        if (ssidOf(nm_access_point_get_ssid(point)) == ssid &&
+            (!result.strength || nm_access_point_get_strength(point) > *result.strength)) {
+          result.strength = nm_access_point_get_strength(point);
+          result.frequency = nm_access_point_get_frequency(point);
+          result.security = securityOf(point);
+        }
+      }
+      NMAccessPoint* current = nm_device_wifi_get_active_access_point(NM_DEVICE_WIFI(device));
+      if (current == nullptr || ssidOf(nm_access_point_get_ssid(current)) != ssid ||
+          nm_device_get_state(device) != NM_DEVICE_STATE_ACTIVATED) {
+        continue;
+      }
+      result.connected = true;
+      result.speed = nm_device_wifi_get_bitrate(NM_DEVICE_WIFI(device)) / 1000;
+      result.frequency = nm_access_point_get_frequency(current);
+      NMIPConfig* ip = nm_device_get_ip4_config(device);
+      if (ip == nullptr) {
+        continue;
+      }
+      const GPtrArray* addresses = nm_ip_config_get_addresses(ip);
+      for (guint i = 0; addresses != nullptr && i < addresses->len; ++i) {
+        auto* address = static_cast<NMIPAddress*>(g_ptr_array_index(addresses, i));
+        result.addresses.push_back(std::string(nm_ip_address_get_address(address)) + "/" +
+                                   std::to_string(nm_ip_address_get_prefix(address)));
+      }
+      if (const char* gateway = nm_ip_config_get_gateway(ip)) {
+        result.gateway = gateway;
+      }
+      const char* const* servers = nm_ip_config_get_nameservers(ip);
+      for (std::size_t i = 0; servers != nullptr && servers[i] != nullptr; ++i) {
+        result.dns.emplace_back(servers[i]);
+      }
+    }
+    return result;
+  }
+
+  void configure(const std::string& ssid, const ProfileSettings& settings, Completion done) {
+    const std::vector<NMConnection*> profiles = profilesFor(ssid);
+    if (profiles.empty()) {
+      refuse(std::move(done), "nothing is saved for this network");
+      return;
+    }
+    const bool manual = !settings.ip.automatic;
+    if (manual && (!nm_utils_ipaddr_valid(AF_INET, settings.ip.address.c_str()) ||
+                   settings.ip.prefix < 1 || settings.ip.prefix > 32 ||
+                   (!settings.ip.gateway.empty() &&
+                    !nm_utils_ipaddr_valid(AF_INET, settings.ip.gateway.c_str())))) {
+      refuse(std::move(done), "enter a valid address, prefix length and gateway");
+      return;
+    }
+    std::vector<std::string> dns;
+    std::string server;
+    for (const char character : settings.ip.dns + ",") {
+      if (character != ',' && character != ' ') {
+        server += character;
+      } else if (!server.empty()) {
+        if (!nm_utils_ipaddr_valid(AF_INET, server.c_str())) {
+          refuse(std::move(done), "enter valid DNS server addresses");
+          return;
+        }
+        dns.push_back(std::move(server));
+        server.clear();
+      }
+    }
+    NMConnection* profile = profiles.front();
+    if (NMSettingConnection* general = nm_connection_get_setting_connection(profile)) {
+      g_object_set(general, NM_SETTING_CONNECTION_AUTOCONNECT, settings.autoconnect ? TRUE : FALSE,
+                   NM_SETTING_CONNECTION_METERED,
+                   settings.metered == Metered::Yes  ? NM_METERED_YES
+                   : settings.metered == Metered::No ? NM_METERED_NO
+                                                     : NM_METERED_UNKNOWN,
+                   nullptr);
+    }
+    if (NMSettingWireless* wireless = nm_connection_get_setting_wireless(profile)) {
+      const char* mac = settings.mac == MacPrivacy::Random      ? "random"
+                        : settings.mac == MacPrivacy::Stable    ? "stable"
+                        : settings.mac == MacPrivacy::Permanent ? "permanent"
+                                                                : nullptr;
+      g_object_set(wireless, NM_SETTING_WIRELESS_CLONED_MAC_ADDRESS, mac, nullptr);
+    }
+    NMSettingIPConfig* ip = nm_connection_get_setting_ip4_config(profile);
+    if (ip == nullptr) {
+      NMSetting* added = nm_setting_ip4_config_new();
+      nm_connection_add_setting(profile, added);
+      ip = NM_SETTING_IP_CONFIG(added);
+    }
+    nm_setting_ip_config_clear_addresses(ip);
+    nm_setting_ip_config_clear_dns(ip);
+    g_object_set(ip, NM_SETTING_IP_CONFIG_METHOD, manual ? "manual" : "auto",
+                 NM_SETTING_IP_CONFIG_GATEWAY,
+                 manual && !settings.ip.gateway.empty() ? settings.ip.gateway.c_str() : nullptr,
+                 NM_SETTING_IP_CONFIG_IGNORE_AUTO_DNS, dns.empty() ? FALSE : TRUE, nullptr);
+    if (manual) {
+      NMIPAddress* address = nm_ip_address_new(AF_INET, settings.ip.address.c_str(),
+                                               static_cast<guint>(settings.ip.prefix), nullptr);
+      if (address != nullptr) {
+        nm_setting_ip_config_add_address(ip, address);
+        nm_ip_address_unref(address);
+      }
+    }
+    for (const std::string& each : dns) {
+      nm_setting_ip_config_add_dns(ip, each.c_str());
+    }
+    nm_remote_connection_commit_changes_async(
+        NM_REMOTE_CONNECTION(profile), TRUE, cancellable.get(), finishAsync,
+        pendingAsync(cancellable.get(), [this, ssid, done = std::move(done)](GObject* source,
+                                                                             GAsyncResult* result) {
+          GError* error = nullptr;
+          nm_remote_connection_commit_changes_finish(NM_REMOTE_CONNECTION(source), result, &error);
+          const auto failure = message(error);
+          report(done, failure);
+          if (failure || !state) {
+            return;
+          }
+          // A connection in use takes the new settings when it is activated again.
+          for (const WifiNetwork& network : state->networks) {
+            if (network.ssid == ssid && network.active) {
+              connect(ssid, {});
+              return;
+            }
+          }
+        }));
   }
 
   void started(std::uint64_t id, bool created, GAsyncResult* result) {
@@ -580,6 +886,40 @@ void Network::cancelPassword(std::uint64_t request) {
   if (impl_->secrets && impl_->secrets->request.id == request) {
     impl_->answer(NM_SECRET_AGENT_ERROR_USER_CANCELED, "cancelled by the user");
   }
+}
+
+void Network::add(const NewNetwork& network, Completion done) {
+  impl_->add(network, std::move(done));
+}
+
+void Network::disconnect(Completion done) { impl_->disconnectWifi(std::move(done)); }
+
+void Network::forget(const std::string& ssid, Completion done) {
+  impl_->forget(ssid, std::move(done));
+}
+
+std::vector<SavedNetwork> Network::saved() const {
+  std::vector<SavedNetwork> result;
+  const GPtrArray* profiles =
+      impl_->state ? nm_client_get_connections(impl_->client.get()) : nullptr;
+  std::set<std::string> seen;
+  for (guint i = 0; profiles != nullptr && i < profiles->len; ++i) {
+    std::string ssid = profileSsid(static_cast<NMConnection*>(g_ptr_array_index(profiles, i)));
+    if (!ssid.empty() && seen.insert(ssid).second) {
+      result.push_back({ssid, displayText(ssid, 128)});
+    }
+  }
+  std::sort(result.begin(), result.end(),
+            [](const SavedNetwork& a, const SavedNetwork& b) { return a.name < b.name; });
+  return result;
+}
+
+std::optional<NetworkDetails> Network::details(const std::string& ssid) const {
+  return impl_->details(ssid);
+}
+
+void Network::configure(const std::string& ssid, const ProfileSettings& settings, Completion done) {
+  impl_->configure(ssid, settings, std::move(done));
 }
 
 }  // namespace veyrune::services

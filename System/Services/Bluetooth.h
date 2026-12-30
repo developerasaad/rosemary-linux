@@ -2,23 +2,49 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "Services/Completion.h"
 #include "Services/Signal.h"
 
 namespace veyrune::services {
 
+struct BluetoothDevice {
+  std::string path;  // identifies the device
+  std::string name;
+  std::string address;
+  std::string kind;  // BlueZ's icon name, such as audio-headset
+  bool paired = false;
+  bool connected = false;
+
+  bool operator==(const BluetoothDevice&) const = default;
+};
+
+// A device that wants the user to confirm pairing. Answer with confirm().
+struct PairingRequest {
+  std::uint64_t id = 0;
+  std::string deviceName;
+  std::string passkey;  // empty when there is none to compare
+
+  bool operator==(const PairingRequest&) const = default;
+};
+
 struct BluetoothState {
   bool adapter = false;  // without one the control is left out
   bool powered = false;
+  bool discovering = false;
+  std::vector<BluetoothDevice> devices = {};  // paired first, then by name
+  std::optional<PairingRequest> pairing = {};
 
   bool operator==(const BluetoothState&) const = default;
 };
 
-// The power of the Bluetooth adapter, through BlueZ. With several adapters the
-// first one is used.
+// The Bluetooth adapter and its devices, through BlueZ, and the pairing agent of
+// the session. With several adapters the first one is used.
 class Bluetooth {
  public:
   Bluetooth();
@@ -29,6 +55,15 @@ class Bluetooth {
   Signal& changed();
 
   void setPowered(bool powered, Completion done);
+  // Looks for devices to pair until it is stopped.
+  void setDiscovering(bool discovering, Completion done);
+  // Pairs, trusts and connects.
+  void pair(const std::string& path, Completion done);
+  void connect(const std::string& path, Completion done);
+  void disconnect(const std::string& path, Completion done);
+  // Forgets the device.
+  void remove(const std::string& path, Completion done);
+  void confirm(std::uint64_t request, bool accepted);
 
  private:
   struct Impl;

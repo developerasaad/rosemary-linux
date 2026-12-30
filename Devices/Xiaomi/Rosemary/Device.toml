@@ -24,6 +24,5 @@ writable = ["boot_a", "userdata"]
 [system]
 packages = ["veyrune-device-rosemary"]
 firmware = "Firmware.list"
-# The connector of the built-in display, and its scale
-panel = "DSI-1"
+# The scale of the built-in display
 scale = 2.75

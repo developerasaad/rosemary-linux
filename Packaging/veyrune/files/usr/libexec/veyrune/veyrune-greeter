@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Run by greetd as _greetd: the lock screen before a user signs in, or the setup
+# assistant on a system without an account.
+export XDG_CURRENT_DESKTOP=Veyrune
+exec /usr/libexec/veyrune/veyrune --greeter

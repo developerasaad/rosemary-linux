@@ -135,9 +135,10 @@ struct Login::Impl {
     if (delaying) {
       watchSleep();
     }
-    pending = 3;
+    pending = 4;
     can("CanPowerOff", &LoginState::canPowerOff);
     can("CanReboot", &LoginState::canRestart);
+    can("CanSuspend", &LoginState::canSuspend);
     if (requested.empty()) {
       findDisplaySession();
     } else {
@@ -287,6 +288,10 @@ void Login::lock(Completion done) {
 
 void Login::powerOff(Completion done) {
   impl_->act(kPath, kManager, "PowerOff", g_variant_new("(b)", TRUE), std::move(done));
+}
+
+void Login::suspend(Completion done) {
+  impl_->act(kPath, kManager, "Suspend", g_variant_new("(b)", TRUE), std::move(done));
 }
 
 void Login::restart(Completion done) {

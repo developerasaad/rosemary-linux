@@ -102,7 +102,7 @@ TEST(Mapping, NetworksAreMergedBySsid) {
 }
 
 TEST(Mapping, NotificationsExpireUnlessTheyMustStay) {
-  EXPECT_EQ(notificationTimeout(-1, false), 5000ms);
+  EXPECT_FALSE(notificationTimeout(-1, false).has_value());
   EXPECT_FALSE(notificationTimeout(0, false).has_value());
   EXPECT_FALSE(notificationTimeout(3000, true).has_value());
   EXPECT_EQ(notificationTimeout(1, false), 1000ms);

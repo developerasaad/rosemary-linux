@@ -1,0 +1,16 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// The setup assistant connects to Wi-Fi before any account exists. Only the
+// login screen runs as _greetd.
+polkit.addRule(function (action, subject) {
+  var allowed = [
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.enable-disable-wifi",
+    "org.freedesktop.NetworkManager.wifi.scan"
+  ];
+  if (subject.user === "_greetd" && allowed.indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+});

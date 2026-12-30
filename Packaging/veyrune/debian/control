@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: veyrune
+Section: x11
+Priority: optional
+Maintainer: Veyrune <root@localhost>
+Build-Depends: debhelper-compat (= 13), clang-19, cmake, lld-19, ninja-build, pkgconf,
+ libcrypt-dev, libdrm-dev, libegl-dev, libfontconfig-dev, libfreetype-dev, libgles-dev,
+ libglib2.0-dev, libharfbuzz-dev, libicu-dev, libjpeg62-turbo-dev, libjson-glib-dev,
+ libnm-dev, libpam0g-dev, libpixman-1-dev, libpng-dev, libpolkit-agent-1-dev, libpulse-dev,
+ librsvg2-dev, libvterm-dev, libwayland-dev, libwlroots-0.18-dev, libxkbcommon-dev,
+ wayland-protocols, zlib1g-dev
+Rules-Requires-Root: no
+Standards-Version: 4.7.2
+
+Package: veyrune
+Architecture: any
+# The linked libraries come from shlibs. The rest is needed at run time: the EGL
+# driver, fonts, icons, the login manager and the services behind the screens.
+# veyrune-device is provided by the device support package.
+Depends: ${shlibs:Depends}, ${misc:Depends}, accountsservice, dbus-user-session,
+ fonts-dejavu-core, fonts-inter, greetd, gsettings-desktop-schemas, libegl-mesa0,
+ libgl1-mesa-dri, libpam-runtime, libpam-systemd, locales, network-manager,
+ pipewire-pulse, polkitd, sudo, systemd, tzdata, upower, veyrune-device, veyrune-vetrio,
+ wireplumber, xkb-data
+Recommends: bluez, chromium, fonts-noto-core, qt6-wayland, xdg-desktop-portal,
+ xdg-desktop-portal-gtk
+Replaces: veyrune-shell, veyrune-session
+Conflicts: veyrune-shell, veyrune-session
+Description: Veyrune, the graphical system
+ The integrated compositor and interface: lock screen, setup assistant, home,
+ status bar, quick settings, notifications, volume and power panels, settings,
+ terminal and on-screen keyboard, started by greetd.

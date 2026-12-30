@@ -9,8 +9,8 @@
 #include <string>
 #include <vector>
 
-#include "Interface/TextField.h"
-#include "Interface/View.h"
+#include "Interface/Components/TextField.h"
+#include "Interface/Components/View.h"
 #include "include/core/SkColor.h"
 #include "include/core/SkImage.h"
 

@@ -1,0 +1,43 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// The Wi-Fi networks in range, as QuickSettings, Settings and the setup
+// assistant show them: one component over the one network service.
+#pragma once
+
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Interface/Components/Controls.h"
+#include "Interface/Layout/Layouts.h"
+#include "Services/Network.h"
+#include "UI/Context.h"
+
+namespace veyrune::screens {
+
+class NetworkList final : public ui::Linear {
+ public:
+  struct Actions {
+    // The connected network was chosen; empty to do nothing then.
+    std::function<void(const std::string&)> details = {};
+    // An enterprise network without a saved profile was chosen.
+    std::function<void(const std::string&)> enterprise = {};
+  };
+
+  NetworkList(Context& context, Actions actions);
+
+ private:
+  void refresh();
+  void choose(const std::string& ssid);
+
+  Context& context_;
+  Actions actions_;
+  std::vector<std::string> shown_;
+  std::map<std::string, ui::ListRow*> rows_;
+  std::map<std::string, ImageSlot> icons_;
+  services::Subscription subscription_;
+};
+
+}  // namespace veyrune::screens

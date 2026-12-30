@@ -8,8 +8,8 @@
 #include <string>
 
 #include "Harness.h"
-#include "Interface/Controls.h"
-#include "Interface/Scrolling.h"
+#include "Interface/Components/Controls.h"
+#include "Interface/Components/Scrolling.h"
 
 namespace veyrune::ui {
 namespace {
@@ -55,22 +55,22 @@ TEST_F(Interaction, ClipsTheDamageOfScrolledContent) {
   EXPECT_EQ(output.damaged.getBounds(), SkIRect::MakeXYWH(100, 100, 100, 300));
 }
 
-std::unique_ptr<Pager> twoPages(Button*& button) {
-  auto pager = std::make_unique<Pager>();
-  Overlay& first = pager->addPage(std::make_unique<Overlay>(Insets::all(40)));
+std::unique_ptr<Carousel> twoScreens(Button*& button) {
+  auto carousel = std::make_unique<Carousel>();
+  Overlay& first = carousel->addScreen(std::make_unique<Overlay>(Insets::all(40)));
   button = &first.emplace<Button>("Open");
   button->setAlign(Align::Center, Align::Center);
-  pager->addPage(std::make_unique<View>());
-  return pager;
+  carousel->addScreen(std::make_unique<View>());
+  return carousel;
 }
 
-TEST_F(Interaction, PagesWithASwipeWithoutClickingItsContent) {
+TEST_F(Interaction, MovesBetweenScreensWithASwipeWithoutClickingItsContent) {
   Button* button = nullptr;
-  Pager& pager = show(twoPages(button));
+  Carousel& carousel = show(twoScreens(button));
   int clicks = 0;
   int turned = -1;
   button->setOnClick([&] { ++clicks; });
-  pager.setOnPageChanged([&](int page) { turned = page; });
+  carousel.setOnScreenChanged([&](int screen) { turned = screen; });
   tap(*button);
   EXPECT_EQ(clicks, 1);
   const float y = kHeight / 2.0F;
@@ -78,28 +78,29 @@ TEST_F(Interaction, PagesWithASwipeWithoutClickingItsContent) {
   settle();
   EXPECT_EQ(clicks, 1);
   EXPECT_EQ(turned, 1);
-  EXPECT_EQ(pager.page(), 1);
-  EXPECT_FLOAT_EQ(pager.children()[1]->offset().x(), -kWidth);
-  // A short slow drag stays on the page.
+  EXPECT_EQ(carousel.screen(), 1);
+  EXPECT_FLOAT_EQ(carousel.children()[1]->offset().x(), -kWidth);
+  // A short slow drag stays on the screen.
   swipe({100, y}, {160, y}, 600);
   settle();
-  EXPECT_EQ(pager.page(), 1);
-  EXPECT_FLOAT_EQ(pager.children()[1]->offset().x(), -kWidth);
+  EXPECT_EQ(carousel.screen(), 1);
+  EXPECT_FLOAT_EQ(carousel.children()[1]->offset().x(), -kWidth);
 }
 
 TEST_F(Interaction, CatchesAMovingPage) {
   Button* button = nullptr;
-  Pager& pager = show(twoPages(button));
+  Carousel& carousel = show(twoScreens(button));
   const float y = kHeight / 2.0F;
   swipe({300, y}, {100, y});
   settle(3);
-  const float moving = pager.children()[0]->offset().x();
+  const float moving = carousel.children()[0]->offset().x();
   touch(TouchPhase::Down, 200, y);
   settle(10);
-  EXPECT_FLOAT_EQ(pager.children()[0]->offset().x(), moving);
+  EXPECT_FLOAT_EQ(carousel.children()[0]->offset().x(), moving);
   touch(TouchPhase::Up, 200, y);
   settle();
-  EXPECT_FLOAT_EQ(pager.children()[0]->offset().x(), -static_cast<float>(pager.page()) * kWidth);
+  EXPECT_FLOAT_EQ(carousel.children()[0]->offset().x(),
+                  -static_cast<float>(carousel.screen()) * kWidth);
 }
 
 TEST_F(Interaction, ScrollsAListAndClicksOnlyOnATap) {
@@ -143,12 +144,12 @@ TEST_F(Interaction, LetsAClickReplaceTheRows) {
 }
 
 TEST_F(Interaction, GivesAHorizontalDragToTheSliderAndNotThePager) {
-  auto root = std::make_unique<Pager>();
-  Overlay& page = root->addPage(std::make_unique<Overlay>(Insets::all(20)));
-  Slider& slider = page.emplace<Slider>("Volume");
+  auto root = std::make_unique<Carousel>();
+  Overlay& screen = root->addScreen(std::make_unique<Overlay>(Insets::all(20)));
+  Slider& slider = screen.emplace<Slider>("Volume");
   slider.setAlign(Align::Stretch, Align::Start);
-  root->addPage(std::make_unique<View>());
-  Pager& pager = show(std::move(root));
+  root->addScreen(std::make_unique<View>());
+  Carousel& carousel = show(std::move(root));
   float reported = 0;
   slider.setOnChange([&](float value) { reported = value; });
   const float width = kWidth - 40;
@@ -156,8 +157,8 @@ TEST_F(Interaction, GivesAHorizontalDragToTheSliderAndNotThePager) {
   settle();
   EXPECT_NEAR(slider.value(), 0.25F, 0.01F);
   EXPECT_EQ(reported, slider.value());
-  EXPECT_EQ(pager.page(), 0);
-  EXPECT_EQ(pager.children()[0]->offset().x(), 0);
+  EXPECT_EQ(carousel.screen(), 0);
+  EXPECT_EQ(carousel.children()[0]->offset().x(), 0);
   // The system's value is ignored while the finger holds the slider.
   touch(TouchPhase::Down, 100, 40);
   touch(TouchPhase::Motion, 200, 40);

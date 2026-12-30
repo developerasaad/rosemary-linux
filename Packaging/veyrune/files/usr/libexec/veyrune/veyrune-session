@@ -1,0 +1,24 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Run by greetd as the user after sign-in: Veyrune, with the user services of
+# veyrune-session.target while it runs. It ends on logout.
+set -u
+export XDG_CURRENT_DESKTOP=Veyrune XDG_SESSION_DESKTOP=veyrune XDG_SESSION_TYPE=wayland
+export QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export MOZ_ENABLE_WAYLAND=1 SDL_VIDEODRIVER=wayland ELECTRON_OZONE_PLATFORM_HINT=wayland
+export VEYRUNE_READY=/usr/libexec/veyrune/veyrune-session-ready
+# Services left over from an earlier session would use its compositor.
+systemctl --user stop veyrune-session.target graphical-session.target 2>/dev/null
+# Variables of another environment's input method would keep applications from
+# the on-screen keyboard.
+systemctl --user unset-environment GTK_IM_MODULE QT_IM_MODULE CLUTTER_IM_MODULE \
+  SDL_IM_MODULE XMODIFIERS DISPLAY WAYLAND_DISPLAY
+/usr/libexec/veyrune/veyrune
+status=$?
+# Logging out ends the applications that the session started.
+systemctl --user stop 'app-*.scope' veyrune-session.target graphical-session.target
+systemctl --user unset-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
+  XDG_SESSION_TYPE XDG_SESSION_ID
+exit "$status"

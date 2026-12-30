@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "Foundation/MainLoop.h"
-#include "Interface/Scene.h"
+#include "Interface/Presentation/Scene.h"
 #include "include/core/SkRegion.h"
 
 namespace veyrune::ui {

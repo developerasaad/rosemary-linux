@@ -69,8 +69,8 @@ struct WifiNetwork {
 std::vector<WifiNetwork> mergeNetworks(const std::vector<AccessPoint>& accessPoints,
                                        const std::set<std::string>& knownSsids);
 
-// How long a banner stays, from the expire_timeout of a notification. Without a
-// value it stays until it is dismissed.
+// How long a notification is kept, from its expire_timeout. Without a value it is
+// kept until it is dismissed.
 std::optional<std::chrono::milliseconds> notificationTimeout(std::int32_t requested, bool critical);
 
 // The name of the transient systemd scope of a launched application, after the

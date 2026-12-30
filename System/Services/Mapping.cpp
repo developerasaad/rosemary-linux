@@ -138,12 +138,13 @@ std::vector<WifiNetwork> mergeNetworks(const std::vector<AccessPoint>& accessPoi
 
 std::optional<std::chrono::milliseconds> notificationTimeout(std::int32_t requested,
                                                              bool critical) {
-  if (critical || requested == 0) {
+  // A negative value leaves it to the server, which keeps the notification until
+  // it is dismissed, as QuickSettings lists those that are waiting.
+  if (critical || requested <= 0) {
     return std::nullopt;
   }
-  // A negative value leaves it to the server. Others are kept readable and short
-  // enough that one application cannot cover the screen for long.
-  return std::chrono::milliseconds(requested < 0 ? 5000 : std::clamp(requested, 1000, 30000));
+  // Long enough to be read.
+  return std::chrono::milliseconds(std::clamp(requested, 1000, 30000));
 }
 
 std::string scopeName(std::string_view applicationId, int pid) {

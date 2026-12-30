@@ -14,6 +14,7 @@ namespace veyrune::services {
 struct LoginState {
   bool canPowerOff = false;
   bool canRestart = false;
+  bool canSuspend = false;
   // The logind session of this user, which the polkit agent registers for.
   std::string session;
 
@@ -44,6 +45,7 @@ class Login {
   void lock(Completion done);
   void powerOff(Completion done);
   void restart(Completion done);
+  void suspend(Completion done);
 
  private:
   struct Impl;

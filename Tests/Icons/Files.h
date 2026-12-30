@@ -13,7 +13,7 @@
 #include <string_view>
 #include <system_error>
 
-#include "Icons/Resolver.h"
+#include "Interface/Icons/Resolver.h"
 #include "include/core/SkColor.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPixmap.h"

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Icons/Loader.h"
+#include "Interface/Icons/Loader.h"
 
 #include <gtest/gtest.h>
 

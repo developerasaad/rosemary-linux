@@ -11,9 +11,9 @@
 #include <vector>
 
 #include "Harness.h"
-#include "Interface/Keyboard.h"
-#include "Interface/Layouts.h"
-#include "Interface/TextField.h"
+#include "Interface/Components/Keyboard.h"
+#include "Interface/Components/TextField.h"
+#include "Interface/Layout/Layouts.h"
 
 namespace veyrune::ui {
 namespace {

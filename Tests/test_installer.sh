@@ -211,7 +211,7 @@ run "$ROOT/Installer/Deploy.sh" "$packages" --apply --remove breaker
 check [ "$status" -eq 0 ]
 check [ "$(in_phone dpkg-query -W -f '${db:Status-Abbrev}' "veyrune-device-$DEVICE_CODENAME")" = "ii " ]
 check [ -z "$(in_phone dpkg --verify "veyrune-device-$DEVICE_CODENAME")" ]
-for package in phoc veyrune-vetrio veyrune-shell veyrune-session; do
+for package in veyrune-vetrio veyrune; do
   check [ "$(in_phone dpkg-query -W -f '${db:Status-Abbrev}' "$package")" = "ii " ]
 done
 check sudo cmp "$P/etc/rosemary/cmdline" "$configuration/etc/rosemary/cmdline"

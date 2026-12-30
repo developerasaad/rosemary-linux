@@ -1,6 +1,0 @@
-# Copyright (c) 2026 Asaad Khan
-# SPDX-License-Identifier: BSD-3-Clause
-#
-# Squeekboard opens by itself for a focused text field only with this on.
-[org.gnome.desktop.a11y.applications]
-screen-keyboard-enabled=true

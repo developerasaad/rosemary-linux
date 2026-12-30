@@ -45,19 +45,8 @@ if [ "$name" = "veyrune-device-$DEVICE_CODENAME" ]; then
     [ "$(mode "$path")" = "$expected" ] || fail "$path has mode '$(mode "$path")', expected $expected"
   done < <(git -C "$ROOT" ls-files -s -- "$configuration")
   [ -n "$(mode /usr/share/alsa/ucm2/conf.d/mt6785_mt6359/mt6785_mt6359.conf)" ] || fail "audio profile missing"
-  dpkg-deb --fsys-tarfile "$deb" | tar -xO ./etc/veyrune/phoc.ini |
-    grep -xF "scale = $SYSTEM_SCALE" >/dev/null || fail "phoc.ini does not set the display scale"
-fi
-
-if [ "$name" = phoc ]; then
-  # shellcheck source=Build/Dependencies/Phoc/Source.lock
-  . "$ROOT/Build/Dependencies/Phoc/Source.lock"
-  [ "$(dpkg-deb -f "$deb" Version)" = "$PHOC_LOCAL_VERSION" ] || fail "not version $PHOC_LOCAL_VERSION"
-  for path in /etc/apt/preferences.d/veyrune-phoc.pref \
-    /usr/share/glib-2.0/schemas/50_veyrune-phoc.gschema.override; do
-    [ -n "$(awk -v p=".$path" '$6 == p' <<<"$list")" ] || fail "$path is missing"
-  done
-  ! grep -qE '^Recommends:.*phosh' "$control/control" || fail "recommends phosh"
+  dpkg-deb --fsys-tarfile "$deb" | tar -xO ./etc/veyrune/device.ini |
+    grep -xF "scale=$SYSTEM_SCALE" >/dev/null || fail "device.ini does not set the display scale"
 fi
 if [ "$name" = veyrune-vetrio ]; then
   dpkg-deb -x "$deb" "$control/files"
@@ -73,21 +62,19 @@ if [ "$name" = veyrune-vetrio ]; then
   echo "$name: $(wc -l <"$assets/SHA256SUMS") icons, $(du -sk "$assets" | cut -f1) KiB installed," \
     "$(stat -c %s "$deb") bytes packaged"
 fi
-if [ "$name" = veyrune-shell ] || [ "$name" = veyrune-session ]; then
-  [ -n "$(awk -v p="./usr/libexec/veyrune/$name" '$6 == p' <<<"$list")" ] || fail "$name is missing"
+if [ "$name" = veyrune ]; then
+  for path in /usr/libexec/veyrune/veyrune /usr/libexec/veyrune/veyrune-setup \
+    /usr/libexec/veyrune/veyrune-session /usr/libexec/veyrune/veyrune-greeter \
+    /usr/lib/systemd/system/veyrune-setup.socket /etc/veyrune/greetd.toml /etc/pam.d/veyrune-lock; do
+    [ -n "$(awk -v p=".$path" '$6 == p' <<<"$list")" ] || fail "$path is missing"
+  done
   [ -n "$(awk -v p="./usr/share/doc/$name/copyright" '$6 == p && $3 > 0' <<<"$list")" ] ||
     fail "copyright is missing"
-  # What the binary links, as shlibs found it, and what it needs at run time only.
-  needs="libc6 libegl-mesa0 libgl1-mesa-dri fonts-inter"
-  if [ "$name" = veyrune-shell ]; then
-    needs+=" libnm0 libpulse0 libpulse-mainloop-glib0 libpolkit-agent-1-0 librsvg2-2"
-    needs+=" upower polkitd veyrune-vetrio"
-  else
-    needs+=" libpam0g phoc greetd squeekboard xwayland xdg-desktop-portal-gtk"
-  fi
   depends=$(dpkg-deb -f "$deb" Depends | sed 's/[,|]/\n/g' | awk '{print $1}')
-  for package in $needs; do
+  for package in libc6 libnm0 libpulse0 libpam0g libvterm0 libwlroots-0.18 libegl-mesa0 \
+    libgl1-mesa-dri fonts-inter greetd veyrune-vetrio veyrune-device; do
     grep -qxF "$package" <<<"$depends" || fail "does not depend on $package"
   done
+  ! grep -qE '^(phoc|squeekboard|cutefish.*|glacier.*)$' <<<"$depends" || fail "depends on a removed environment"
 fi
 echo "OK: ${deb##*/}"

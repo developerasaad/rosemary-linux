@@ -58,19 +58,16 @@ OTHER_LICENCES = {
     "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch": "GPL-2.0-only OR MIT",
     "Kernel/Mt6785/Patches/0002-ASoC-aw87xxx-use-receiver-profile-for-the-earpiece.patch": "GPL-2.0-only",
     "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch": "GPL-2.0-only",
-    "Build/Dependencies/Phoc/full-output.patch": "GPL-3.0-or-later",
-    "Build/Dependencies/Phoc/session-lock.patch": "GPL-3.0-or-later",
 }
 # Patches of a few lines to upstream files: they state a licence and claim no copyright.
 LICENCE_ONLY = frozenset({
-    "Build/Dependencies/Phoc/full-output.patch",
     "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch",
     "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch",
 })
 # Licence texts, which carry no notice of their own.
 LICENCE_TEXTS = frozenset({
     "LICENSE", "LICENSES/BSD-3-Clause.txt", "LICENSES/GPL-2.0-only.txt",
-    "LICENSES/GPL-3.0-or-later.txt", "LICENSES/MIT.txt",
+    "LICENSES/MIT.txt",
 })
 
 
@@ -154,7 +151,7 @@ def notice_lines(path, data):
             block = lines[:end + 1]
             break
     else:
-        prefix = "//" if path.endswith((".c", ".cpp", ".h", ".js", ".qml")) else "#"
+        prefix = "//" if path.endswith((".c", ".cpp", ".h", ".js", ".qml")) or "/polkit-1/" in path else "#"
         end = next((i for i, line in enumerate(lines) if not line.startswith(prefix)), len(lines))
         block = lines[:end]
     return [re.sub(r"^\s*(<!--|/\*|\*/|\*|//|#)?\s*|\s*(\*/|-->)?\s*$", "", line) for line in block]
