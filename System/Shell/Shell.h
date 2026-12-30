@@ -71,6 +71,7 @@ class Shell {
   Window& homeWindow() { return *home_; }
   Window& switcherWindow() { return *switcher_; }
   Window& shadeWindow() { return *shade_; }
+  Window& bannerWindow() { return *banner_; }
   // Null while there is nothing to ask.
   Window* promptWindow() { return prompt_.get(); }
   HomeScreen& home() { return *homeView_; }

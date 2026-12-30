@@ -32,8 +32,9 @@ dpkg-deb -x "$device" "$w/build/device"
 # source. The last command shows what the smoke tests rendered with, which ctest
 # hides.
 #
-# The session is installed as its package will install it, with a test user whose
-# password PAM checks, and a PAM service that is broken on purpose.
+# The session and the shell are installed as their packages will install them, with
+# a test user whose password PAM checks, and a PAM service that is broken on
+# purpose.
 in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE main' \
     >/etc/apt/sources.list.d/sources.list
   apt-get -qq update
@@ -61,6 +62,7 @@ in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE m
     -DVEYRUNE_GALLERY_DIR=/build/reference -DVEYRUNE_VETRIO_DIR=/build/vetrio/usr/share/veyrune-vetrio
   cmake --build /build/cmake
   cmake --install /build/cmake --component veyrune-session
+  cmake --install /build/cmake --component veyrune-shell
   # systemd must accept the units and the drop-in; unrelated complaints do not count.
   mkdir -m 700 /run/veyrune-verify
   { systemd-analyze verify --man=no --recursive-errors=no greetd.service 2>&1 || true
@@ -69,6 +71,8 @@ in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE m
   if grep -i veyrune /tmp/units.log; then exit 1; fi
   ctest --test-dir /build/cmake --output-on-failure --no-tests=error
   bash Tests/Session/compositor.sh /build/cmake/Tests/session_compositor_tests \
+    /build/device/etc/veyrune/phoc.ini
+  bash Tests/Session/compositor.sh /build/cmake/Tests/shell_compositor_tests \
     /build/device/etc/veyrune/phoc.ini
   grep -E '^== |rendering |repainted |frames in |\[ +(OK|FAILED|SKIPPED) +\] (Graphics|InterfaceSmoke)' \
     /build/cmake/Testing/Temporary/LastTest.log"

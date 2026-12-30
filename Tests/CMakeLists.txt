@@ -85,6 +85,31 @@ add_executable(session_compositor_tests Session/CompositorTest.cpp)
 target_link_libraries(session_compositor_tests
   PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Session PkgConfig::JsonGlib PkgConfig::GIO)
 
+# The shell: navigation, indicators and views, then its screens with Vetrio's
+# icons, which add to the reference images.
+add_executable(shell_tests
+  Shell/IndicatorsTest.cpp
+  Shell/NavigationTest.cpp
+  Shell/ScreensTest.cpp
+  Shell/ViewsTest.cpp)
+target_link_libraries(shell_tests
+  PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Shell PkgConfig::Png)
+target_compile_definitions(shell_tests PRIVATE VEYRUNE_VETRIO_DIR="${VEYRUNE_VETRIO_DIR}")
+gtest_discover_tests(shell_tests
+  PROPERTIES TIMEOUT 60 ENVIRONMENT "VEYRUNE_GALLERY_DIR=${VEYRUNE_GALLERY_DIR}")
+
+# Under the patched phoc, which Build/test.sh runs with Session/compositor.sh.
+# The test window is an application of its own.
+add_executable(shell_test_window Shell/TestWindow.cpp)
+target_link_libraries(shell_test_window PRIVATE veyrune_warnings veyrune_protocols)
+add_executable(shell_compositor_tests Shell/CompositorTest.cpp Services/Bus.cpp)
+target_link_libraries(shell_compositor_tests
+  PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Shell PkgConfig::GIO)
+target_compile_definitions(shell_compositor_tests PRIVATE
+  VEYRUNE_VETRIO_DIR="${VEYRUNE_VETRIO_DIR}"
+  VEYRUNE_TEST_WINDOW="$<TARGET_FILE:shell_test_window>")
+add_dependencies(shell_compositor_tests shell_test_window)
+
 # The smoke test plays the input method with wlroots' copy of the protocol, which
 # wayland-protocols does not include.
 set(VEYRUNE_INPUT_METHOD_XML "" CACHE FILEPATH "input-method-unstable-v2.xml of wlroots")
