@@ -206,8 +206,7 @@ void handleGlobal(void* data, wl_registry* registry, std::uint32_t name, const c
     client->textInputs = bindGlobal<zwp_text_input_manager_v3>(
         registry, name, &zwp_text_input_manager_v3_interface, 1);
   } else if (id == phosh_private_interface.name) {
-    client->phosh = bindGlobal<phosh_private>(registry, name, &phosh_private_interface,
-                                              std::min<std::uint32_t>(version, 7));
+    client->phoshName = name;
   }
 }
 
@@ -268,7 +267,7 @@ bool waitFor(const std::function<bool()>& step) {
 
 Client::Client() : display(wl_display_connect(nullptr)) {
   require(display != nullptr, "cannot connect to the compositor");
-  wl_registry* registry = wl_display_get_registry(display);
+  registry = wl_display_get_registry(display);
   wl_registry_add_listener(registry, registryListener(), this);
   // The globals, then the events that binding them causes.
   require(roundtrip() && roundtrip(), "no globals");
@@ -333,6 +332,7 @@ Picture Client::capture() {
 }
 
 bool Client::thumbnail(zwlr_foreign_toplevel_handle_v1* handle) {
+  if (!phosh) phosh = bindGlobal<phosh_private>(registry, phoshName, &phosh_private_interface, 7);
   Frame frame;
   zwlr_screencopy_frame_v1* copy = phosh_private_get_thumbnail(phosh, handle, 100, 100);
   zwlr_screencopy_frame_v1_add_listener(copy, frameListener(), &frame);

@@ -97,6 +97,9 @@ class Client {
   zwlr_virtual_pointer_manager_v1* pointerManager = nullptr;
   zwp_input_method_manager_v2* inputMethods = nullptr;
   zwp_text_input_manager_v3* textInputs = nullptr;
+  // Only one client may bind phosh-private, so thumbnail() binds it on first use.
+  wl_registry* registry = nullptr;
+  std::uint32_t phoshName = 0;
   phosh_private* phosh = nullptr;
 
   Input input;
