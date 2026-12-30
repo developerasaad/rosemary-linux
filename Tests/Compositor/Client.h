@@ -48,6 +48,9 @@ struct Input {
   int buttons = 0;
   int keys = 0;
   int textEnters = 0;
+
+  // Forgets the events counted so far. The focus stays as it is.
+  void resetCounts() { buttons = keys = 0; }
 };
 
 // Pixels of an output by colour. Grey pixels, such as the cursor, count as none.

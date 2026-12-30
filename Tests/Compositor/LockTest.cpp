@@ -83,6 +83,7 @@ TEST_F(SessionLockTest, OffersTheRequiredProtocols) {
 TEST_F(SessionLockTest, ShowsAndHearsOnlyTheLockScreen) {
   Client app;
   LayerSurface bar(app, ZWLR_LAYER_SHELL_V1_LAYER_TOP, kGreen, kBar, false);
+  ASSERT_TRUE(waitFor([&] { return app.roundtrip() && app.capture().green > 0; }));
   Toplevel window(app, kRed);
   ASSERT_TRUE(waitFor([&] {
     app.roundtrip();
@@ -107,9 +108,8 @@ TEST_F(SessionLockTest, ShowsAndHearsOnlyTheLockScreen) {
   EXPECT_EQ(app.input.pointerFocus, nullptr);
   EXPECT_EQ(app.input.keyboardFocus, nullptr);
 
-  app.input = {};
-  locker.input.buttons = 0;
-  locker.input.keys = 0;
+  app.input.resetCounts();
+  locker.input.resetCounts();
   useOtherDevices();
   app.roundtrip();
   locker.roundtrip();
@@ -130,7 +130,7 @@ TEST_F(SessionLockTest, ShowsAndHearsOnlyTheLockScreen) {
 
   lock.unlock();
   expectVisible(app);
-  app.input = {};
+  app.input.resetCounts();
   otherInput->click(100, 100);
   otherInput->key();
   app.roundtrip();
@@ -160,7 +160,7 @@ TEST_F(SessionLockTest, StaysLockedWithoutALockClient) {
   LayerSurface overlay(app, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, kGreen, 100, true);
   app.roundtrip();
   app.roundtrip();
-  app.input = {};
+  app.input.resetCounts();
   useOtherDevices();
   app.roundtrip();
   EXPECT_FALSE(app.capture().showsApplications());
@@ -259,8 +259,8 @@ TEST_F(SessionLockTest, GivesGrabsAndInputMethodsNothing) {
   EXPECT_TRUE(waitFor([&] { return app.roundtrip() && another.dismissed; }));
 
   grabbed = 0;
-  app.input = {};
-  locker.input.keys = 0;
+  app.input.resetCounts();
+  locker.input.resetCounts();
   Injector own(locker, kWidth, kHeight);
   own.key();
   locker.roundtrip();
