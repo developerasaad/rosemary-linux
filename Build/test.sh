@@ -24,6 +24,7 @@ cp "$device" "$OUT"/veyrune-vetrio_*_all.deb "$OUT"/veyrune_*_arm64.deb "$w/buil
 # its authentication helper. PAM is tested with a test user, and with a service
 # that is broken on purpose. The device package replaces configuration that
 # initramfs-tools generates.
+status=0
 in_overlay "$w" "apt-get -qq update
   apt-get -y --no-install-recommends -o Dpkg::Options::=--force-confnew install python3 python3-hypothesis git \
     clang-19 lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev \
@@ -45,9 +46,11 @@ in_overlay "$w" "apt-get -qq update
     -DVEYRUNE_VETRIO_DIR=/build/vetrio/usr/share/veyrune-vetrio
   cmake --build /build/cmake
   ctest --test-dir /build/cmake --output-on-failure --no-tests=error
-  bash Tests/System/screens.sh /build/reference"
+  bash Tests/System/screens.sh /build/reference" || status=$?
 # Reference images of the interface, for review.
 rm -rf -- "${OUT:?}/reference"
 mkdir -p "$OUT/reference"
-cp "$w/build/reference/"*.png "$OUT/reference/"
+# Kept after a failure too, to see what went wrong.
+cp "$w/build/reference/"* "$OUT/reference/" 2>/dev/null || true
 discard "$w"
+exit "$status"

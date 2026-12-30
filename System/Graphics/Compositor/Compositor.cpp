@@ -176,6 +176,8 @@ foundation::Result<void> Compositor::Impl::initialize(Options options) {
   outputLayout = wlr_output_layout_create(display);
   scene = wlr_scene_create();
   sceneLayout = wlr_scene_attach_output_layout(scene, outputLayout);
+  // Clients learn the logical size of the output from this.
+  wlr_xdg_output_manager_v1_create(display, outputLayout);
   bands[static_cast<std::size_t>(Band::Screen)] = wlr_scene_tree_create(&scene->tree);
   applications = wlr_scene_tree_create(&scene->tree);
   for (const Band band : {Band::Bars, Band::Overlay, Band::Keyboard}) {

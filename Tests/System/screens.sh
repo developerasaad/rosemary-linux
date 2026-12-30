@@ -24,7 +24,11 @@ stop() {
   pkill -u "$user" -x veyrune 2>/dev/null || true
   pid=
 }
-trap stop EXIT
+finish() {
+  stop
+  cp "$log" "$out/veyrune.log" 2>/dev/null || true
+}
+trap finish EXIT
 mkdir -p "$out"
 rm -rf -- "$run"
 mkdir -m 700 "$run"
