@@ -14,6 +14,10 @@ override_dh_auto_configure:
 	dh_auto_configure -- -DCMAKE_TOOLCHAIN_FILE=$(CURDIR)/Toolchain/Userspace.cmake \
 	  -DBUILD_TESTING=OFF -DVEYRUNE_SKIA_DIR=$(CURDIR)/skia
 
+# Every error of a run is reported, not only the first.
+override_dh_auto_build:
+	dh_auto_build -- -k 0
+
 override_dh_auto_test:
 
 override_dh_auto_install:

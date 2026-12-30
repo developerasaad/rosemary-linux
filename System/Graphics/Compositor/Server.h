@@ -38,8 +38,7 @@ struct TouchPoint {
 };
 
 struct Compositor::Impl {
-  Impl(foundation::MainLoop& mainLoop, CompositorDelegate& owner)
-      : loop(mainLoop), delegate(owner) {}
+  Impl(foundation::MainLoop& mainLoop, CompositorDelegate& owner);
   ~Impl();
 
   foundation::Result<void> initialize(Options options);

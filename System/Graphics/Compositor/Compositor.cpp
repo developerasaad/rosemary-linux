@@ -129,6 +129,9 @@ void SceneLayer::requestFrame() {
 
 // The server.
 
+Compositor::Impl::Impl(foundation::MainLoop& mainLoop, CompositorDelegate& owner)
+    : loop(mainLoop), delegate(owner) {}
+
 foundation::Result<void> Compositor::Impl::initialize(Options options) {
   scale = options.scale;
   // A client that closes its end of a pipe must not end the compositor.
