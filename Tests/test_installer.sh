@@ -154,12 +154,13 @@ sudo cp --remove-destination /etc/resolv.conf "$P/etc/resolv.conf"
 # No service starts in the stand-in, as none is started by the phone's installation.
 printf '#!/bin/sh\nexit 101\n' | sudo tee "$P/usr/sbin/policy-rc.d" >/dev/null
 sudo chmod 755 "$P/usr/sbin/policy-rc.d"
-sudo mount -t proc proc "$P/proc"
 in_phone apt-get -qq update >"$W/out" 2>&1 || fail "apt-get update"
 run "$ROOT/Installer/Deploy.sh" "$packages"
 check [ "$status" -ne 0 ]
 said "the plan can rebuild the boot image: "
 read -ra needed <<<"$(sed -n 's/^the plan can rebuild the boot image: //p' "$W/out")"
+# Maintainer scripts need /proc, which hides the device tree of the stand-in.
+sudo mount -t proc proc "$P/proc"
 in_phone DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "${needed[@]}" >"$W/out" 2>&1 ||
   fail "installing ${needed[*]}"
 sudo umount "$P/proc"
