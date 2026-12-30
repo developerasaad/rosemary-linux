@@ -116,8 +116,9 @@ int run(bool greeter) {
   // No core dump or debugger may read a password from memory.
   prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
 
+  core::Core::Options coreOptions;
+  coreOptions.greeter = greeter;
   Presentation::Options options;
-  options.greeter = greeter;
   options.scale = displayScale();
   options.applications = bundledApplications();
   if (greeter) {
@@ -126,15 +127,17 @@ int run(bool greeter) {
       g_critical("GREETD_SOCK is not set; greetd runs the login screen");
       return 1;
     }
-    options.setup = setup::needed();
-    options.greetdSocket = socket;
-    options.session = {.command = {VEYRUNE_LIBEXEC_DIR "/veyrune-session"},
+    coreOptions.setup = setup::needed();
+    coreOptions.greetdSocket = socket;
+    coreOptions.session = {.command = {VEYRUNE_LIBEXEC_DIR "/veyrune-session"},
                        .environment = {"XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=veyrune",
                                        "XDG_CURRENT_DESKTOP=Veyrune"}};
   }
 
   foundation::MainLoop loop;
-  auto presentation = Presentation::create(loop, std::move(options));
+  // The services and the lifecycle exist before the presentation that shows them.
+  core::Core systemCore(loop, std::move(coreOptions));
+  auto presentation = Presentation::create(loop, std::move(options), systemCore);
   if (!presentation) {
     g_critical("%s", presentation.error().describe().c_str());
     return 1;

@@ -24,5 +24,5 @@ add_library(Veyrune::Interface ALIAS veyrune_interface)
 target_compile_features(veyrune_interface PUBLIC cxx_std_20)
 target_include_directories(veyrune_interface PUBLIC "${PROJECT_SOURCE_DIR}/System")
 target_link_libraries(veyrune_interface
-  PUBLIC Veyrune::Components Veyrune::Services
+  PUBLIC Veyrune::Components Veyrune::Core Veyrune::Services
   PRIVATE veyrune_warnings PkgConfig::Xkbcommon)

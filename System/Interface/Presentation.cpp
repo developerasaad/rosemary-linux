@@ -59,22 +59,32 @@ std::string lowercase(std::string text) {
 
 }  // namespace
 
-foundation::Result<std::unique_ptr<Presentation>> Presentation::create(foundation::MainLoop& loop,
-                                                                       Options options) {
-  std::unique_ptr<Presentation> presentation(new Presentation(loop, std::move(options)));
+foundation::Result<std::unique_ptr<Presentation>> Presentation::create(
+    foundation::MainLoop& loop, Options options, core::Core& systemCore) {
+  std::unique_ptr<Presentation> presentation(
+      new Presentation(loop, std::move(options), systemCore));
   if (auto ready = presentation->initialize(); !ready) {
     return ready.error();
   }
+  systemCore.attach(*presentation);
   return presentation;
 }
 
-Presentation::Presentation(foundation::MainLoop& loop, Options options)
+Presentation::Presentation(foundation::MainLoop& loop, Options options, core::Core& systemCore)
     : loop_(loop),
       options_(std::move(options)),
-      network_(loop),
-      audio_(loop),
-      notifications_(loop),
-      preferences_(services::Preferences::userFile()) {}
+      core_(systemCore),
+      applications_(systemCore.services().applications),
+      network_(systemCore.services().network),
+      audio_(systemCore.services().audio),
+      power_(systemCore.services().power),
+      backlight_(systemCore.services().backlight),
+      bluetooth_(systemCore.services().bluetooth),
+      login_(systemCore.services().login),
+      notifications_(systemCore.services().notifications),
+      system_(systemCore.services().system),
+      preferences_(systemCore.services().preferences),
+      password_(systemCore.services().password) {}
 
 Presentation::~Presentation() {
   // The compositor still reports closing windows as it goes.
@@ -91,7 +101,7 @@ Presentation::~Presentation() {
 
 foundation::Result<void> Presentation::initialize() {
   auto compositor = graphics::Compositor::create(
-      loop_, *this, {.scale = options_.scale, .x11 = !options_.greeter});
+      loop_, *this, {.scale = options_.scale, .x11 = !core_.greeter()});
   if (!compositor) {
     return compositor.error();
   }
@@ -105,16 +115,6 @@ foundation::Result<void> Presentation::initialize() {
   images_ = std::make_unique<Images>(*loader_);
   images_->setScale(options_.scale);
 
-  if (options_.greeter) {
-    auto greetd =
-        std::make_unique<auth::GreetdAuthenticator>(loop_, options_.greetdSocket, options_.session);
-    greetd_ = greetd.get();
-    authenticator_ = std::move(greetd);
-  } else {
-    authenticator_ =
-        std::make_unique<auth::PamAuthenticator>(loop_, auth::kPamService, auth::currentUser());
-  }
-
   createViews();
   connectServices();
   return {};
@@ -126,34 +126,24 @@ foundation::Result<void> Presentation::start() {
   }
   clock_ = std::make_unique<Clock>(loop_, [this](const std::tm& time) { tell(time); });
   applyPreferences();
-  if (options_.setup) {
+  if (core_.setupActive()) {
     auto assistant = std::make_unique<SetupAssistant>(
         *context_, kStatusHeight, [this](std::string user, auth::Secret password) {
-          greetd_->setUser(std::move(user));
-          authenticator_->authenticate(std::move(password), [this](auth::Verdict verdict) {
-            if (verdict == auth::Verdict::Success) {
-              loop_.quit();
-            } else {
-              // The account exists now, so the lock screen takes over.
-              runLock(machine_.start(true));
-              showMessage("Sign in to continue");
-            }
-          });
+          core_.completeSetup(std::move(user), std::move(password));
         });
     screenRoot_->stack().show(std::move(assistant), ui::Transition::None);
     front_ = Front::Setup;
-  } else if (options_.greeter) {
-    runLock(machine_.start(true));
-  } else {
+  } else if (!core_.greeter()) {
     showHome(ui::Transition::None);
     // Unlocking continues into the session: the lock screen leaves over Home.
     overlay_->lock().show(false);
     updateOverlay();
     overlay_->lock().hide(true);
   }
+  // The login screen locks here; a session starts its idle timer.
+  core_.start();
   updateStatus();
   updateOverlay();
-  restartIdle();
   return {};
 }
 
@@ -208,11 +198,7 @@ void Presentation::createViews() {
   lock_->setStatus(std::move(lockStatus));
   lock_->setOnSubmit([this](auth::Secret secret) { unlockRequested(std::move(secret)); });
   lock_->setOnRevealed([this] { updateKeyboard(); });
-  if (options_.greeter) {
-    lock_->setUser(setup::firstRegularUser(), false);
-  } else {
-    lock_->setUser(auth::currentUser(), false);
-  }
+  lock_->setUser(core_.lockUser(), false);
   overlay_->lock().set(std::move(lock));
 
   auto notifications = std::make_unique<NotificationList>(*context_);
@@ -227,7 +213,7 @@ void Presentation::createViews() {
                              .lock =
                                  [this] {
                                    closeQuickSettings();
-                                   runLock(machine_.lockSignal());
+                                   core_.lock();
                                  },
                              .power =
                                  [this] {
@@ -272,27 +258,7 @@ void Presentation::connectServices() {
   }));
   subscriptions_.push_back(network_.changed().connect([this] { refreshPrompts(); }));
   subscriptions_.push_back(bluetooth_.changed().connect([this] { refreshPrompts(); }));
-  subscriptions_.push_back(login_.changed().connect([this] {
-    const auto& state = login_.state();
-    // The polkit agent of the session, once logind names it.
-    if (!options_.greeter && !authorization_ && state && !state->session.empty()) {
-      authorization_ = std::make_unique<services::Authorization>(loop_, state->session);
-      subscriptions_.push_back(authorization_->changed().connect([this] { refreshPrompts(); }));
-    }
-  }));
-  if (!options_.greeter) {
-    login_.delaySleep();
-    subscriptions_.push_back(login_.lockRequested().connect([this] {
-      if (machine_.phase() == auth::LockPhase::Unlocked) {
-        runLock(machine_.lockAndBlank());
-      }
-    }));
-    subscriptions_.push_back(login_.sleepRequested().connect([this] {
-      runLock(machine_.lockAndBlank());
-      // The display is off, so nothing private shows as the system wakes.
-      sleepTimer_ = loop_.after(100ms, [this] { login_.releaseSleepDelay(); });
-    }));
-  }
+  subscriptions_.push_back(core_.authorizationChanged().connect([this] { refreshPrompts(); }));
 }
 
 // Layout.
@@ -342,7 +308,7 @@ void Presentation::updateKeyboard() {
     }
     appText = (wanted && !keyboardDismissed_) || keyboardManual_;
   }
-  const bool show = displayOn_ && (overlayText || screenText || appText);
+  const bool show = core_.displayOn() && (overlayText || screenText || appText);
   if (show != keyboardShown_) {
     keyboardShown_ = show;
     keyboardLayer_->layer().setVisible(show);
@@ -351,7 +317,7 @@ void Presentation::updateKeyboard() {
 }
 
 void Presentation::type(const ui::KeyEvent& event) {
-  restartIdle();
+  core_.userActivity();
   if (overlay_->modal()) {
     overlayLayer_->scene().key(event);
   } else if (front_ != Front::Application) {
@@ -575,7 +541,7 @@ void Presentation::windowsChanged() {
     added = added || !knownWindows_.contains(window.id);
   }
   knownWindows_ = std::move(current);
-  if (options_.greeter) {
+  if (core_.greeter()) {
     return;
   }
   if (added) {
@@ -598,7 +564,7 @@ void Presentation::textInputChanged() {
 // Overlays.
 
 void Presentation::openQuickSettings() {
-  if (machine_.phase() != auth::LockPhase::Unlocked || front_ == Front::Setup) {
+  if (core_.locked() || front_ == Front::Setup) {
     return;
   }
   overlay_->banner().hide(false);
@@ -613,14 +579,14 @@ void Presentation::closeQuickSettings() {
 }
 
 void Presentation::showPowerMenu() {
-  const bool locked = machine_.phase() != auth::LockPhase::Unlocked || front_ == Front::Setup;
+  const bool locked = core_.locked() || front_ == Front::Setup;
   const auto& state = login_.state();
   PowerMenu::Available available{
       .lock = !locked,
       .suspend = state && state->canSuspend,
       .restart = state && state->canRestart,
       .powerOff = state && state->canPowerOff,
-      .logOut = !locked && !options_.greeter,
+      .logOut = !locked && !core_.greeter(),
   };
   const auto confirm = [this](const std::string& title, const std::string& accept,
                               std::function<void()> act) {
@@ -634,25 +600,22 @@ void Presentation::showPowerMenu() {
         overlay_->power().hide();
         switch (action) {
           case PowerMenu::Action::Lock:
-            runLock(machine_.lockSignal());
+            core_.lock();
             break;
           case PowerMenu::Action::Suspend:
-            if (machine_.phase() == auth::LockPhase::Unlocked) {
-              runLock(machine_.lockAndBlank());
-            }
-            login_.suspend(context_->report("Sleep"));
+            core_.suspend(context_->report("Sleep"));
             break;
           case PowerMenu::Action::Restart:
             confirm("Restart the device?", "Restart",
-                    [this] { login_.restart(context_->report("Restart")); });
+                    [this] { core_.restart(context_->report("Restart")); });
             break;
           case PowerMenu::Action::PowerOff:
             confirm("Power off the device?", "Power off",
-                    [this] { login_.powerOff(context_->report("Power off")); });
+                    [this] { core_.powerOff(context_->report("Power off")); });
             break;
           case PowerMenu::Action::LogOut:
             // The session ends with this process, and greetd shows the lock screen.
-            confirm("Log out?", "Log out", [this] { loop_.quit(); });
+            confirm("Log out?", "Log out", [this] { core_.logOut(); });
             break;
         }
       },
@@ -694,7 +657,7 @@ void Presentation::showMessage(const std::string& message) {
 
 void Presentation::refreshBanner() {
   const auto& list = notifications_.list();
-  const bool allowed = machine_.phase() == auth::LockPhase::Unlocked && front_ != Front::Setup &&
+  const bool allowed = !core_.locked() && front_ != Front::Setup &&
                        !overlay_->quickSettings().shown();
   if (!list || list->empty()) {
     overlay_->banner().hide();
@@ -744,13 +707,14 @@ void Presentation::refreshBanner() {
 // The password prompts of polkit, NetworkManager and Bluetooth pairing. One at a
 // time, and never over the lock screen.
 void Presentation::refreshPrompts() {
-  if (machine_.phase() != auth::LockPhase::Unlocked) {
+  if (core_.locked()) {
     return;
   }
   std::string key;
   ui::DialogRequest dialog;
+  services::Authorization* agent = core_.authorization();
   const auto& authorization =
-      authorization_ ? authorization_->state() : std::optional<services::AuthorizationState>();
+      agent ? agent->state() : std::optional<services::AuthorizationState>();
   const auto& network = network_.state();
   const auto& bluetooth = bluetooth_.state();
   if (authorization && authorization->request && authorization->request->awaitingResponse) {
@@ -762,11 +726,15 @@ void Presentation::refreshPrompts() {
     dialog.accept = "Authorize";
     dialog.accepted = [this, id = request.id](const std::vector<std::string>& values) {
       promptKey_.clear();
-      authorization_->respond(id, values.front());
+      if (services::Authorization* polkit = core_.authorization()) {
+        polkit->respond(id, values.front());
+      }
     };
     dialog.rejected = [this, id = request.id] {
       promptKey_.clear();
-      authorization_->cancel(id);
+      if (services::Authorization* polkit = core_.authorization()) {
+        polkit->cancel(id);
+      }
     };
   } else if (network && network->secretRequest) {
     const services::SecretRequest& request = *network->secretRequest;
@@ -838,7 +806,6 @@ void Presentation::applyPreferences() {
   if (localtime_r(&now, &local)) {
     tell(local);
   }
-  restartIdle();
 }
 
 void Presentation::tell(const std::tm& time) {
@@ -852,65 +819,6 @@ void Presentation::tell(const std::tm& time) {
 
 // Locking and power.
 
-void Presentation::runLock(const auth::LockMachine::Commands& commands) {
-  for (const auth::Command& command : commands) {
-    switch (command.type) {
-      case auth::CommandType::Mark:
-      case auth::CommandType::Unmark:
-      case auth::CommandType::RetryLater:
-        // The compositor holds the lock itself: if it ends, so does the session,
-        // and greetd asks for the password again.
-        break;
-      case auth::CommandType::Lock:
-        showLock();
-        runLock(machine_.lockConfirmed());
-        break;
-      case auth::CommandType::Unlock:
-        if (options_.greeter) {
-          // greetd starts the session once the login screen ends.
-          loop_.quit();
-        } else {
-          hideLock();
-        }
-        break;
-      case auth::CommandType::Blank:
-        setDisplayOn(false);
-        break;
-      case auth::CommandType::Wake:
-        setDisplayOn(true);
-        break;
-      case auth::CommandType::Authenticate: {
-        if (!entered_) {
-          break;
-        }
-        if (greetd_) {
-          greetd_->setUser(lock_->userName());
-        }
-        auth::Secret secret = std::move(*entered_);
-        entered_.reset();
-        lock_->setBusy(true);
-        authenticator_->authenticate(std::move(secret),
-                                     [this, attempt = command.attempt](auth::Verdict verdict) {
-                                       lock_->setBusy(false);
-                                       // greetd accepted the session and starts it once this
-                                       // process ends, even if the attempt was dropped meanwhile.
-                                       if (greetd_ && verdict == auth::Verdict::Success) {
-                                         loop_.quit();
-                                         return;
-                                       }
-                                       runLock(machine_.authenticated(attempt, verdict));
-                                     });
-        break;
-      }
-      case auth::CommandType::ShowRejected:
-        lock_->showMessage("Wrong password. Try again.");
-        break;
-      case auth::CommandType::ShowError:
-        lock_->showMessage("Could not check the password");
-        break;
-    }
-  }
-}
 
 void Presentation::showLock() {
   compositor_->setLocked(true);
@@ -928,7 +836,7 @@ void Presentation::showLock() {
   refreshLockNotifications();
   overlay_->lock().show(false);
   // Nothing private stays behind the lock screen.
-  screenLayer_->layer().setVisible(options_.greeter);
+  screenLayer_->layer().setVisible(core_.greeter());
   barsLayer_->layer().setVisible(false);
   updateOverlay();
 }
@@ -941,14 +849,10 @@ void Presentation::hideLock() {
   overlay_->lock().hide();
   updateKeyboard();
   refreshPrompts();
-  restartIdle();
 }
 
 void Presentation::unlockRequested(auth::Secret password) {
-  entered_ = std::move(password);
-  runLock(machine_.submit());
-  // Not asked for, as while the display is off.
-  entered_.reset();
+  core_.submitPassword(std::move(password), lock_->userName());
 }
 
 void Presentation::refreshLockNotifications() {
@@ -969,74 +873,34 @@ void Presentation::refreshLockNotifications() {
 }
 
 void Presentation::setDisplayOn(bool on) {
-  displayOn_ = on;
-  machine_.displayChanged(on);
   if (!on) {
     lock_->conceal();
-    idle_.reset();
   }
   compositor_->setDisplayOn(on);
   updateKeyboard();
-  if (on) {
-    restartIdle();
-  }
 }
 
-void Presentation::restartIdle() {
-  idleArmed_ = g_get_monotonic_time();
-  if (!displayOn_) {
-    idle_.reset();
-    return;
-  }
-  idle_ = loop_.after(std::chrono::seconds(preferences_.state().lockSeconds), [this] {
-    if (compositor_->idleInhibited() && machine_.phase() == auth::LockPhase::Unlocked) {
-      restartIdle();
-    } else if (front_ == Front::Setup) {
-      setDisplayOn(false);
-    } else {
-      runLock(machine_.lockAndBlank());
-    }
-  });
-}
+void Presentation::setLockBusy(bool busy) { lock_->setBusy(busy); }
+
+void Presentation::showLockMessage(const std::string& message) { lock_->showMessage(message); }
+
+bool Presentation::idleInhibited() const { return compositor_->idleInhibited(); }
+
 
 bool Presentation::userInput() {
   // A touch does not wake the display; the power key does.
-  if (!displayOn_) {
+  if (!core_.displayOn()) {
     return false;
   }
-  if (g_get_monotonic_time() - idleArmed_ > 1000000) {
-    restartIdle();
-  }
+  core_.touchActivity();
   return true;
 }
 
-void Presentation::powerPressed(bool pressed) {
-  if (pressed) {
-    longPressed_ = false;
-    longPress_ = loop_.after(kLongPress, [this] {
-      longPressed_ = true;
-      if (!displayOn_) {
-        setDisplayOn(true);
-      }
-      showPowerMenu();
-    });
-    return;
-  }
-  longPress_.reset();
-  if (longPressed_) {
-    return;
-  }
-  if (front_ == Front::Setup) {
-    setDisplayOn(!displayOn_);
-  } else {
-    runLock(machine_.lockSignal());
-  }
-}
 
 bool Presentation::key(const graphics::KeyEvent& event) {
   if (event.keysym == XKB_KEY_XF86PowerOff) {
     if (!event.repeated) {
-      powerPressed(event.pressed);
+      core_.powerKey(event.pressed);
     }
     return true;
   }
@@ -1050,18 +914,18 @@ bool Presentation::key(const graphics::KeyEvent& event) {
         if (step > 0 && volume->muted) {
           audio_.setMuted(false, {});
         }
-        if (displayOn_) {
+        if (core_.displayOn()) {
           showVolume();
         }
       }
     }
     return true;
   }
-  if (!displayOn_) {
+  if (!core_.displayOn()) {
     return true;
   }
   if (event.pressed) {
-    restartIdle();
+    core_.userActivity();
   }
   if (overlay_->modal()) {
     overlayLayer_->scene().key(event);
@@ -1122,7 +986,7 @@ void Presentation::control(const std::string& line) {
     } else if (name == "volume") {
       showVolume();
     } else if (name == "lock") {
-      runLock(machine_.lockSignal());
+      core_.lock();
     } else if (name == "unlock-entry") {
       lock_->reveal();
     }
@@ -1142,7 +1006,7 @@ void Presentation::control(const std::string& line) {
     type(event);
   } else if (command == "state") {
     g_message("lock state: %s",
-              machine_.phase() == auth::LockPhase::Unlocked ? "unlocked" : "locked");
+              !core_.locked() ? "unlocked" : "locked");
   } else if (command == "quit") {
     loop_.quit();
   }
