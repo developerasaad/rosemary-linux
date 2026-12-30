@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "../Graphics/CpuTime.h"
+#include "../Graphics/Screenshot.h"
 #include "FakeGreetd.h"
 #include "Foundation/MainLoop.h"
 #include "Graphics/Display.h"
@@ -44,6 +45,7 @@ struct Picture {
   double red = 0;         // the application behind the lock
   double black = 0;       // the compositor's background while locked
   double background = 0;  // the access screen's own
+  int uncovered = -1;     // see testing_support::uncoveredPixels
 };
 
 std::string environment(const char* name) {
@@ -81,6 +83,7 @@ Picture screenshot() {
   gsize black = 0;
   gsize background = 0;
   const auto* data = reinterpret_cast<const unsigned char*>(contents) + start;
+  picture.uncovered = testing_support::uncoveredPixels(data, width, height);
   for (gsize i = 0; i < pixels; ++i) {
     const unsigned char* rgb = data + i * 3;
     if (rgb[0] > 200 && rgb[1] < 50 && rgb[2] < 50) {
@@ -210,16 +213,19 @@ TEST_F(CompositorTest, UnlocksOnlyWithThePassword) {
   service->lockSignal();
   ASSERT_TRUE(waitFor([&] { return service->surface().lit() && showsLockScreen(); }));
   EXPECT_EQ(service->phase(), LockPhase::Locked);
+  EXPECT_EQ(screenshot().uncovered, 0) << "lock screen";
 
   type(service->surface(), "wrong");
   EXPECT_EQ(service->phase(), LockPhase::Authenticating);
   ASSERT_TRUE(waitFor([&] { return service->phase() == LockPhase::Locked; }));
   EXPECT_EQ(service->surface().screen().message(), "Wrong password");
   EXPECT_TRUE(showsLockScreen());
+  EXPECT_EQ(screenshot().uncovered, 0) << "lock screen, repainted";
 
   type(service->surface(), environment("VEYRUNE_TEST_PASSWORD"));
   ASSERT_TRUE(waitFor([&] { return service->phase() == LockPhase::Unlocked; }));
   EXPECT_TRUE(waitFor([] { return screenshot().red > 0.9; }));
+  EXPECT_EQ(screenshot().uncovered, 0) << "application after unlock";
   EXPECT_FALSE(std::filesystem::exists(marker));
 }
 
@@ -327,6 +333,7 @@ TEST_F(CompositorTest, TheGreeterHandsThePasswordToGreetd) {
   Greeter& greeter = *created.value();
   ASSERT_TRUE(waitFor([&] { return showsLockScreen(); }));
   EXPECT_LT(testing_support::cpuMilliseconds([&] { runFor(seconds(3)); }), 300) << "idle";
+  EXPECT_EQ(screenshot().uncovered, 0) << "greeter";
 
   // The power key turns the display off and on again.
   ui::KeyEvent power;

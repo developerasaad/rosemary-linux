@@ -32,6 +32,7 @@ namespace {
 using std::chrono::milliseconds;
 using std::chrono::seconds;
 using testing_support::outputColor;
+using testing_support::outputUncoveredPixels;
 
 constexpr const char* kAppId = "org.veyrune.TestWindow";
 constexpr const char* kDesktopId = "org.veyrune.TestWindow.desktop";
@@ -229,6 +230,29 @@ TEST_F(CompositorTest, LaunchesFromHomeAndFitsTheWindowBetweenTheBars) {
   EXPECT_EQ(outputColor(3, 3), background());
   EXPECT_EQ(outputColor(3, kHeight - 3), background());
   // Also closes the window that the shell launched.
+  closeFromSwitcher();
+}
+
+// A thin line along the right or bottom edge would be a pixel that no surface
+// draws.
+TEST_F(CompositorTest, CoversTheScreenToItsLastColumnAndRow) {
+  start();
+  ASSERT_TRUE(waitFor([] { return showsHome(); }));
+  EXPECT_EQ(outputUncoveredPixels(), 0) << "home";
+  openWindow();
+  ASSERT_TRUE(waitFor([] { return showsWindow(); }));
+  EXPECT_EQ(outputUncoveredPixels(), 0) << "maximized window";
+  swipeHome();
+  ASSERT_TRUE(waitFor([] { return showsHome(); }));
+  EXPECT_EQ(outputUncoveredPixels(), 0) << "home over the window";
+
+  holdForSwitcher();
+  TaskCard* found = card();
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(outputUncoveredPixels(), 0) << "switcher";
+  tap(shell->switcherWindow(), *found);
+  ASSERT_TRUE(waitFor([] { return showsWindow(); }));
+  EXPECT_EQ(outputUncoveredPixels(), 0) << "window after the switcher";
   closeFromSwitcher();
 }
 
