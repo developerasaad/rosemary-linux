@@ -42,7 +42,12 @@ constexpr int kHeight = 872;
 class CompositorTest : public testing::Test {
  protected:
   void SetUp() override {
+    // GTestDBus unsets the runtime directory, which holds the compositor's socket.
+    const char* runtime = g_getenv("XDG_RUNTIME_DIR");
+    ASSERT_NE(runtime, nullptr) << "set by compositor.sh";
+    const std::string directory = runtime;
     services::test::usePrivateBus();
+    g_setenv("XDG_RUNTIME_DIR", directory.c_str(), TRUE);
     // An application to launch, before anything reads the data directories.
     const std::filesystem::path data = std::filesystem::path(g_get_tmp_dir()) / "veyrune-shell";
     std::filesystem::create_directories(data / "applications");
