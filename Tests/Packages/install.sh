@@ -27,7 +27,10 @@ if grep -xE 'phosh.*|gdm3|sddm|lightdm|lxdm|xdm|nodm|slim|cutefish-dm|gnome-shel
 fi
 echo "with recommended packages: $(wc -l </tmp/planned) packages"
 
-if ! apt-get -y --no-install-recommends install /build/deb/*.deb >/tmp/install.log 2>&1; then
+# The device package replaces configuration that initramfs-tools generates, as the
+# image build and a first deployment also tell dpkg.
+if ! apt-get -y --no-install-recommends -o Dpkg::Options::=--force-confnew install /build/deb/*.deb \
+  >/tmp/install.log 2>&1; then
   tail -n 60 /tmp/install.log >&2
   fail "installation"
 fi

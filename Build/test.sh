@@ -34,11 +34,12 @@ dpkg-deb -x "$device" "$w/build/device"
 # hides.
 #
 # The session and the shell are their packages, with a test user whose password PAM
-# checks, and a PAM service that is broken on purpose.
+# checks, and a PAM service that is broken on purpose. The device package replaces
+# configuration that initramfs-tools generates.
 in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE main' \
     >/etc/apt/sources.list.d/sources.list
   apt-get -qq update
-  apt-get -y --no-install-recommends install python3 python3-hypothesis git \
+  apt-get -y --no-install-recommends -o Dpkg::Options::=--force-confnew install python3 python3-hypothesis git \
     clang-19 lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev \
     libegl-dev libfontconfig-dev libfreetype-dev libgles-dev libharfbuzz-dev libicu-dev \
     libjpeg62-turbo-dev libpng-dev libwayland-dev libxkbcommon-dev wayland-protocols zlib1g-dev \
