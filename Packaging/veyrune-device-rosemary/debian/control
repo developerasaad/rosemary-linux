@@ -13,7 +13,7 @@ Architecture: all
 Depends: alsa-ucm-conf, initramfs-tools, mkbootimg, network-manager, systemd, udev, ${misc:Depends}
 Replaces: rosemary-device
 Conflicts: rosemary-device
-Provides: rosemary-device
+Provides: rosemary-device, veyrune-device
 Description: Redmi Note 10S (rosemary) device support
  Boot image update, kernel command line, initramfs hooks, USB network gadget,
  Wi-Fi start, power key policy and the ALSA use-case profile.

@@ -128,6 +128,8 @@ jobs:
           key: ${{ steps.skia-key.outputs.skia }}
           fail-on-cache-miss: true
       - run: Build/Packages/build.sh
+      - name: Installation of the packages
+        run: Build/test-packages.sh
       - name: Tests in the build root
         run: Build/test.sh
       # Screens rendered by the tests, to review the look before it is on a phone.

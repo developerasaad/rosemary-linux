@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: veyrune-shell
+Section: x11
+Priority: optional
+Maintainer: Veyrune <root@localhost>
+Build-Depends: debhelper-compat (= 13), clang-19, cmake, lld-19, ninja-build, pkgconf,
+ libegl-dev, libfontconfig-dev, libfreetype-dev, libgles-dev, libglib2.0-dev,
+ libharfbuzz-dev, libicu-dev, libjpeg62-turbo-dev, libjson-glib-dev, libnm-dev,
+ libpam0g-dev, libpng-dev, libpolkit-agent-1-dev, libpulse-dev, librsvg2-dev,
+ libwayland-dev, libxkbcommon-dev, wayland-protocols, zlib1g-dev
+Rules-Requires-Root: no
+Standards-Version: 4.7.2
+
+Package: veyrune-shell
+Architecture: any
+# The linked libraries come from shlibs. The rest is needed at run time only: the
+# EGL driver, the font, the icons and the services behind the indicators.
+Depends: ${shlibs:Depends}, ${misc:Depends}, fonts-inter, libegl-mesa0,
+ libgl1-mesa-dri, network-manager, pipewire-pulse | pulseaudio, polkitd, upower,
+ veyrune-vetrio, wireplumber
+Recommends: bluez, fonts-noto-core
+Description: Veyrune phone shell
+ Home screen, status and gesture bars, application switcher, control center,
+ notification banners and authentication prompts. The Veyrune session starts it.

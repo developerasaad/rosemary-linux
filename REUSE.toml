@@ -12,6 +12,8 @@ path = [
     "Devices/Xiaomi/Rosemary/Configuration/etc/hostname",
     "Devices/Xiaomi/Rosemary/Configuration/etc/rosemary/cmdline",
     "Packaging/veyrune-device-rosemary/debian/source/format",
+    "Packaging/veyrune-session/debian/source/format",
+    "Packaging/veyrune-shell/debian/source/format",
     "Packaging/veyrune-vetrio/debian/source/format",
 ]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Asaad Khan"

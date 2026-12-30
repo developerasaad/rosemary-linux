@@ -72,6 +72,9 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 | `tools/audio-ucm/` of the pinned kernel tree | the ALSA use-case profile in `veyrune-device-rosemary`, changed by patch `0003` | GPL-2.0-only WITH Linux-syscall-note, from the tree's `COPYING`; the files carry no notice |
 | Phoc `0.46.0` | the `phoc` package, changed by `Build/Dependencies/Phoc/session-lock.patch` | GPL-3.0-or-later |
 
+`veyrune-shell` and `veyrune-session` link Skia statically and hold code generated
+from `wlr-protocols`; their `copyright` files carry the notices.
+
 ## Vetrio icons
 
 `veyrune-vetrio` holds unchanged files of the pinned release: the application,

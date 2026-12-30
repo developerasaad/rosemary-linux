@@ -73,4 +73,21 @@ if [ "$name" = veyrune-vetrio ]; then
   echo "$name: $(wc -l <"$assets/SHA256SUMS") icons, $(du -sk "$assets" | cut -f1) KiB installed," \
     "$(stat -c %s "$deb") bytes packaged"
 fi
+if [ "$name" = veyrune-shell ] || [ "$name" = veyrune-session ]; then
+  [ -n "$(awk -v p="./usr/libexec/veyrune/$name" '$6 == p' <<<"$list")" ] || fail "$name is missing"
+  [ -s <(dpkg-deb --fsys-tarfile "$deb" | tar -xO "./usr/share/doc/$name/copyright") ] ||
+    fail "copyright is missing"
+  # What the binary links, as shlibs found it, and what it needs at run time only.
+  needs="libc6 libegl-mesa0 libgl1-mesa-dri fonts-inter"
+  if [ "$name" = veyrune-shell ]; then
+    needs+=" libnm0 libpulse0 libpulse-mainloop-glib0 libpolkit-agent-1-0 librsvg2-2"
+    needs+=" upower polkitd veyrune-vetrio"
+  else
+    needs+=" libpam0g phoc greetd squeekboard xwayland xdg-desktop-portal-gtk"
+  fi
+  depends=$(dpkg-deb -f "$deb" Depends | tr ',|' '\n\n' | awk '{print $1}')
+  for package in $needs; do
+    grep -qxF "$package" <<<"$depends" || fail "does not depend on $package"
+  done
+fi
 echo "OK: ${deb##*/}"

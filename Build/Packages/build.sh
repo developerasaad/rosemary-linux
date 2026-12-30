@@ -12,11 +12,16 @@
 CACHE=$TMP/cache/packages
 device=${DEVICE_DIR#"$ROOT"/}
 
+# What the C++ packages are built from, besides their own packaging.
+USERSPACE=(CMakeLists.txt Toolchain System Build/Dependencies/Skia
+  Build/Dependencies/WlrProtocols LICENSE)
 # name, the script that stages its source tree, and the paths it is built from.
 PACKAGES=(
   "veyrune-device-$DEVICE_CODENAME device.sh Packaging/veyrune-device-$DEVICE_CODENAME $device/Configuration $device/Device.toml $KERNEL_SOURCE"
   "phoc phoc.sh Build/Dependencies/Phoc"
   "veyrune-vetrio vetrio.sh Packaging/veyrune-vetrio Resources/Vetrio.lock"
+  "veyrune-shell userspace.sh Packaging/veyrune-shell ${USERSPACE[*]}"
+  "veyrune-session userspace.sh Packaging/veyrune-session ${USERSPACE[*]}"
 )
 # Inputs of every package: the builder and the build root. The snapshot timestamp
 # in Toolchain/Sysroots fixes all dependency versions.
@@ -52,7 +57,7 @@ for i in "${!PACKAGES[@]}"; do
     w=$PKG_BUILD/$name
     discard "$w"
     mkdir -p "$w/build"
-    "$ROOT/Build/Packages/$stage" "$w/build/source"
+    "$ROOT/Build/Packages/$stage" "$w/build/source" "$name"
     echo "::group::build $name"
     in_overlay "$w" "apt-get -qq update
       cd /build/source

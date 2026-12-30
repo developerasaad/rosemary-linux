@@ -24,6 +24,7 @@ stop_listeners() {
 cleanup() {
   stop_listeners
   ! mountpoint -q "$T/proc" || sudo umount "$T/proc"
+  ! mountpoint -q "$P/proc" || sudo umount "$P/proc"
   sudo rm -rf --one-file-system -- "$W"
 }
 trap cleanup EXIT
@@ -146,6 +147,23 @@ check [ "$(sudo stat -c %a "$P/usr/lib/firmware/$first")" = 644 ]
 check sudo grep -q '^tester:\$6\$' "$P/etc/shadow"
 check sudo test -e "$P/root/rebooted"
 
+# Without --boot, Deploy.sh installs only what it is given, so the Debian packages
+# that the new ones need are installed first, from the list in its refusal.
+case="Debian dependencies are installed before the deployment"
+sudo cp --remove-destination /etc/resolv.conf "$P/etc/resolv.conf"
+# No service starts in the stand-in, as none is started by the phone's installation.
+printf '#!/bin/sh\nexit 101\n' | sudo tee "$P/usr/sbin/policy-rc.d" >/dev/null
+sudo chmod 755 "$P/usr/sbin/policy-rc.d"
+sudo mount -t proc proc "$P/proc"
+in_phone apt-get -qq update >"$W/out" 2>&1 || fail "apt-get update"
+run "$ROOT/Installer/Deploy.sh" "$packages"
+check [ "$status" -ne 0 ]
+said "the plan can rebuild the boot image: "
+read -ra needed <<<"$(sed -n 's/^the plan can rebuild the boot image: //p' "$W/out")"
+in_phone DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "${needed[@]}" >"$W/out" 2>&1 ||
+  fail "installing ${needed[*]}"
+sudo umount "$P/proc"
+sudo rm "$P/usr/sbin/policy-rc.d"
 # The state of the phone this replaces: device files copied by hand, owned by no
 # package and differing from the new ones.
 case="hand-copied state"
@@ -192,6 +210,9 @@ run "$ROOT/Installer/Deploy.sh" "$packages" --apply --remove breaker
 check [ "$status" -eq 0 ]
 check [ "$(in_phone dpkg-query -W -f '${db:Status-Abbrev}' "veyrune-device-$DEVICE_CODENAME")" = "ii " ]
 check [ -z "$(in_phone dpkg --verify "veyrune-device-$DEVICE_CODENAME")" ]
+for package in phoc veyrune-vetrio veyrune-shell veyrune-session; do
+  check [ "$(in_phone dpkg-query -W -f '${db:Status-Abbrev}' "$package")" = "ii " ]
+done
 check sudo cmp "$P/etc/rosemary/cmdline" "$configuration/etc/rosemary/cmdline"
 check [ "$(sudo sha256sum "$P/dev/disk/by-partlabel/boot_a")" = "$boot_before" ]
 snapshot=$(ls -d "$VEYRUNE_PRIVATE"/recovery/snapshots/*)

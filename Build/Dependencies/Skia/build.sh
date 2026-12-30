@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # build.sh [key]: build the pinned Skia statically in the Debian build root into
-# .temporary/cache/skia: lib/*.a and the headers below include/, modules/ and
-# src/. A cached build of the same inputs is kept. "key" only prints the cache
+# .temporary/cache/skia: lib/*.a, the headers below include/, modules/ and src/,
+# and Skia's LICENSE. A cached build of the same inputs is kept. "key" only prints the cache
 # key. Fetching follows cutefish-toolkit's scripts/fetch-skia.sh.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/../../common.sh"
@@ -61,7 +61,7 @@ in_overlay "$w" "apt-get -qq update
   find include modules src -name '*.h' -exec cp --parents -t /build/dist {} +"
 rm -rf -- "${dist:?}"
 mkdir -p "$dist"
-cp -r "$w/build/dist/." "$w/build/SYSROOT" "$dist/"
+cp -r "$w/build/dist/." "$w/build/SYSROOT" "$src/LICENSE" "$dist/"
 echo "Skia $SKIA_COMMIT ($SKIA_BRANCH), Debian snapshot $DEBIAN_SNAPSHOT," \
   "sysroot sha256:$(sha256sum < "$dist/SYSROOT" | cut -d' ' -f1)" > "$dist/SOURCES"
 echo "$hash" > "$dist/.key"

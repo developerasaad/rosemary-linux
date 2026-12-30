@@ -38,7 +38,7 @@ natively on arm64, from the scripts in `Build/`:
 |---|---|
 | `checks` | formatting (`.clang-format` for C++), shell lint, device boundary, private files, action pins |
 | `kernel` | kernel package, DTB and config; cached on its inputs |
-| `packages` | device support, compositor and icon packages from a Debian snapshot, cached on their inputs, the tests, and the C++ build (`CMakeLists.txt`) with its tests |
+| `packages` | device support, compositor, icon, shell and session packages from a Debian snapshot, cached on their inputs; their installation into a clean root; the tests, and the C++ build (`CMakeLists.txt`) with its tests |
 | `image` | root file system; `boot.img`, `userdata.img` and `testboot.img`; checks of the images and the Installer |
 | `publish` | a GitHub release, only for a manual run with `release` set |
 
@@ -47,7 +47,7 @@ A successful run has two artifacts, each with `SHA256SUMS`, `SOURCES` and
 
 | Artifact | Contents |
 |---|---|
-| `veyrune-packages` | kernel and device packages, kernel config, DTB, package manifest |
+| `veyrune-packages` | kernel, device, `phoc`, `veyrune-vetrio`, `veyrune-shell` and `veyrune-session` packages, kernel config, DTB, package manifest |
 | `veyrune-image` | `boot.img`, `userdata.img` (Android sparse ext4), `testboot.img`, `Firmware.list` |
 
 The images hold the Debian base with kernel and device support, without a
@@ -75,6 +75,26 @@ not declared with `--remove NAME` stops the deployment (`rosemary-device`, which
 the device package replaces, is declared). The first installation of the device
 package takes over files that were copied to the phone by hand and replaces their
 contents; later upgrades keep locally modified configuration. Nothing is rebooted.
+
+Without `--boot`, a plan that installs anything not in the artifact also stops,
+since such a package could rebuild the boot image, and the message lists those
+packages. When the new packages need Debian packages that the phone lacks, check
+and install them first, then deploy again:
+
+    apt-get -s install --no-remove NAMES      # on the phone: read the plan
+    apt-get install --no-remove NAMES
+
+### Start the Veyrune session
+
+Installing the packages changes neither the running nor the default session. On
+the phone:
+
+    sudo veyrune-session-select try veyrune       # until the next reboot
+    sudo veyrune-session-select try cutefish      # back, for example over SSH
+    sudo veyrune-session-select default veyrune   # also at boot
+
+`try` stops the other display manager, which ends its session and the
+applications in it.
 
 `Installer/Snapshot.sh out/packages` saves a snapshot on its own, under
 `private/recovery/snapshots/`, with the restore commands in `RESTORE.txt`.
