@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Run by greetd as _greetd: the login screen in a compositor of its own, which
+# ends with the greeter.
+export XDG_CURRENT_DESKTOP=Veyrune
+exec phoc -C /etc/veyrune/phoc.ini -E "/usr/libexec/veyrune/veyrune-session --greeter"

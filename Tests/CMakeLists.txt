@@ -62,6 +62,29 @@ target_link_libraries(interface_tests
 gtest_discover_tests(interface_tests
   PROPERTIES TIMEOUT 60 ENVIRONMENT "VEYRUNE_GALLERY_DIR=${VEYRUNE_GALLERY_DIR}")
 
+# The session: the lock state machine and greetd's protocol, then the screens,
+# which add to the reference images.
+pkg_check_modules(JsonGlib REQUIRED IMPORTED_TARGET json-glib-1.0)
+veyrune_add_test(session_tests
+  Session/GreetdTest.cpp
+  Session/LockMachineTest.cpp
+  LIBRARIES Veyrune::Session PkgConfig::JsonGlib)
+add_executable(session_screen_tests Session/ScreenTest.cpp)
+target_link_libraries(session_screen_tests
+  PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Session PkgConfig::Png)
+gtest_discover_tests(session_screen_tests
+  PROPERTIES TIMEOUT 60 ENVIRONMENT "VEYRUNE_GALLERY_DIR=${VEYRUNE_GALLERY_DIR}")
+# PAM as the unprivileged user of Build/test.sh.
+add_executable(session_pam_tests Session/PamTest.cpp)
+target_link_libraries(session_pam_tests PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Session)
+add_test(NAME session_pam
+  COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Session/pam.sh" $<TARGET_FILE:session_pam_tests>)
+set_tests_properties(session_pam PROPERTIES TIMEOUT 120)
+# Under the patched phoc, which Build/test.sh runs with Session/compositor.sh.
+add_executable(session_compositor_tests Session/CompositorTest.cpp)
+target_link_libraries(session_compositor_tests
+  PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Session PkgConfig::JsonGlib PkgConfig::GIO)
+
 # The smoke test plays the input method with wlroots' copy of the protocol, which
 # wayland-protocols does not include.
 set(VEYRUNE_INPUT_METHOD_XML "" CACHE FILEPATH "input-method-unstable-v2.xml of wlroots")

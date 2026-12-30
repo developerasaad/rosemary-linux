@@ -8,13 +8,12 @@
 
 #include <glib.h>
 #include <gtest/gtest.h>
-#include <png.h>
 
-#include <cstdint>
 #include <string>
 #include <vector>
 
 #include "Harness.h"
+#include "Png.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"
 
@@ -55,23 +54,6 @@ TEST_F(Screens, GiveEveryControlALargeEnoughTouchTarget) {
   }
 }
 
-bool writePng(const std::string& path, SkSurface& surface) {
-  const int width = surface.width();
-  const int height = surface.height();
-  std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) *
-                                   static_cast<std::size_t>(height) * 4);
-  const auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
-  if (!surface.readPixels(info, pixels.data(), static_cast<std::size_t>(width) * 4, 0, 0)) {
-    return false;
-  }
-  png_image image = {};
-  image.version = PNG_IMAGE_VERSION;
-  image.width = static_cast<png_uint_32>(width);
-  image.height = static_cast<png_uint_32>(height);
-  image.format = PNG_FORMAT_RGBA;
-  return png_image_write_to_file(&image, path.c_str(), 0, pixels.data(), width * 4, nullptr) != 0;
-}
-
 TEST_F(Screens, RenderReferenceImages) {
   const char* wanted = g_getenv("VEYRUNE_GALLERY_DIR");
   const std::string directory = wanted ? wanted : testing::TempDir();
@@ -92,7 +74,7 @@ TEST_F(Screens, RenderReferenceImages) {
       canvas.clear(SK_ColorTRANSPARENT);
       canvas.scale(kScale, kScale);
       scene->paint(canvas);
-      EXPECT_TRUE(writePng(directory + "/" + name + ".png", *surface));
+      EXPECT_TRUE(testing_support::writePng(directory + "/" + name + ".png", *surface));
     }
   }
 }

@@ -17,6 +17,7 @@ userspace.
 | `Base/Packages/` | packages of the Debian base system |
 | `System/Foundation/` | shared C++: errors, resource ownership, GLib main loop |
 | `System/Services/` | one object per system service: network, audio, power, display, Bluetooth, login, applications, notifications, authentication, on-screen keyboard |
+| `System/Session/` | lock screen, idle and power key, the greetd login screen, the user target and `veyrune-session-select` |
 | `System/Icons/` | icon resolution: the application's own icon, else Vetrio's; decoding off the render thread and a bounded cache |
 | `Resources/` | pin of the Vetrio release |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |

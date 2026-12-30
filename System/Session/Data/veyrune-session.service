@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+
+[Unit]
+Description=Veyrune lock screen, idle and power key
+PartOf=veyrune-session.target
+After=graphical-session-pre.target
+# The session may be locked with only a restarted process able to unlock it, so
+# restarts are never given up.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/veyrune/veyrune-session
+Restart=always
+RestartSec=200ms
+RestartSteps=5
+RestartMaxDelaySec=10s
+# The compositor is gone.
+RestartPreventExitStatus=69

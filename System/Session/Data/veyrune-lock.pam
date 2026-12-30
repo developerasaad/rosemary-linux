@@ -1,0 +1,7 @@
+#%PAM-1.0
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The PAM service of the lock screen, installed as /etc/pam.d/veyrune-lock.
+@include common-auth
+@include common-account

@@ -1,0 +1,67 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# veyrune-session-select try|default veyrune|cutefish
+#
+# try switches the graphical session now and until the next reboot; default also
+# makes it the one that starts at boot. SSH does not depend on either, so a
+# session that fails can be left with: sudo veyrune-session-select try cutefish
+set -eu
+
+usage() {
+  echo "usage: veyrune-session-select try|default veyrune|cutefish" >&2
+  exit 2
+}
+fail() {
+  echo "veyrune-session-select: $*" >&2
+  exit 1
+}
+installed() { [ "$(systemctl show --property=LoadState --value "$1")" = loaded ]; }
+running() { systemctl is-active --quiet "$1"; }
+
+[ $# -eq 2 ] || usage
+mode=$1 session=$2
+case $mode in
+  try | default) ;;
+  *) usage ;;
+esac
+case $session in
+  veyrune) unit=greetd.service other=cutefish-dm.service ;;
+  cutefish) unit=cutefish-dm.service other=greetd.service ;;
+  *) usage ;;
+esac
+[ "$(id -u)" = 0 ] || fail "run it with sudo"
+installed "$unit" || fail "$unit is not installed"
+if [ "$session" = veyrune ]; then
+  case $(systemctl show --property=ExecStart --value "$unit") in
+    */etc/veyrune/greetd.toml*) ;;
+    *) fail "greetd is not set up for Veyrune; is veyrune-session installed?" ;;
+  esac
+fi
+
+if ! running "$unit"; then
+  # Stopping the display manager ends its session, and with it a terminal that
+  # this runs in; the switch must still finish.
+  trap '' HUP PIPE TERM
+  was_running=
+  if running "$other"; then
+    was_running=$other
+    systemctl stop "$other"
+  fi
+  if ! systemctl start "$unit" || ! running "$unit"; then
+    [ -z "$was_running" ] || systemctl start "$was_running"
+    fail "$unit did not start${was_running:+; restarted $was_running}"
+  fi
+fi
+
+# Only a session that started becomes the default.
+if [ "$mode" = default ]; then
+  if installed "$other"; then
+    systemctl disable "$other"
+  fi
+  systemctl enable --force "$unit"
+  echo "$session is the default session" || true
+else
+  echo "$session runs until the next reboot" || true
+fi

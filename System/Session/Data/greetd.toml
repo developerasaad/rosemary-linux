@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# greetd for Veyrune; greetd.service reads it instead of /etc/greetd/config.toml.
+# There is no initial_session, so every start asks for the password.
+[terminal]
+vt = 7
+
+[default_session]
+command = "/usr/libexec/veyrune/veyrune-greeter-session"
+user = "_greetd"

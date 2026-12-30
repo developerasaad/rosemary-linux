@@ -1,0 +1,23 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Run by greetd as the user after login: the compositor, with the user services of
+# veyrune-session.target while it runs.
+set -u
+
+export XDG_CURRENT_DESKTOP=Veyrune XDG_SESSION_DESKTOP=veyrune XDG_SESSION_TYPE=wayland
+
+# Services left over from an earlier session would run against its compositor.
+systemctl --user stop veyrune-session.target graphical-session.target
+systemctl --user reset-failed veyrune-session.service veyrune-shell.service 2>/dev/null
+# The password was just checked, so an earlier locked state is over.
+rm -f -- "${XDG_RUNTIME_DIR:?}/veyrune/session-locked"
+
+phoc -C /etc/veyrune/phoc.ini -E /usr/libexec/veyrune/veyrune-session-services
+status=$?
+
+systemctl --user stop veyrune-session.target graphical-session.target
+systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP \
+  XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_SESSION_ID
+exit "$status"

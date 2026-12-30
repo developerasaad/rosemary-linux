@@ -22,6 +22,7 @@ include(Build/Dependencies/Skia/Skia.cmake)
 add_subdirectory(System/Graphics)
 add_subdirectory(System/Interface)
 add_subdirectory(System/Icons)
+add_subdirectory(System/Session)
 
 include(CTest)
 if(BUILD_TESTING)
