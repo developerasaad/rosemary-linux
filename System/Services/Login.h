@@ -34,6 +34,12 @@ class Login {
 
   // logind asks for the session to be locked, for example after lock().
   Signal& lockRequested();
+  // Has logind wait before it suspends until releaseSleepDelay(), so that the
+  // session can be locked first. The delay is taken again after each resume.
+  void delaySleep();
+  // logind is about to suspend. Only signalled after delaySleep().
+  Signal& sleepRequested();
+  void releaseSleepDelay();
 
   void lock(Completion done);
   void powerOff(Completion done);

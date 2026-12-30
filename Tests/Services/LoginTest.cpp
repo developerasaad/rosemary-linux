@@ -63,6 +63,34 @@ TEST(Login, LocksPowersOffAndRestartsThroughLogind) {
   EXPECT_TRUE(waitFor([&] { return login.state() == LoginState{true, true, "c1"}; }));
 }
 
+TEST(Login, DelaysSleepUntilReleased) {
+  usePrivateBus();
+  auto mock = logind();
+  mock->addMethod(kPath, kManager, "Inhibit", "ssss", "h",
+                  "import os\n"
+                  "read, write = os.pipe()\n"
+                  "ret = dbus.types.UnixFd(write)\n"
+                  "os.close(write)\n"
+                  "os.close(read)\n");
+  Login login("c1");
+  int sleeps = 0;
+  const auto subscription = login.sleepRequested().connect([&] { ++sleeps; });
+  login.delaySleep();
+  ASSERT_TRUE(waitFor([&] { return mock->calls(kPath, "Inhibit") == 1; }));
+  const auto prepare = [&](bool starting) {
+    mock->mock(kPath, "EmitSignal",
+               g_variant_new_parsed("('org.freedesktop.login1.Manager', 'PrepareForSleep', 'b',"
+                                    " [<%b>])",
+                                    starting ? TRUE : FALSE));
+  };
+  prepare(true);
+  ASSERT_TRUE(waitFor([&] { return sleeps == 1; }));
+  login.releaseSleepDelay();
+  // The delay is taken again after resume.
+  prepare(false);
+  EXPECT_TRUE(waitFor([&] { return mock->calls(kPath, "Inhibit") == 2; }));
+}
+
 TEST(Login, FindsTheGraphicalSessionOfTheUser) {
   usePrivateBus();
   auto mock = logind();

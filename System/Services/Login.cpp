@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Services/Login.h"
 
+#include <gio/gunixfdlist.h>
 #include <unistd.h>
 
 #include <cstdlib>
 
+#include "Foundation/UniqueFd.h"
 #include "Services/Gio.h"
 
 namespace veyrune::services {
@@ -29,14 +31,81 @@ struct Login::Impl {
   LoginState next;
   Signal changed;
   Signal lockRequested;
+  Signal sleepRequested;
   foundation::GObjectPtr<GDBusConnection> bus;
   guint lockSubscription = 0;
+  guint sleepSubscription = 0;
+  bool delaying = false;            // delaySleep() was called
+  bool takingDelay = false;         // the inhibitor is being asked for
+  foundation::UniqueFd inhibitor;  // logind waits while it is open
   int pending = 0;
   std::unique_ptr<Cancellable> queries;  // of the running logind
   std::unique_ptr<NameWatch> watch;
   Cancellable cancellable;
 
-  ~Impl() { unsubscribe(); }
+  ~Impl() {
+    unsubscribe();
+    unsubscribeSleep();
+  }
+
+  void unsubscribeSleep() {
+    if (sleepSubscription != 0) {
+      g_dbus_connection_signal_unsubscribe(bus.get(), sleepSubscription);
+      sleepSubscription = 0;
+    }
+  }
+
+  void watchSleep() {
+    unsubscribeSleep();
+    sleepSubscription = g_dbus_connection_signal_subscribe(
+        bus.get(), kName, kManager, "PrepareForSleep", kPath, nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*,
+           GVariant* parameters, gpointer data) {
+          Impl* self = static_cast<Impl*>(data);
+          if (!g_variant_is_of_type(parameters, G_VARIANT_TYPE("(b)"))) {
+            return;
+          }
+          gboolean starting = FALSE;
+          g_variant_get(parameters, "(b)", &starting);
+          if (starting) {
+            self->sleepRequested.emit();
+          } else {
+            self->takeDelay();
+          }
+        },
+        this, nullptr);
+    takeDelay();
+  }
+
+  void takeDelay() {
+    if (inhibitor || takingDelay) {
+      return;
+    }
+    takingDelay = true;
+    g_dbus_connection_call_with_unix_fd_list(
+        bus.get(), kName, kPath, kManager, "Inhibit",
+        g_variant_new("(ssss)", "sleep", "Veyrune", "Lock the screen before sleep", "delay"),
+        G_VARIANT_TYPE("(h)"), G_DBUS_CALL_FLAGS_NONE, -1, nullptr, queries->get(), finishAsync,
+        pendingAsync(queries->get(), [this](GObject* object, GAsyncResult* result) {
+          takingDelay = false;
+          GError* error = nullptr;
+          GUnixFDList* list = nullptr;
+          const foundation::GVariantPtr reply(g_dbus_connection_call_with_unix_fd_list_finish(
+              G_DBUS_CONNECTION(object), &list, result, &error));
+          const foundation::GObjectPtr<GUnixFDList> fds(list);
+          if (reply && fds) {
+            gint32 index = 0;
+            g_variant_get(reply.get(), "(h)", &index);
+            inhibitor.reset(g_unix_fd_list_get(fds.get(), index, &error));
+          }
+          if (!inhibitor) {
+            const foundation::GErrorPtr owned(error);
+            g_warning("login: cannot delay sleep: %s", owned ? owned->message : "no descriptor");
+          } else {
+            g_clear_error(&error);
+          }
+        }));
+  }
 
   void unsubscribe() {
     if (lockSubscription != 0) {
@@ -62,6 +131,10 @@ struct Login::Impl {
     bus.reset(static_cast<GDBusConnection*>(g_object_ref(connection)));
     queries = std::make_unique<Cancellable>();
     next = {};
+    takingDelay = false;
+    if (delaying) {
+      watchSleep();
+    }
     pending = 3;
     can("CanPowerOff", &LoginState::canPowerOff);
     can("CanReboot", &LoginState::canRestart);
@@ -74,6 +147,8 @@ struct Login::Impl {
 
   void vanished() {
     unsubscribe();
+    unsubscribeSleep();
+    inhibitor.reset();
     queries.reset();
     path = kOwnSession;
     publish(std::nullopt);
@@ -194,6 +269,17 @@ const std::optional<LoginState>& Login::state() const { return impl_->state; }
 Signal& Login::changed() { return impl_->changed; }
 
 Signal& Login::lockRequested() { return impl_->lockRequested; }
+
+void Login::delaySleep() {
+  impl_->delaying = true;
+  if (impl_->queries) {
+    impl_->watchSleep();
+  }
+}
+
+Signal& Login::sleepRequested() { return impl_->sleepRequested; }
+
+void Login::releaseSleepDelay() { impl_->inhibitor.reset(); }
 
 void Login::lock(Completion done) {
   impl_->act(impl_->path.c_str(), kSession, "Lock", nullptr, std::move(done));
