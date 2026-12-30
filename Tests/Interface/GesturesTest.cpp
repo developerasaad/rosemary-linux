@@ -7,7 +7,6 @@
 
 #include <array>
 #include <cstddef>
-#include <iostream>
 #include <optional>
 #include <ostream>
 #include <vector>
@@ -134,18 +133,13 @@ class Trace {
   explicit Trace(EdgeSwipeRecognizer::Options options) : options_(options), edge_(options) {}
 
   void take(const Step& step) {
-    std::cerr << "take " << step << std::endl;
     now_ += Millis(step.elapsed * (step.pause ? 12 : 1));
     if (step.action == Action::Wait || step.action == Action::WaitForDeadline) {
       const std::optional<Millis> deadline = edge_.deadline();
       if (step.action == Action::WaitForDeadline && deadline && *deadline > now_) {
         now_ = *deadline;
       }
-      std::cerr << "advance" << std::endl;
-      const EdgeSwipe waited = edge_.advance(now_);
-      std::cerr << "check " << static_cast<int>(waited) << std::endl;
-      check(waited, owner_, nullptr);
-      std::cerr << "checked" << std::endl;
+      check(edge_.advance(now_), owner_, nullptr);
       return;
     }
     Finger& finger = fingers_.at(static_cast<std::size_t>(step.finger));
@@ -164,11 +158,7 @@ class Trace {
       event.position.offset(static_cast<float>(step.dx / scale),
                             static_cast<float>(step.dy / scale));
     }
-    std::cerr << "handle" << std::endl;
-    const EdgeSwipe result = edge_.handle(event);
-    std::cerr << "check " << static_cast<int>(result) << std::endl;
-    check(result, step.finger, &event);
-    std::cerr << "record" << std::endl;
+    check(edge_.handle(event), step.finger, &event);
     finger.position = event.position;
     finger.samples.push_back({event.time, event.position});
     if (finger.start.y() < options_.edgeTop &&
@@ -205,18 +195,19 @@ class Trace {
     if (result == EdgeSwipe::None) {
       return;
     }
-    std::cerr << "id " << id.value_or(-1) << " owner " << owner_.value_or(-1) << std::endl;
     // Only the followed touch has a result, and it has at most one.
     RC_ASSERT(id.has_value());
     RC_ASSERT(id == owner_);
     const Finger& finger = fingers_.at(static_cast<std::size_t>(*id));
     RC_ASSERT(finger.start.y() >= options_.edgeTop);
-    RC_ASSERT(event == nullptr || event->phase != TouchPhase::Cancel);
-    std::cerr << "start " << finger.start.y() << " top " << options_.edgeTop << " samples "
-              << finger.samples.size() << std::endl;
+    // RC_ASSERT evaluates both sides of || and &&, so a test for null is apart.
+    if (event != nullptr) {
+      RC_ASSERT(event->phase != TouchPhase::Cancel);
+    }
     if (result == EdgeSwipe::Home) {
       // Lifted past the threshold.
-      RC_ASSERT(event != nullptr && event->phase == TouchPhase::Up);
+      RC_ASSERT(event != nullptr);
+      RC_ASSERT(event->phase == TouchPhase::Up);
       RC_ASSERT(finger.start.y() - event->position.y() >= options_.threshold);
       ++homes_;
     } else {
@@ -224,18 +215,14 @@ class Trace {
       RC_ASSERT(!finger.samples.empty());
       const SkPoint last = finger.samples.back().position;
       RC_ASSERT(finger.start.y() - last.y() >= options_.threshold);
-      std::cerr << "last " << last.y() << " threshold " << options_.threshold << std::endl;
       const Millis since = (event != nullptr ? event->time : now_) - options_.hold;
       RC_ASSERT(finger.samples.front().time <= since);
-      std::cerr << "since " << since.count() << " front " << finger.samples.front().time.count()
-                << std::endl;
       for (auto sample = finger.samples.rbegin(); sample != finger.samples.rend(); ++sample) {
         RC_ASSERT(SkPoint::Distance(sample->position, last) <= 2 * options_.holdSlop + 0.01F);
         if (sample->time <= since) {
           break;  // where the finger was when the hold time began
         }
       }
-      std::cerr << "still" << std::endl;
       ++switchers_;
     }
     owner_.reset();
@@ -273,18 +260,13 @@ TEST(EdgeSwipe, BottomEdgeGesturesAreUnambiguous) {
   int switcherRuns = 0;
   int sweptElsewhereRuns = 0;
   EXPECT_TRUE(rc::check([&] {
-    std::cerr << "run" << std::endl;
     Trace trace({.edgeTop = static_cast<float>(*within(760, 861)),
                  .threshold = static_cast<float>(*within(16, 81)),
                  .holdSlop = static_cast<float>(*within(0, 17)),
                  .hold = Millis(*within(50, 401))});
-    std::cerr << "generate" << std::endl;
-    const std::vector<Step> events = *steps();
-    std::cerr << "generated " << events.size() << std::endl;
-    for (const Step& step : events) {
+    for (const Step& step : *steps()) {
       trace.take(step);
     }
-    std::cerr << "ran" << std::endl;
     homeRuns += trace.homes() > 0 ? 1 : 0;
     switcherRuns += trace.switchers() > 0 ? 1 : 0;
     sweptElsewhereRuns += trace.sweptElsewhere() ? 1 : 0;
