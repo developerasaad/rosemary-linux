@@ -22,6 +22,7 @@ foreach(xml IN ITEMS
     "${wayland_protocols}/stable/viewporter/viewporter.xml"
     "${wayland_protocols}/staging/fractional-scale/fractional-scale-v1.xml"
     "${wayland_protocols}/staging/ext-session-lock/ext-session-lock-v1.xml"
+    "${wayland_protocols}/unstable/text-input/text-input-unstable-v3.xml"
     "${layer_shell}")
   cmake_path(GET xml STEM name)
   set(header "${protocols_dir}/${name}-client-protocol.h")

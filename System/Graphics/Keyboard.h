@@ -26,6 +26,9 @@ class Keyboard {
   // The event of an evdev key code, nullopt before a keymap arrived.
   std::optional<KeyEvent> translate(std::uint32_t code, bool pressed) const;
 
+  // Whether holding the key of an evdev key code repeats it.
+  bool repeats(std::uint32_t code) const;
+
  private:
   foundation::Handle<xkb_context, xkb_context_unref> context_;
   foundation::Handle<xkb_keymap, xkb_keymap_unref> keymap_;

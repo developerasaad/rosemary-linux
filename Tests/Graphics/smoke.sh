@@ -2,9 +2,9 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# smoke.sh CLIENT: run the graphics smoke test under a headless sway, with EGL on
-# Mesa's software rasteriser and then with VEYRUNE_RENDERER=software, and check
-# that a failing EGL is reported.
+# smoke.sh CLIENT: run a smoke test under a headless sway, with EGL on Mesa's
+# software rasteriser and then with VEYRUNE_RENDERER=software. A client with
+# GraphicsFailure tests is also run to check that a failing EGL is reported.
 set -eu
 client=$1
 config=$(dirname "$0")/sway.conf
@@ -42,12 +42,14 @@ run() {
 }
 
 echo "== EGL"
-run '--gtest_filter=Graphics.*'
+run '--gtest_filter=-GraphicsFailure.*'
 echo "== software"
 export VEYRUNE_RENDERER=software
-run '--gtest_filter=Graphics.*'
+run '--gtest_filter=-GraphicsFailure.*'
 grep -q 'software rendering is active' "$runtime/client.log"
 unset VEYRUNE_RENDERER
-echo "== no EGL"
-export __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent
-run '--gtest_filter=GraphicsFailure.*'
+if "$client" --gtest_list_tests | grep -q '^GraphicsFailure\.'; then
+  echo "== no EGL"
+  export __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent
+  run '--gtest_filter=GraphicsFailure.*'
+fi

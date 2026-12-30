@@ -4,6 +4,8 @@
 
 #include <glib.h>
 
+#include <utility>
+
 #include "Graphics/Connection.h"
 #include "Graphics/Display.h"
 #include "Graphics/Renderer.h"
@@ -43,7 +45,18 @@ Surface::Surface(Display& display, SurfaceDelegate& delegate)
   }
 }
 
-Surface::~Surface() { display_.forget(*this); }
+Surface::~Surface() {
+  delegate_.onDestroy(*this);
+  display_.forget(*this);
+}
+
+void Surface::setTextInput(std::optional<TextInputState> state) {
+  if (state == textInput_) {
+    return;
+  }
+  textInput_ = std::move(state);
+  display_.updateTextInput(*this);
+}
 
 void Surface::invalidate(const SkIRect& rect) {
   scheduler_.damage(rect);

@@ -16,11 +16,13 @@
 #include <vector>
 
 #include "Foundation/Handle.h"
+#include "Graphics/Display.h"
 #include "Graphics/Renderer.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkSurface.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
@@ -31,9 +33,6 @@
 
 namespace veyrune::graphics {
 namespace {
-
-// The Skia GPU resource cache is bounded to this many bytes.
-constexpr std::size_t kResourceCacheBytes = 64 * 1024 * 1024;
 
 foundation::Error eglError(const char* what) {
   const foundation::GCharPtr message(
@@ -227,11 +226,13 @@ foundation::Result<void> EglRenderer::initialize(wl_display* display) {
   if (!makeCurrent(EGL_NO_SURFACE)) {
     return eglError("cannot make the context current without a surface");
   }
-  skia_ = GrDirectContexts::MakeGL(GrGLInterfaces::MakeEGL());
+  GrContextOptions options;
+  options.fGlyphCacheTextureMaximumBytes = kGlyphAtlasBytes;
+  skia_ = GrDirectContexts::MakeGL(GrGLInterfaces::MakeEGL(), options);
   if (!skia_) {
     return foundation::Error{"skia", "cannot use the OpenGL ES context"};
   }
-  skia_->setResourceCacheLimit(kResourceCacheBytes);
+  skia_->setResourceCacheLimit(kGpuCacheBytes);
   g_message("rendering with %s, buffer age %s, swap with damage %s",
             reinterpret_cast<const char*>(glGetString(GL_RENDERER)), hasBufferAge_ ? "yes" : "no",
             swapWithDamage_ ? "yes" : "no");

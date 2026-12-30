@@ -5,7 +5,6 @@
 // headless sway with the phone's resolution and scale. Screenshots come from
 // grim, key presses from wtype.
 #include <glib.h>
-#include <glib/gstdio.h>
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -13,18 +12,17 @@
 #include <memory>
 #include <string>
 
-#include "Foundation/Handle.h"
 #include "Foundation/MainLoop.h"
 #include "Graphics/Display.h"
+#include "Screenshot.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkGraphics.h"
 
 namespace veyrune::graphics {
 namespace {
 
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
-
-constexpr double kOutputScale = 2.75;
 
 // Fills the surface with one colour and records what happens to it.
 class Painter : public SurfaceDelegate {
@@ -42,7 +40,10 @@ class Painter : public SurfaceDelegate {
     repainted = canvas.getDeviceClipBounds();
     canvas.drawColor(color);
   }
-  void onKey(Surface&, const KeyEvent& event) override { typed += event.text; }
+  void onKey(Surface&, const KeyEvent& event) override {
+    typed += event.text;
+    repeats += event.repeated ? 1 : 0;
+  }
 
   SkColor color = SK_ColorRED;
   int frames = 0;
@@ -50,6 +51,7 @@ class Painter : public SurfaceDelegate {
   int animate = 0;
   SkIRect repainted = SkIRect::MakeEmpty();  // buffer pixels
   std::string typed;
+  int repeats = 0;
 };
 
 LayerOptions overlay() {
@@ -98,31 +100,7 @@ class Graphics : public testing::Test {
   SkColor screen(int x, int y) {
     EXPECT_TRUE(display->roundtrip());
     runFor(100ms);
-    const std::string path = std::string(g_get_tmp_dir()) + "/veyrune-smoke.ppm";
-    const char* command[] = {"grim", "-t", "ppm", path.c_str(), nullptr};
-    int status = 0;
-    EXPECT_TRUE(g_spawn_sync(nullptr, const_cast<char**>(command), nullptr, G_SPAWN_SEARCH_PATH,
-                             nullptr, nullptr, nullptr, nullptr, &status, nullptr));
-    EXPECT_EQ(status, 0);
-    gchar* contents = nullptr;
-    gsize length = 0;
-    EXPECT_TRUE(g_file_get_contents(path.c_str(), &contents, &length, nullptr));
-    const foundation::GCharPtr image(contents);
-    g_unlink(path.c_str());
-    int width = 0;
-    int height = 0;
-    int header = 0;
-    if (!contents || std::sscanf(contents, "P6 %d %d 255%n", &width, &height, &header) != 2) {
-      ADD_FAILURE() << "no screenshot";
-      return SK_ColorTRANSPARENT;
-    }
-    const auto column = static_cast<gsize>(x * kOutputScale);
-    const auto row = static_cast<gsize>(y * kOutputScale);
-    const gsize offset =
-        static_cast<gsize>(header) + 1 + (row * static_cast<gsize>(width) + column) * 3;
-    EXPECT_LT(offset + 2, length);
-    const auto* rgb = reinterpret_cast<const unsigned char*>(contents) + offset;
-    return SkColorSetRGB(rgb[0], rgb[1], rgb[2]);
+    return testing_support::outputColor(x, y);
   }
 
   static bool swaymsg(const char* command) {
@@ -145,6 +123,9 @@ TEST_F(Graphics, PaintsAtTheOutputScale) {
   EXPECT_NEAR(surface->size().width(), 393, 1);
   EXPECT_NEAR(surface->size().height(), 873, 1);
   EXPECT_EQ(screen(200, 400), SK_ColorRED);
+  // Skia's caches are bounded.
+  EXPECT_EQ(SkGraphics::GetFontCacheLimit(), kGlyphCacheBytes);
+  EXPECT_EQ(SkGraphics::GetResourceCacheTotalByteLimit(), kImageCacheBytes);
 }
 
 TEST_F(Graphics, RepaintsOnlyWhatIsDamaged) {
@@ -220,6 +201,24 @@ TEST_F(Graphics, DeliversKeys) {
                             nullptr, nullptr, nullptr, nullptr));
   EXPECT_TRUE(runUntil([&] { return painter.typed == "Veyrune 7"; })) << painter.typed;
   runFor(200ms);
+}
+
+TEST_F(Graphics, RepeatsAHeldKey) {
+  Painter painter;
+  LayerOptions options = overlay();
+  options.keyboard = KeyboardInteractivity::Exclusive;
+  auto surface = display->createLayerSurface(options, painter);
+  ASSERT_TRUE(runUntil([&] { return painter.paints > 0; }));
+  // Held for longer than the compositor's repeat delay of 600 ms.
+  const char* command[] = {"wtype", "-s", "500", "-P", "a", "-s", "1500", "-p", "a", nullptr};
+  ASSERT_TRUE(g_spawn_async(nullptr, const_cast<char**>(command), nullptr, G_SPAWN_SEARCH_PATH,
+                            nullptr, nullptr, nullptr, nullptr));
+  EXPECT_TRUE(runUntil([&] { return painter.repeats >= 3; })) << painter.typed;
+  // Released, it stops.
+  runFor(1500ms);
+  const int repeats = painter.repeats;
+  runFor(500ms);
+  EXPECT_EQ(painter.repeats, repeats);
 }
 
 TEST_F(Graphics, LocksAndUnlocksTheSession) {

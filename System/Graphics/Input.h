@@ -7,9 +7,12 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "include/core/SkPoint.h"
+#include "include/core/SkRect.h"
 
 namespace veyrune::graphics {
 
@@ -29,6 +32,45 @@ struct KeyEvent {
   bool pressed = false;
   bool control = false;
   bool shift = false;
+  bool repeated = false;  // the key is held down
+};
+
+// What a focused text field tells the input method through text-input-v3.
+struct TextInputState {
+  // The text around the cursor, with byte offsets into it. Left empty for a
+  // password, which the input method does not need to see.
+  std::string surrounding = {};
+  int cursor = 0;
+  int anchor = 0;
+  bool password = false;
+  SkIRect cursorRect = SkIRect::MakeEmpty();  // logical coordinates of the surface
+
+  bool operator==(const TextInputState&) const = default;
+};
+
+// A change that the input method made, to be applied in the order of the members.
+// The preedit replaces the previous one and is not yet part of the text.
+struct TextInputEvent {
+  std::uint32_t deleteBefore = 0;  // bytes before the cursor
+  std::uint32_t deleteAfter = 0;   // bytes after it
+  std::string commit = {};
+  std::string preedit = {};
+};
+
+// Collects the events of one text-input-v3 update until its done event.
+class TextInputUpdate {
+ public:
+  void deleteSurrounding(std::uint32_t before, std::uint32_t after) {
+    pending_.deleteBefore = before;
+    pending_.deleteAfter = after;
+  }
+  void commit(std::string_view text) { pending_.commit = text; }
+  void preedit(std::string_view text) { pending_.preedit = text; }
+  // The update, leaving nothing pending.
+  TextInputEvent take() { return std::exchange(pending_, {}); }
+
+ private:
+  TextInputEvent pending_;
 };
 
 // Which surface each active touch point belongs to: the one it started on, until

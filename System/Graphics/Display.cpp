@@ -15,6 +15,7 @@
 #include "Graphics/Connection.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/WaylandSource.h"
+#include "include/core/SkGraphics.h"
 
 namespace veyrune::graphics {
 namespace {
@@ -28,6 +29,9 @@ Surface* surfaceOf(wl_surface* surface) {
 }
 
 foundation::Error waylandError(const char* message) { return {"wayland", message}; }
+
+// The longest surrounding text that text-input-v3 accepts.
+constexpr std::size_t kSurroundingBytes = 4000;
 
 }  // namespace
 
@@ -72,6 +76,10 @@ foundation::Result<void> Display::initialize() {
     return waylandError(
         "the compositor lacks wl_compositor 4, wl_shm, wp_viewporter or zwlr_layer_shell_v1");
   }
+
+  SkGraphics::SetFontCacheLimit(kGlyphCacheBytes);
+  SkGraphics::SetResourceCacheTotalByteLimit(kImageCacheBytes);
+  createTextInput();
 
   frameStats_ = g_strcmp0(g_getenv("VEYRUNE_FRAME_STATS"), "1") == 0;
   const char* renderer = g_getenv("VEYRUNE_RENDERER");
@@ -119,6 +127,9 @@ void Display::bindGlobal(std::uint32_t name, const char* interface, std::uint32_
   } else if (offered == ext_session_lock_manager_v1_interface.name) {
     connection.lockManager.reset(
         static_cast<ext_session_lock_manager_v1*>(bind(ext_session_lock_manager_v1_interface, 1)));
+  } else if (offered == zwp_text_input_manager_v3_interface.name) {
+    connection.textInputManager.reset(
+        static_cast<zwp_text_input_manager_v3*>(bind(zwp_text_input_manager_v3_interface, 1)));
   } else if (offered == wl_seat_interface.name && version >= 5 && !connection.seat) {
     // Version 5 has touch frames; later versions add events nothing here uses.
     connection.seat.reset(static_cast<wl_seat*>(bind(wl_seat_interface, 5)));
@@ -158,6 +169,7 @@ void Display::setSeatCapabilities(std::uint32_t capabilities) {
   }
   if (!(capabilities & WL_SEAT_CAPABILITY_KEYBOARD)) {
     keyboardFocus_ = nullptr;
+    stopRepeat();
     connection.keyboard.reset();
   } else if (!connection.keyboard) {
     connection.keyboard.reset(wl_seat_get_keyboard(connection.seat.get()));
@@ -236,18 +248,27 @@ void Display::listenToKeyboard() {
           },
       .enter = [](void* data, wl_keyboard*, std::uint32_t, wl_surface* surface,
                   wl_array*) { static_cast<Display*>(data)->keyboardFocus_ = surfaceOf(surface); },
-      .leave = [](void* data, wl_keyboard*, std::uint32_t,
-                  wl_surface*) { static_cast<Display*>(data)->keyboardFocus_ = nullptr; },
+      .leave =
+          [](void* data, wl_keyboard*, std::uint32_t, wl_surface*) {
+            Display* self = static_cast<Display*>(data);
+            self->keyboardFocus_ = nullptr;
+            self->stopRepeat();
+          },
       .key =
           [](void* data, wl_keyboard*, std::uint32_t, std::uint32_t, std::uint32_t key,
              std::uint32_t state) {
             Display* self = static_cast<Display*>(data);
+            const bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+            if (pressed && self->repeatRate_ > 0 && self->keyboard_.repeats(key)) {
+              self->repeatKey(key, std::chrono::milliseconds(self->repeatDelay_));
+            } else if (!pressed && key == self->repeatCode_) {
+              self->stopRepeat();
+            }
             Surface* target = self->keyboardFocus_;
             if (!target) {
               return;
             }
-            if (const auto event =
-                    self->keyboard_.translate(key, state == WL_KEYBOARD_KEY_STATE_PRESSED)) {
+            if (const auto event = self->keyboard_.translate(key, pressed)) {
               target->delegate_.onKey(*target, *event);
             }
           },
@@ -256,8 +277,130 @@ void Display::listenToKeyboard() {
              std::uint32_t latched, std::uint32_t locked, std::uint32_t group) {
             static_cast<Display*>(data)->keyboard_.setModifiers(depressed, latched, locked, group);
           },
-      .repeat_info = [](void*, wl_keyboard*, std::int32_t, std::int32_t) {}};
+      .repeat_info =
+          [](void* data, wl_keyboard*, std::int32_t rate, std::int32_t delay) {
+            Display* self = static_cast<Display*>(data);
+            self->repeatRate_ = rate;
+            self->repeatDelay_ = delay;
+            if (rate <= 0) {
+              self->stopRepeat();
+            }
+          }};
   wl_keyboard_add_listener(connection_->keyboard.get(), &listener, this);
+}
+
+void Display::repeatKey(std::uint32_t code, std::chrono::milliseconds delay) {
+  repeatCode_ = code;
+  repeatTimer_ = loop_.after(delay, [this, code] {
+    Surface* target = keyboardFocus_;
+    auto event = keyboard_.translate(code, true);
+    if (!target || !event) {
+      return;
+    }
+    event->repeated = true;
+    // Before the delegate, which may destroy the surface and so stop this.
+    repeatKey(code, std::chrono::milliseconds(1000 / std::max(repeatRate_, 1)));
+    target->delegate_.onKey(*target, *event);
+  });
+}
+
+void Display::stopRepeat() {
+  repeatTimer_.reset();
+  repeatCode_ = 0;
+}
+
+void Display::createTextInput() {
+  Connection& connection = *connection_;
+  if (!connection.textInputManager || !connection.seat) {
+    g_warning("the compositor lacks text input; the on-screen keyboard will not open by itself");
+    return;
+  }
+  connection.textInput.reset(zwp_text_input_manager_v3_get_text_input(
+      connection.textInputManager.get(), connection.seat.get()));
+  static const zwp_text_input_v3_listener listener = {
+      .enter =
+          [](void* data, zwp_text_input_v3*, wl_surface* surface) {
+            Display* self = static_cast<Display*>(data);
+            self->textFocus_ = surfaceOf(surface);
+            self->textEnabled_ = false;
+            self->sendTextInput();
+          },
+      .leave =
+          [](void* data, zwp_text_input_v3* textInput, wl_surface*) {
+            Display* self = static_cast<Display*>(data);
+            if (self->textEnabled_) {
+              zwp_text_input_v3_disable(textInput);
+              zwp_text_input_v3_commit(textInput);
+            }
+            self->textFocus_ = nullptr;
+            self->textEnabled_ = false;
+            self->textUpdate_.take();
+          },
+      .preedit_string =
+          [](void* data, zwp_text_input_v3*, const char* text, std::int32_t, std::int32_t) {
+            static_cast<Display*>(data)->textUpdate_.preedit(text ? text : "");
+          },
+      .commit_string =
+          [](void* data, zwp_text_input_v3*, const char* text) {
+            static_cast<Display*>(data)->textUpdate_.commit(text ? text : "");
+          },
+      .delete_surrounding_text =
+          [](void* data, zwp_text_input_v3*, std::uint32_t before, std::uint32_t after) {
+            static_cast<Display*>(data)->textUpdate_.deleteSurrounding(before, after);
+          },
+      // The serial only tells whether the input method saw the latest state; the
+      // change applies either way, and the field then sends its new state.
+      .done =
+          [](void* data, zwp_text_input_v3*, std::uint32_t) {
+            Display* self = static_cast<Display*>(data);
+            const TextInputEvent event = self->textUpdate_.take();
+            if (Surface* target = self->textFocus_) {
+              target->delegate_.onTextInput(*target, event);
+            }
+          }};
+  zwp_text_input_v3_add_listener(connection.textInput.get(), &listener, this);
+}
+
+void Display::updateTextInput(const Surface& surface) {
+  if (&surface == textFocus_) {
+    sendTextInput();
+  }
+}
+
+void Display::sendTextInput() {
+  zwp_text_input_v3* textInput = connection_->textInput.get();
+  if (!textInput || !textFocus_) {
+    return;
+  }
+  const std::optional<TextInputState>& state = textFocus_->textInput_;
+  if (!state) {
+    if (textEnabled_) {
+      zwp_text_input_v3_disable(textInput);
+      zwp_text_input_v3_commit(textInput);
+      textEnabled_ = false;
+    }
+    return;
+  }
+  if (!textEnabled_) {
+    zwp_text_input_v3_enable(textInput);
+    textEnabled_ = true;
+  }
+  std::uint32_t hint = ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE;
+  std::uint32_t purpose = ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL;
+  if (state->password) {
+    hint = static_cast<std::uint32_t>(ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT) |
+           static_cast<std::uint32_t>(ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA);
+    purpose = ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD;
+  }
+  zwp_text_input_v3_set_content_type(textInput, hint, purpose);
+  if (!state->password && state->surrounding.size() <= kSurroundingBytes) {
+    zwp_text_input_v3_set_surrounding_text(textInput, state->surrounding.c_str(), state->cursor,
+                                           state->anchor);
+  }
+  const SkIRect& cursor = state->cursorRect;
+  zwp_text_input_v3_set_cursor_rectangle(textInput, cursor.x(), cursor.y(), cursor.width(),
+                                         cursor.height());
+  zwp_text_input_v3_commit(textInput);
 }
 
 std::unique_ptr<LayerSurface> Display::createLayerSurface(const LayerOptions& options,
@@ -296,6 +439,11 @@ void Display::forget(const Surface& surface) {
   touches_.forget(&surface);
   if (keyboardFocus_ == &surface) {
     keyboardFocus_ = nullptr;
+    stopRepeat();
+  }
+  if (textFocus_ == &surface) {
+    textFocus_ = nullptr;
+    textEnabled_ = false;
   }
 }
 

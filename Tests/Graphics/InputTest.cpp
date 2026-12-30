@@ -44,6 +44,23 @@ TEST(TouchTracker, DropsThePointsOfADestroyedSurface) {
   EXPECT_FALSE(tracker.takeAny());
 }
 
+TEST(TextInputUpdate, CollectsTheChangesOfOneDone) {
+  TextInputUpdate update;
+  update.preedit("w");
+  update.deleteSurrounding(2, 1);
+  update.commit("new");
+  const TextInputEvent event = update.take();
+  EXPECT_EQ(event.deleteBefore, 2U);
+  EXPECT_EQ(event.deleteAfter, 1U);
+  EXPECT_EQ(event.commit, "new");
+  EXPECT_EQ(event.preedit, "w");
+  // Nothing carries over, so a done without a preedit clears it.
+  const TextInputEvent next = update.take();
+  EXPECT_EQ(next.deleteBefore, 0U);
+  EXPECT_TRUE(next.commit.empty());
+  EXPECT_TRUE(next.preedit.empty());
+}
+
 // The default keymap of the system, in the format wl_keyboard sends it.
 std::string defaultKeymap() {
   xkb_context* context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
@@ -76,6 +93,9 @@ TEST(Keyboard, TranslatesKeysWithTheCompositorsKeymap) {
   EXPECT_EQ(plain->keysym, static_cast<std::uint32_t>(XKB_KEY_a));
   EXPECT_FALSE(plain->shift);
   EXPECT_EQ(keyboard.translate(kKeyA, false)->text, "");
+  // Holding a letter repeats it; holding a modifier does not.
+  EXPECT_TRUE(keyboard.repeats(kKeyA));
+  EXPECT_FALSE(keyboard.repeats(kKeyLeftShift));
 
   // Return is a key, not text.
   const auto enter = keyboard.translate(kKeyEnter, true);

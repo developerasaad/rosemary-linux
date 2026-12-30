@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 
 #include "Foundation/MainLoop.h"
 #include "Graphics/Damage.h"
@@ -21,8 +22,8 @@ class RenderTarget;
 class Surface;
 struct SurfaceProxies;
 
-// What a surface shows and receives. onTouch, onKey and onClosed may destroy the
-// surface; the other calls must not.
+// What a surface shows and receives. onTouch, onKey, onTextInput and onClosed may
+// destroy the surface; the other calls must not.
 class SurfaceDelegate {
  public:
   virtual ~SurfaceDelegate() = default;
@@ -34,8 +35,12 @@ class SurfaceDelegate {
   virtual void onPaint(Surface&, SkCanvas&) = 0;
   virtual void onTouch(Surface&, const TouchEvent&) {}
   virtual void onKey(Surface&, const KeyEvent&) {}
+  // The input method changed the text of a surface with text input enabled.
+  virtual void onTextInput(Surface&, const TextInputEvent&) {}
   // The compositor removed the surface, or its output was unplugged.
   virtual void onClosed(Surface&) {}
+  // The surface is being destroyed. Only its address may still be used.
+  virtual void onDestroy(Surface&) {}
 };
 
 // A Wayland surface that Skia paints. It draws only when it is damaged or an
@@ -55,6 +60,9 @@ class Surface {
   void invalidate(const SkIRect& rect);
   // Asks for another frame, for a running animation.
   void requestFrame();
+  // Asks for text input, which raises the on-screen keyboard, while the surface
+  // has the keyboard focus; nullopt when no text field is focused.
+  void setTextInput(std::optional<TextInputState> state);
 
  protected:
   Surface(Display& display, SurfaceDelegate& delegate);
@@ -83,6 +91,7 @@ class Surface {
   SkISize pixels_ = SkISize::MakeEmpty();
   int scale120_ = 120;
   foundation::Source drawTask_;
+  std::optional<TextInputState> textInput_;
 };
 
 }  // namespace veyrune::graphics

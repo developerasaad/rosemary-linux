@@ -13,6 +13,7 @@
 #include "Foundation/Handle.h"
 #include "ext-session-lock-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 // The layer-shell protocol names an argument "namespace".
 #pragma clang diagnostic push
@@ -45,6 +46,8 @@ struct Connection {
   Handle<wl_seat, wl_seat_destroy> seat;
   Handle<wl_touch, wl_touch_release> touch;
   Handle<wl_keyboard, wl_keyboard_release> keyboard;
+  Handle<zwp_text_input_manager_v3, zwp_text_input_manager_v3_destroy> textInputManager;
+  Handle<zwp_text_input_v3, zwp_text_input_v3_destroy> textInput;
   std::vector<std::unique_ptr<Output>> outputs;
 };
 

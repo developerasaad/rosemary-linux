@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -19,6 +21,14 @@ namespace veyrune::graphics {
 class Renderer;
 class WaylandSource;
 struct Connection;
+
+// Byte limits of Skia's caches in a process that uses a Display: rasterised
+// glyphs, decoded images in memory, and on the GPU the glyph atlas and all
+// resources together.
+inline constexpr std::size_t kGlyphCacheBytes = 8 * 1024 * 1024;
+inline constexpr std::size_t kImageCacheBytes = 32 * 1024 * 1024;
+inline constexpr std::size_t kGlyphAtlasBytes = 8 * 1024 * 1024;
+inline constexpr std::size_t kGpuCacheBytes = 64 * 1024 * 1024;
 
 // The Wayland connection, its input devices and the renderer, on one main loop.
 // Surfaces and locks created here must be destroyed before it.
@@ -57,6 +67,11 @@ class Display {
   void listenToTouch();
   void listenToKeyboard();
   void cancelTouches();
+  void createTextInput();
+  void updateTextInput(const Surface& surface);
+  void sendTextInput();
+  void repeatKey(std::uint32_t code, std::chrono::milliseconds delay);
+  void stopRepeat();
   void releaseRead();
   void forget(const Surface& surface);
   void fail(const foundation::Error& error);
@@ -72,6 +87,15 @@ class Display {
   TouchTracker<Surface> touches_;
   Keyboard keyboard_;
   Surface* keyboardFocus_ = nullptr;
+  // wl_keyboard leaves key repeat to the client.
+  std::int32_t repeatRate_ = 25;    // per second, 0 for none
+  std::int32_t repeatDelay_ = 600;  // milliseconds
+  std::uint32_t repeatCode_ = 0;
+  foundation::Source repeatTimer_;
+  // The surface that text input is for, and whether it was enabled there.
+  Surface* textFocus_ = nullptr;
+  bool textEnabled_ = false;
+  TextInputUpdate textUpdate_;
   SessionLock* sessionLock_ = nullptr;
 };
 

@@ -58,4 +58,8 @@ std::optional<KeyEvent> Keyboard::translate(std::uint32_t code, bool pressed) co
   return event;
 }
 
+bool Keyboard::repeats(std::uint32_t code) const {
+  return keymap_ && xkb_keymap_key_repeats(keymap_.get(), code + 8) != 0;
+}
+
 }  // namespace veyrune::graphics
