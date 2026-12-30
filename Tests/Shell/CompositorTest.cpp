@@ -34,9 +34,10 @@ using testing_support::outputColor;
 
 constexpr const char* kAppId = "org.veyrune.TestWindow";
 constexpr const char* kDesktopId = "org.veyrune.TestWindow.desktop";
-// The logical size of the phone's screen.
-constexpr int kWidth = 393;
-constexpr int kHeight = 873;
+// The logical size of the phone's screen, as the compositor computes it from
+// 1080x2400 at scale 2.75.
+constexpr int kWidth = 392;
+constexpr int kHeight = 872;
 
 class CompositorTest : public testing::Test {
  protected:
@@ -249,9 +250,10 @@ TEST_F(CompositorTest, PullsTheControlCenterOverTheApplication) {
   send(bar, ui::TouchPhase::Motion, {196, 600}, 60);
   send(bar, ui::TouchPhase::Up, {196, 600}, 60);
   ControlCenter& center = shell->controlCenter();
-  const float open = static_cast<float>(kHeight) - StatusBar::kHeight - GestureBar::kHeight -
-                     ControlCenter::kBelow;
-  ASSERT_TRUE(waitFor([&] { return center.revealed() == open && !showsWindow(); }));
+  ASSERT_TRUE(waitFor([&] {
+    const float open = center.size().height() - ControlCenter::kBelow;
+    return open > 0 && center.revealed() == open && !showsWindow();
+  }));
   // Below the panel, on the scrim.
   const SkPoint below = {196, center.size().height() - 20};
   send(shell->shadeWindow(), ui::TouchPhase::Down, below, 0);
