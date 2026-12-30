@@ -324,6 +324,7 @@ TEST_F(ShellScreens, Prompt) {
                                                   .confirm = "Join"}));
   prompt.field().setText("secret");
   prompt.field().focus();
+  load();
   settle();
   checkTouchTargets();
   render("prompt");
