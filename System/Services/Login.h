@@ -14,9 +14,9 @@ namespace veyrune::services {
 struct LoginState {
   bool canPowerOff = false;
   bool canRestart = false;
-  bool canSuspend = false;
   // The logind session of this user, which the polkit agent registers for.
   std::string session;
+  bool canSuspend = false;
 
   bool operator==(const LoginState&) const = default;
 };

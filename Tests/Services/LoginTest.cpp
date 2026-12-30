@@ -28,7 +28,7 @@ TEST(Login, LocksPowersOffAndRestartsThroughLogind) {
   auto mock = logind();
   Login login("c1");
   ASSERT_TRUE(waitFor([&] { return login.state().has_value(); }));
-  EXPECT_EQ(*login.state(), (LoginState{true, true, "c1"}));
+  EXPECT_EQ(*login.state(), (LoginState{true, true, "c1", true}));
 
   int lockRequests = 0;
   const auto subscription = login.lockRequested().connect([&] { ++lockRequests; });
@@ -60,7 +60,7 @@ TEST(Login, LocksPowersOffAndRestartsThroughLogind) {
   EXPECT_FALSE(unavailable.failure().empty());
 
   mock = logind();
-  EXPECT_TRUE(waitFor([&] { return login.state() == LoginState{true, true, "c1"}; }));
+  EXPECT_TRUE(waitFor([&] { return login.state() == LoginState{true, true, "c1", true}; }));
 }
 
 TEST(Login, DelaysSleepUntilReleased) {
