@@ -440,9 +440,9 @@ foundation::Result<std::unique_ptr<IdleTimer>> Display::createIdleTimer(
     return waylandError("the compositor lacks ext_idle_notifier_v1");
   }
   return std::unique_ptr<IdleTimer>(new IdleTimer(
-      ext_idle_notifier_v1_get_idle_notification(
-          connection.idleNotifier.get(), static_cast<std::uint32_t>(timeout.count()),
-          connection.seat.get()),
+      ext_idle_notifier_v1_get_idle_notification(connection.idleNotifier.get(),
+                                                 static_cast<std::uint32_t>(timeout.count()),
+                                                 connection.seat.get()),
       std::move(callbacks)));
 }
 

@@ -35,8 +35,8 @@ struct Login::Impl {
   foundation::GObjectPtr<GDBusConnection> bus;
   guint lockSubscription = 0;
   guint sleepSubscription = 0;
-  bool delaying = false;            // delaySleep() was called
-  bool takingDelay = false;         // the inhibitor is being asked for
+  bool delaying = false;           // delaySleep() was called
+  bool takingDelay = false;        // the inhibitor is being asked for
   foundation::UniqueFd inhibitor;  // logind waits while it is open
   int pending = 0;
   std::unique_ptr<Cancellable> queries;  // of the running logind

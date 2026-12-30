@@ -36,9 +36,8 @@ Attempt login(const std::string& password, std::vector<std::string> replies) {
   Secret secret;
   EXPECT_TRUE(secret.append(password));
   Attempt attempt;
-  attempt.result =
-      greetdLogin(client.get(), "sam", secret,
-                  {.command = {"/usr/bin/start", "--now"}, .environment = {"A=1"}});
+  attempt.result = greetdLogin(client.get(), "sam", secret,
+                               {.command = {"/usr/bin/start", "--now"}, .environment = {"A=1"}});
   client.reset();
   attempt.requests = greetd.requests();
   return attempt;
@@ -56,9 +55,9 @@ TEST(Greetd, LogsInAndStartsTheSession) {
   const std::string password = "p\"a\\s\ts\x01w\xc3\xb6rd";
   const Attempt attempt = login(password, {kSecretPrompt, kSuccess, kSuccess});
   EXPECT_EQ(attempt.result.verdict, Verdict::Success) << attempt.result.message;
-  EXPECT_EQ(types(attempt.requests),
-            (std::vector<std::string>{"create_session", "post_auth_message_response",
-                                      "start_session"}));
+  EXPECT_EQ(
+      types(attempt.requests),
+      (std::vector<std::string>{"create_session", "post_auth_message_response", "start_session"}));
   ASSERT_EQ(attempt.requests.size(), 3U);
   EXPECT_EQ(attempt.requests[0].at("username"), "sam");
   EXPECT_EQ(attempt.requests[1].at("response"), password);
@@ -69,9 +68,9 @@ TEST(Greetd, LogsInAndStartsTheSession) {
 TEST(Greetd, RejectsAWrongPasswordAndCancels) {
   const Attempt attempt = login("wrong", {kSecretPrompt, kAuthError, kSuccess});
   EXPECT_EQ(attempt.result.verdict, Verdict::Rejected);
-  EXPECT_EQ(types(attempt.requests),
-            (std::vector<std::string>{"create_session", "post_auth_message_response",
-                                      "cancel_session"}));
+  EXPECT_EQ(
+      types(attempt.requests),
+      (std::vector<std::string>{"create_session", "post_auth_message_response", "cancel_session"}));
 }
 
 TEST(Greetd, AcknowledgesMessagesWithoutAnAnswer) {

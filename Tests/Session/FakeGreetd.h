@@ -27,8 +27,8 @@ using Request = std::map<std::string, std::string>;
 inline Request parseRequest(const std::string& payload) {
   const foundation::GObjectPtr<JsonParser> parser(json_parser_new());
   Request request;
-  if (!json_parser_load_from_data(parser.get(), payload.data(),
-                                  static_cast<gssize>(payload.size()), nullptr)) {
+  if (!json_parser_load_from_data(parser.get(), payload.data(), static_cast<gssize>(payload.size()),
+                                  nullptr)) {
     return {{"type", "invalid JSON"}};
   }
   JsonObject* object = json_node_get_object(json_parser_get_root(parser.get()));

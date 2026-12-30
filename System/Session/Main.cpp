@@ -73,10 +73,10 @@ int lockScreen(Application& application) {
     return 1;
   }
   PamAuthenticator authenticator(application.loop, kPamService, user);
-  auto service = LockService::create(
-      application.loop, *display, authenticator,
-      {.marker = std::filesystem::path(runtime) / "veyrune" / "session-locked",
-       .idleTimeout = loadConfig(kConfig).idleTimeout});
+  auto service =
+      LockService::create(application.loop, *display, authenticator,
+                          {.marker = std::filesystem::path(runtime) / "veyrune" / "session-locked",
+                           .idleTimeout = loadConfig(kConfig).idleTimeout});
   if (!service) {
     g_critical("%s", service.error().describe().c_str());
     return 1;

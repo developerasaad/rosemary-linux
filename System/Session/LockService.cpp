@@ -56,8 +56,7 @@ LockService::~LockService() = default;
 
 foundation::Result<void> LockService::initialize() {
   auto surface = AccessSurface::create(
-      loop_, display_, false,
-      {.powerChanged = [this](bool on) { machine_.displayChanged(on); }});
+      loop_, display_, false, {.powerChanged = [this](bool on) { machine_.displayChanged(on); }});
   if (!surface) {
     return surface.error();
   }
@@ -132,13 +131,13 @@ void LockService::execute(const Command& command) {
       break;
     case CommandType::Authenticate:
       screen.setBusy(true);
-      authenticator_.authenticate(
-          screen.takePassword(), [this, attempt = command.attempt](Verdict verdict) {
-            run(machine_.authenticated(attempt, verdict));
-            if (machine_.phase() != LockPhase::Authenticating) {
-              surface_->screen().setBusy(false);
-            }
-          });
+      authenticator_.authenticate(screen.takePassword(),
+                                  [this, attempt = command.attempt](Verdict verdict) {
+                                    run(machine_.authenticated(attempt, verdict));
+                                    if (machine_.phase() != LockPhase::Authenticating) {
+                                      surface_->screen().setBusy(false);
+                                    }
+                                  });
       break;
     case CommandType::ShowRejected:
       screen.showMessage("Wrong password");

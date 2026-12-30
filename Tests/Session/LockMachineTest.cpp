@@ -88,7 +88,7 @@ struct Step {
 // For the counterexample of a failing run.
 std::ostream& operator<<(std::ostream& out, const Step& step) {
   constexpr std::array<const char*, 13> kNames = {
-      "LockSignal", "Idle",   "Sleep",   "Confirm",   "Finish",    "Retry",     "Submit",
+      "LockSignal", "Idle",     "Sleep", "Confirm", "Finish",    "Retry",     "Submit",
       "Success",    "Rejected", "Error", "Restart", "DisplayOn", "DisplayOff"};
   return out << kNames.at(static_cast<std::size_t>(step.event)) << '/' << step.attempt;
 }

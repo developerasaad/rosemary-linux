@@ -119,9 +119,8 @@ class Application final : public graphics::SurfaceDelegate {
 class CompositorTest : public testing::Test {
  protected:
   void SetUp() override {
-    auto connected = graphics::Display::connect(loop, [](const foundation::Error& error) {
-      ADD_FAILURE() << error.describe();
-    });
+    auto connected = graphics::Display::connect(
+        loop, [](const foundation::Error& error) { ADD_FAILURE() << error.describe(); });
     ASSERT_TRUE(connected) << connected.error().describe();
     display = std::move(connected).value();
     application = std::make_unique<Application>(*display);
@@ -151,8 +150,8 @@ class CompositorTest : public testing::Test {
   }
 
   std::unique_ptr<LockService> lockService(seconds idle = seconds(600)) {
-    auto service = LockService::create(loop, *display, authenticator,
-                                       {.marker = marker, .idleTimeout = idle});
+    auto service =
+        LockService::create(loop, *display, authenticator, {.marker = marker, .idleTimeout = idle});
     EXPECT_TRUE(service) << service.error().describe();
     return service ? std::move(service).value() : nullptr;
   }
@@ -180,9 +179,7 @@ class CompositorTest : public testing::Test {
         return key.action == ui::Keyboard::Action::Type && key.label == std::string(1, letter);
       });
     }
-    press([](const ui::Keyboard::Key& key) {
-      return key.action == ui::Keyboard::Action::Return;
-    });
+    press([](const ui::Keyboard::Key& key) { return key.action == ui::Keyboard::Action::Return; });
   }
 
   // The compositor shows the lock screen and nothing of the application.
@@ -205,8 +202,8 @@ TEST_F(CompositorTest, UnlocksOnlyWithThePassword) {
 
   // The power key locks and turns the display off.
   service->lockSignal();
-  ASSERT_TRUE(waitFor(
-      [&] { return service->phase() == LockPhase::Locked && !service->surface().lit(); }));
+  ASSERT_TRUE(
+      waitFor([&] { return service->phase() == LockPhase::Locked && !service->surface().lit(); }));
   EXPECT_TRUE(std::filesystem::exists(marker));
   // Pressed again, it wakes the display without unlocking.
   service->lockSignal();
@@ -228,8 +225,8 @@ TEST_F(CompositorTest, UnlocksOnlyWithThePassword) {
 TEST_F(CompositorTest, LocksAndBlanksWhenIdle) {
   const std::unique_ptr<LockService> service = lockService(seconds(2));
   ASSERT_TRUE(service);
-  ASSERT_TRUE(waitFor(
-      [&] { return service->phase() == LockPhase::Locked && !service->surface().lit(); }));
+  ASSERT_TRUE(
+      waitFor([&] { return service->phase() == LockPhase::Locked && !service->surface().lit(); }));
   // Nothing typed reaches a dark screen.
   service->surface().touch({graphics::TouchPhase::Down, 1, {100, 700}, milliseconds(0)});
   EXPECT_TRUE(service->surface().screen().password().text().empty());
@@ -283,8 +280,7 @@ TEST_F(CompositorTest, StaysLockedWhenTheLockerDiesAndTheNextOneTakesTheLock) {
 
   const std::unique_ptr<LockService> service = lockService();
   ASSERT_TRUE(service);
-  ASSERT_TRUE(waitFor(
-      [&] { return service->phase() == LockPhase::Locked && showsLockScreen(); }));
+  ASSERT_TRUE(waitFor([&] { return service->phase() == LockPhase::Locked && showsLockScreen(); }));
   type(service->surface(), environment("VEYRUNE_TEST_PASSWORD"));
   ASSERT_TRUE(waitFor([&] { return service->phase() == LockPhase::Unlocked; }));
   EXPECT_TRUE(waitFor([] { return screenshot().red > 0.9; }));
@@ -301,12 +297,11 @@ TEST_F(CompositorTest, TheGreeterHandsThePasswordToGreetd) {
   ASSERT_EQ(listen(listener.get(), 1), 0);
 
   bool started = false;
-  auto created = Greeter::create(
-      loop, *display,
-      {.greetdSocket = path,
-       .userName = currentUser(),
-       .session = {.command = {"session"}, .environment = {}}},
-      [&] { started = true; });
+  auto created = Greeter::create(loop, *display,
+                                 {.greetdSocket = path,
+                                  .userName = currentUser(),
+                                  .session = {.command = {"session"}, .environment = {}}},
+                                 [&] { started = true; });
   ASSERT_TRUE(created) << created.error().describe();
   Greeter& greeter = *created.value();
   ASSERT_TRUE(waitFor([&] { return showsLockScreen(); }));

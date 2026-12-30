@@ -33,8 +33,8 @@ AccessScreen::AccessScreen(bool askUser) : ui::Panel(ui::ColorRole::Background) 
   date_ = &column.add(centred(ui::TextRole::Body, ui::ColorRole::TextSecondary));
   column.add(space(16, 2));
 
-  auto& fields = column.emplace<ui::Linear>(ui::Axis::Vertical, kSpacing,
-                                            ui::Insets::symmetric(kMargin, 0));
+  auto& fields =
+      column.emplace<ui::Linear>(ui::Axis::Vertical, kSpacing, ui::Insets::symmetric(kMargin, 0));
   if (askUser) {
     user_ = &fields.emplace<ui::TextField>("User name");
     user_->setSystemKeyboard(false);

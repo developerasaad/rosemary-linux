@@ -108,8 +108,8 @@ const char* member(JsonObject* object, const char* name) {
 
 std::optional<Reply> parse(const std::string& payload) {
   const foundation::GObjectPtr<JsonParser> parser(json_parser_new_immutable());
-  if (!json_parser_load_from_data(parser.get(), payload.data(),
-                                  static_cast<gssize>(payload.size()), nullptr)) {
+  if (!json_parser_load_from_data(parser.get(), payload.data(), static_cast<gssize>(payload.size()),
+                                  nullptr)) {
     return std::nullopt;
   }
   JsonNode* root = json_parser_get_root(parser.get());
@@ -210,8 +210,7 @@ LoginResult attempt(int socket, const std::string& user, const Secret& password,
 
   Request start;
   if (!start.append(R"({"type":"start_session","cmd":)") || !quoteList(start, session.command) ||
-      !start.append(R"(,"env":)") || !quoteList(start, session.environment) ||
-      !start.append("}")) {
+      !start.append(R"(,"env":)") || !quoteList(start, session.environment) || !start.append("}")) {
     return failure(Verdict::Error, "the session command is too long");
   }
   reply = exchange(socket, start);

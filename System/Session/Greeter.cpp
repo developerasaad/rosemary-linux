@@ -47,13 +47,14 @@ foundation::Result<void> Greeter::initialize() {
   // logind sends no lock requests to a greeter, so the power key arrives here.
   auto surface = AccessSurface::create(loop_, display_, true,
                                        {.darkInput = [this] { wake(); },
-                                        .powerKey = [this] {
-                                          if (surface_->lit()) {
-                                            blank();
-                                          } else {
-                                            wake();
-                                          }
-                                        }});
+                                        .powerKey =
+                                            [this] {
+                                              if (surface_->lit()) {
+                                                blank();
+                                              } else {
+                                                wake();
+                                              }
+                                            }});
   if (!surface) {
     return surface.error();
   }
@@ -78,8 +79,7 @@ foundation::Result<void> Greeter::initialize() {
 
 void Greeter::wake() {
   surface_->setLit(true);
-  auto idle =
-      display_.createIdleTimer(options_.idleTimeout, {.idled = [this] { blank(); }});
+  auto idle = display_.createIdleTimer(options_.idleTimeout, {.idled = [this] { blank(); }});
   if (idle) {
     idle_ = std::move(idle).value();
   }

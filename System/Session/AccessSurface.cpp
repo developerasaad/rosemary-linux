@@ -22,8 +22,10 @@ std::string format(const std::tm& time, const char* pattern) {
 
 }  // namespace
 
-foundation::Result<std::unique_ptr<AccessSurface>> AccessSurface::create(
-    foundation::MainLoop& loop, graphics::Display& display, bool askUser, Callbacks callbacks) {
+foundation::Result<std::unique_ptr<AccessSurface>> AccessSurface::create(foundation::MainLoop& loop,
+                                                                         graphics::Display& display,
+                                                                         bool askUser,
+                                                                         Callbacks callbacks) {
   std::unique_ptr<AccessSurface> surface(
       new AccessSurface(loop, std::make_unique<AccessScreen>(askUser), std::move(callbacks)));
   auto power = display.createOutputPower([raw = surface.get()](bool on) {
