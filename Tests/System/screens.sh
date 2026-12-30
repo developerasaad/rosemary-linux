@@ -59,6 +59,13 @@ tell() {
   echo "$*" >"$run/control"
   sleep 1.5
 }
+# expect locked|unlocked: what the lock's authority says now.
+expect() {
+  tell state
+  local state
+  state=$(sed -n 's/.*lock state: //p' "$log" | tail -n 1)
+  [ "$state" = "$1" ] || fail "expected $1, found '$state'"
+}
 shot() { # name
   kill -0 "$pid" 2>/dev/null || fail "veyrune stopped before the screen $1"
   as_user env WAYLAND_DISPLAY="$(socket)" grim "$run/$1.png" || fail "cannot capture $1"
@@ -111,10 +118,12 @@ tell "type not-$password"
 tell return
 sleep 4
 shot lock-rejected
+expect locked
 tell "type $password"
 tell return
 sleep 3
 shot unlocked
+expect unlocked
 stop
 sleep 1
 

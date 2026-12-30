@@ -1128,6 +1128,9 @@ void Presentation::control(const std::string& line) {
     event.pressed = true;
     event.keysym = XKB_KEY_Return;
     type(event);
+  } else if (command == "state") {
+    g_message("lock state: %s",
+              machine_.phase() == auth::LockPhase::Unlocked ? "unlocked" : "locked");
   } else if (command == "quit") {
     loop_.quit();
   }
