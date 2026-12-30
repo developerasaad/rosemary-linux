@@ -35,7 +35,8 @@ Redmi Note 10S (`rosemary`). No Android userspace.
 the setup assistant when there is no account. After sign-in it starts `veyrune`
 as the user. That one process is the compositor and the whole interface:
 
-- Lock screen, home, status bar, quick settings, notifications, volume panel,
+- Lock screen (swipe up for the separate password screen), home, status bar,
+  quick settings, notifications, volume panel,
   power menu, on-screen keyboard.
 - Settings and Terminal. The shell runs in a process of its own, as the user.
 - Applications are maximized below the status bar, which holds the close control.
@@ -52,7 +53,8 @@ is complete. A system that already has an account is not set up again.
 
 ### Limitations
 
-- Nothing built from this source has run on the phone yet.
+- On the phone only the login screen has been checked; a signed-in session has
+  not.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in
   English.
 - X11 applications do not run; there is no Xwayland.
