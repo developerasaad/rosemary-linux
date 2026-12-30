@@ -61,8 +61,14 @@ void NetworkList::refresh() {
     rows_.clear();
     icons_.clear();
     shown_.clear();
-    if (!state) {
+    if (!state && !gaveUp_) {
       emplace<ui::Skeleton>(4);
+      if (!deadline_) {
+        deadline_ = context_.loop.after(std::chrono::seconds(5), [this] {
+          gaveUp_ = true;
+          refresh();
+        });
+      }
       return;
     }
     ui::Label& empty = emplace<ui::Label>(!state->wifiPresent   ? "No Wi-Fi hardware found"

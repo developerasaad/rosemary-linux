@@ -147,24 +147,13 @@ check [ "$(sudo stat -c %a "$P/usr/lib/firmware/$first")" = 644 ]
 check sudo grep -q '^tester:\$6\$' "$P/etc/shadow"
 check sudo test -e "$P/root/rebooted"
 
-# Without --boot, Deploy.sh installs only what it is given, so the Debian packages
-# that the new ones need are installed first, from the list in its refusal.
-case="Debian dependencies are installed before the deployment"
-sudo cp --remove-destination /etc/resolv.conf "$P/etc/resolv.conf"
-# No service starts in the stand-in, as none is started by the phone's installation.
-printf '#!/bin/sh\nexit 101\n' | sudo tee "$P/usr/sbin/policy-rc.d" >/dev/null
-sudo chmod 755 "$P/usr/sbin/policy-rc.d"
-in_phone apt-get -qq update >"$W/out" 2>&1 || fail "apt-get update"
-run "$ROOT/Installer/Deploy.sh" "$packages"
-check [ "$status" -ne 0 ]
-said "the plan can rebuild the boot image: "
-read -ra needed <<<"$(sed -n 's/^the plan can rebuild the boot image: //p' "$W/out")"
+# The image holds Veyrune. A phone before it has the Debian packages that it needs
+# and not Veyrune's own, so those are removed again.
+case="removing Veyrune from the stand-in"
 # Maintainer scripts need /proc, which hides the device tree of the stand-in.
 sudo mount -t proc proc "$P/proc"
-in_phone DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "${needed[@]}" >"$W/out" 2>&1 ||
-  fail "installing ${needed[*]}"
+in_phone dpkg -P veyrune veyrune-vetrio >"$W/out" 2>&1 || fail "purge veyrune"
 sudo umount "$P/proc"
-sudo rm "$P/usr/sbin/policy-rc.d"
 # The state of the phone this replaces: device files copied by hand, owned by no
 # package and differing from the new ones.
 case="hand-copied state"

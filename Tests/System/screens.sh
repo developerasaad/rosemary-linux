@@ -91,7 +91,11 @@ tell open home
 as_user env WAYLAND_DISPLAY="$(socket)" foot >>"$log" 2>&1 &
 client=$!
 sleep 3
+pgrep -u "$user" -x foot >/dev/null || fail "the test application does not run"
 shot application
+tell "type echo typed into the application"
+tell return
+shot application-input
 kill "$client" 2>/dev/null || true
 pkill -u "$user" -x foot 2>/dev/null || true
 sleep 1.5

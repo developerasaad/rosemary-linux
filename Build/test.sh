@@ -32,7 +32,7 @@ in_overlay "$w" "apt-get -qq update
     libjpeg62-turbo-dev libpng-dev libwayland-dev libxkbcommon-dev wayland-protocols zlib1g-dev \
     libnm-dev libpolkit-agent-1-dev libpulse-dev librsvg2-dev libjson-glib-dev libpam0g-dev \
     libcrypt-dev libdrm-dev libpixman-1-dev libvterm-dev libwlroots-0.18-dev \
-    fonts-inter fonts-dejavu-core grim dbus polkitd pulseaudio python3-dbusmock systemd greetd \
+    fonts-inter fonts-dejavu-core foot grim dbus polkitd pulseaudio python3-dbusmock systemd greetd \
     /build/deb/*.deb >/dev/null
   export VEYRUNE_TEST_USER=veyrune-test VEYRUNE_TEST_PASSWORD=veyrunetest
   useradd --create-home \$VEYRUNE_TEST_USER
