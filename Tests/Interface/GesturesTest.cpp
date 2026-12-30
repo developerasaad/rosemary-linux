@@ -118,8 +118,8 @@ struct Step {
 
 // For the counterexample of a failing run.
 std::ostream& operator<<(std::ostream& out, const Step& step) {
-  constexpr std::array<const char*, 5> kNames = {
-      "Move", "Lift", "Cancel", "Wait", "WaitForDeadline"};
+  constexpr std::array<const char*, 5> kNames = {"Move", "Lift", "Cancel", "Wait",
+                                                 "WaitForDeadline"};
   return out << kNames.at(static_cast<std::size_t>(step.action)) << " finger " << step.finger
              << " startY " << step.startY << " by " << step.dx << ',' << step.dy
              << (step.jitter ? "/16" : "") << " after " << step.elapsed * (step.pause ? 12 : 1);
