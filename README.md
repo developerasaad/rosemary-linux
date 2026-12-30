@@ -15,15 +15,19 @@ Redmi Note 10S (`rosemary`). No Android userspace.
 | `Kernel/Mt6785/` | pinned kernel source and patches |
 | `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
 | `Base/Packages/` | packages of the Debian base system |
-| `System/Foundation/` | shared C++: errors, resource ownership, GLib main loop |
-| `System/Services/` | one object per system capability, authentication and first-run setup; no graphics |
+| `System/Foundation/` | shared mechanisms: GLib main loop, signal connections, GIO wrappers, text helpers |
+| `System/Core/` | the composition root: owns the services and the system lifecycle (locking, power, idle, setup) and starts the process |
+| `System/Services/` | one object per system capability, by functional domain: `Authentication`, `Network`, `Audio`, `Display`, `Power`, `Applications`, `Configuration`, `Notifications` |
 | `System/Graphics/` | the wlroots compositor: outputs, input, application windows, Skia layers |
-| `System/Interface/` | components, layout, typography, theme, animation, presentation and icons |
-| `System/UI/` | the screens and the root presentation that composes them |
+| `System/Interface/Toolkit/` | the mechanisms for graphical interfaces: views, layout, animation, input, typography, theme, icons |
+| `System/Interface/Components/` | generic controls, and the system components (status bar, application header, QuickSettings, notifications) |
+| `System/Interface/Screens/` | the complete experiences: Home, LockScreen, SetupAssistant |
+| `System/Interface/Presentation.*` | the root presentation: layers, overlays, navigation and transitions |
+| `Applications/` | first-party applications, Settings and Terminal |
 | `Resources/` | pin of the Vetrio release |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
 | `Build/` | build scripts run by GitHub Actions |
-| `Packaging/` | Debian packaging of the `veyrune*` packages and the system integration files |
+| `Packaging/` | Debian packaging: `System` (veyrune), `Devices/Rosemary` (device support), `Resources/Vetrio` (icons) |
 | `Installer/` | scripts that run on the host: snapshot, update, migrate, provision, flash |
 | `Tests/` | tests and device check scripts |
 | `Documentation/Hardware.md` | hardware capabilities, access and recovery |
@@ -33,14 +37,21 @@ Redmi Note 10S (`rosemary`). No Android userspace.
 
 `greetd` starts `veyrune --greeter` as `_greetd`, which shows the lock screen, or
 the setup assistant when there is no account. After sign-in it starts `veyrune`
-as the user. That one process is the compositor and the whole interface:
+as the user. That one process is the compositor, the core and the interface:
 
-- Lock screen (swipe up for the separate password screen), home, status bar,
-  quick settings, notifications, volume panel,
-  power menu, on-screen keyboard.
-- Settings and Terminal. The shell runs in a process of its own, as the user.
-- Applications are maximized below the status bar, which holds the close control.
-  There is no application switcher and no system gesture.
+- `System/Core` owns the services. It decides when the system locks, blanks,
+  unlocks and shuts down, and it checks passwords. The interface asks it for
+  changes and shows the state it reports.
+- The status bar shows the time, notifications, connectivity, sound and the
+  battery. A tap on it opens QuickSettings, which drops down from the top edge.
+  QuickSettings also opens on the lock screen, with the controls that need no
+  unlock.
+- Applications are maximized below the status bar and an application header,
+  which holds the title, the keyboard control and the close control. There is no
+  application switcher and no system gesture.
+- Settings and Terminal are first-party applications in `Applications/`. They are
+  still built into the same process; running them as separate Wayland clients is
+  not done yet.
 
 Locking is the compositor's own state: while locked, applications are neither
 shown nor given input. If the process ends, so does the session, and `greetd`
@@ -53,11 +64,14 @@ is complete. A system that already has an account is not set up again.
 
 ### Limitations
 
-- On the phone only the login screen has been checked; a signed-in session has
-  not.
+- The login screen to session handoff still shows a gap: the greeter's session
+  outlives the user's session start by about ten seconds (`Documentation/Hardware.md`).
+- The camera opening is not measured, so no device sets it; the status bar leaves the
+  whole display free until it is.
+- Wi-Fi details still open inside QuickSettings, not in a dialog.
+- Settings and Terminal are not yet separate processes.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in
   English.
-- X11 applications do not run; there is no Xwayland.
 - Bluetooth pairing, brightness control and audio routing are unverified on the
   device (`Documentation/Hardware.md`). There is no control for the flashlight,
   vibration or screen rotation.
@@ -71,8 +85,8 @@ natively on arm64, from the scripts in `Build/`:
 |---|---|
 | `checks` | formatting (`.clang-format` for C++), shell lint, device boundary, private files, action pins |
 | `kernel` | kernel package, DTB and config; cached on its inputs |
-| `packages` | device support, icon and `veyrune` packages from a Debian snapshot, cached on their inputs; their installation into a clean root; the tests and the C++ build; the screens of the system on a headless compositor (`interface-reference` artifact) |
-| `image` | root file system with Veyrune; `boot.img`, `userdata.img` and `testboot.img`; checks of the images and the Installer |
+| `packages` | device support, icon and `veyrune` packages from a Debian snapshot, cached on their inputs; their installation into a clean root without recommended packages; the tests and the C++ build; the screens of the system on a headless compositor (`interface-reference` artifact) |
+| `image` | root file system with Veyrune, without recommended packages; `boot.img`, `userdata.img` and `testboot.img`; checks of the images and the Installer |
 | `publish` | a GitHub release, only for a manual run with `release` set |
 
 A successful run has two artifacts, each with `SHA256SUMS`, `SOURCES` and
@@ -84,7 +98,9 @@ A successful run has two artifacts, each with `SHA256SUMS`, `SOURCES` and
 | `veyrune-image` | `boot.img`, `userdata.img` (Android sparse ext4), `testboot.img`, `Firmware.list` |
 
 The image holds Debian, kernel, device support and Veyrune, without firmware, SSH
-key or account. It has not been booted on a phone.
+key or account. It leaves out recommended packages, Chromium, Qt's Wayland plugin,
+the desktop portals and the diagnostic tools (evtest, libdrm-tests, kmscube); APT
+installs them on request. It has not been booted on a phone.
 
 ## Installer
 
@@ -120,11 +136,12 @@ and install them first, then deploy again:
 ### Move an installed phone to Veyrune
 
 First install the Debian packages that Veyrune needs and the phone lacks, on the
-phone (see `Depends` in `Packaging/veyrune/debian/control`):
+phone (see `Depends` in `Packaging/System/debian/control`). Recommended packages are
+left out, as in the image:
 
     apt-get update
-    apt-get -s install --no-remove NAMES      # read the plan
-    apt-get install --no-remove NAMES
+    apt-get -s install --no-install-recommends --no-remove NAMES      # read the plan
+    apt-get install --no-install-recommends --no-remove NAMES
 
 Then, from the host:
 

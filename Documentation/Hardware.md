@@ -141,6 +141,25 @@ the phone. Until it has, the fallback that was built with the key is the earlier
   `scripts/local-top/rosemary-root.dpkg-old`; it differs from the current script
   only in comments.
 
+## Sign-in handoff
+Read-only checks on 31 December 2026 (journal of boot 00:30:54), with the phone running
+Veyrune 1.0 (`veyrune 1.0+1798654520`). The phone still had `chromium`, `qt6-wayland`,
+`xdg-desktop-portal-gtk`, `evtest`, `libdrm-tests` and `kmscube` installed.
+| Time | Event (logind session, process) |
+|---|---|
+| 00:52:11.70 | greetd opens the greeter's PAM session (session 21, `_greetd`) |
+| 00:52:11.82 | greeter's logind session starts (session 22); `veyrune --greeter` starts on Panfrost |
+| 00:52:18.31 | password accepted; `gkr-pam` stashes the password |
+| 00:52:18.45 | greeter's PAM session closed (session 21 removed) |
+| 00:52:18.47 | user's PAM session opens, logind session 23 for the user |
+| 00:52:18.68 | the user's `veyrune` starts on Panfrost, while the greeter's session 22 still exists |
+| 00:52:28.59 | greeter's session 22 removed, ten seconds after the user's session started |
+The journal shows that processes of the greeter's session (22) were still running ten
+seconds after the user's session (23) had started. It does not show which process, so
+the greeter's shutdown path is the first thing to measure. The journal also does not
+record what the screen showed during the handoff, so the black screen and the console
+flashes that were seen on the device are not explained by these entries.
+
 ## Installed sessions
 
 As of 30 December 2026 the phone runs the earlier Veyrune session (patched

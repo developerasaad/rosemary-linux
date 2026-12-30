@@ -172,6 +172,43 @@ def check_notices(path, data, sidecar):
     if licence != expected:
         errors.append(f"needs '{SPDX} {expected}' in its header or in REUSE.toml, has {licence or 'none'}")
     return errors
+# Layers of the source tree. A file may include only what its layer may use. Each rule
+# names the files it covers and the include prefixes that they must not use.
+GENERIC_COMPONENTS = tuple(f"System/Interface/Components/{name}." for name in (
+    "Controls", "Widgets", "Scrolling", "TextField", "Keyboard", "Dialogs"))
+SYSTEM_COMPONENTS = (
+    "Interface/Presentation", "Interface/Screens/", "Interface/Components/StatusBar",
+    "Interface/Components/ApplicationHeader", "Interface/Components/Indicators",
+    "Interface/Components/QuickSettings/", "Interface/Components/Network/",
+    "Interface/Components/Notifications/", "Interface/Components/PowerMenu",
+    "Interface/Components/VolumePanel")
+LAYER_RULES = [
+    (("System/Foundation/",), ("Services/", "Graphics/", "Interface/", "Core/", "Applications/")),
+    (("System/Services/",), ("Graphics/", "Interface/", "Core/", "Applications/")),
+    (("System/Graphics/",), ("Services/", "Interface/", "Core/", "Applications/")),
+    # The composition root, Main.cpp, links everything; the core itself does not.
+    (("System/Core/Core.",), ("Graphics/", "Interface/", "Applications/")),
+    (("System/Interface/Toolkit/",), ("Services/", "Core/", "Applications/",
+                                      "Interface/Components/", "Interface/Screens/",
+                                      "Interface/Presentation")),
+    (GENERIC_COMPONENTS, ("Services/", "Core/", "Applications/") + SYSTEM_COMPONENTS),
+    # Applications are provided by the composition root, not linked by the interface.
+    (("System/Interface/",), ("Applications/",)),
+    (("Applications/",), ("Core/", "Interface/Presentation.h", "Interface/Screens/")),
+]
+
+
+def check_layers(path, data):
+    prefixes = [prefix for files, forbidden in LAYER_RULES if path.startswith(files)
+                for prefix in forbidden]
+    errors = []
+    for include in re.findall(rb'^\s*#include\s+"([^"]+)"', data, re.MULTILINE):
+        name = include.decode()
+        if any(name.startswith(prefix) for prefix in prefixes):
+            errors.append(f'includes "{name}", which this layer does not use')
+    return errors
+
+
 def check_tree(root):
     listing = subprocess.run(["git", "-C", str(root), "ls-files", "-z"],
                              check=True, capture_output=True, text=True).stdout
@@ -185,7 +222,7 @@ def check_tree(root):
         data = file.read_bytes()
         found = (check_format(path, data) + check_boundary(path, data)
                  + check_private(path, data, firmware) + check_actions(path, data)
-                 + check_notices(path, data, sidecar))
+                 + check_notices(path, data, sidecar) + check_layers(path, data))
         errors += [f"{path}: {error}" for error in found]
     return errors
 

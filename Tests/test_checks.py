@@ -21,6 +21,44 @@ FIRMWARE = {"mediatek/mt6785/scp-ext.img", "rosemary/nvdata/APCFG/APRDEB/WIFI"}
 PRIVATE_KEY = b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----\n"
 
 
+
+class LayerTest(unittest.TestCase):
+    def test_toolkit_does_not_use_components(self):
+        errors = checks.check_layers("System/Interface/Toolkit/View.h",
+                                     b'#include "Interface/Components/Controls.h"\n')
+        self.assertEqual(len(errors), 1)
+
+    def test_generic_components_do_not_use_system_components(self):
+        errors = checks.check_layers("System/Interface/Components/Dialogs.cpp",
+                                     b'#include "Interface/Components/StatusBar.h"\n')
+        self.assertEqual(len(errors), 1)
+
+    def test_interface_does_not_link_applications(self):
+        errors = checks.check_layers("System/Interface/Presentation.cpp",
+                                     b'#include "Applications/Settings/Settings.h"\n')
+        self.assertEqual(len(errors), 1)
+
+    def test_core_uses_services_but_not_graphics(self):
+        self.assertEqual(checks.check_layers("System/Core/Core.cpp",
+                                             b'#include "Services/Power/Login.h"\n'), [])
+        self.assertEqual(len(checks.check_layers("System/Core/Core.cpp",
+                                                 b'#include "Graphics/Compositor/Compositor.h"\n')),
+                         1)
+        self.assertEqual(len(checks.check_layers("System/Core/Core.cpp",
+                                                 b'#include "Interface/Presentation.h"\n')), 1)
+
+    def test_composition_root_links_everything(self):
+        self.assertEqual(checks.check_layers("System/Core/Main.cpp",
+                                             b'#include "Applications/Terminal/TerminalView.h"\n'),
+                         [])
+
+    def test_applications_use_the_toolkit_and_context(self):
+        self.assertEqual(checks.check_layers(
+            "Applications/Settings/Settings.cpp",
+            b'#include "Interface/Toolkit/View.h"\n#include "Interface/Presentation/Context.h"\n'),
+            [])
+
+
 class FormatTest(unittest.TestCase):
     def test_clean_text_passes(self):
         self.assertEqual(checks.check_format("a.sh", b"set -e\n\tindented\n"), [])
