@@ -15,7 +15,8 @@ mkdir -p "$w/build/repository"
 git -C "$ROOT" archive HEAD | tar -x -C "$w/build/repository"
 cp -r "$TMP/cache/skia" "$w/build/skia"
 "$ROOT/Build/Dependencies/WlrProtocols/fetch.sh" "$w/build/wlr-protocols"
-# The graphics packages, then what the smoke test needs to run a compositor.
+# The graphics packages, then what the smoke test needs to run a compositor. The
+# last command shows what that test rendered with, which ctest hides on success.
 in_overlay "$w" "apt-get -qq update
   apt-get -y --no-install-recommends install python3 python3-hypothesis git \
     clang-19 lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev \
@@ -28,5 +29,7 @@ in_overlay "$w" "apt-get -qq update
   cmake -G Ninja -S . -B /build/cmake --toolchain /build/repository/Toolchain/Userspace.cmake \
     -DVEYRUNE_SKIA_DIR=/build/skia -DVEYRUNE_WLR_PROTOCOLS_DIR=/build/wlr-protocols
   cmake --build /build/cmake
-  ctest --test-dir /build/cmake --output-on-failure --no-tests=error"
+  ctest --test-dir /build/cmake --output-on-failure --no-tests=error
+  grep -E '^== |rendering |repainted |frames in |\[ +(OK|FAILED|SKIPPED) +\] Graphics' \
+    /build/cmake/Testing/Temporary/LastTest.log"
 discard "$w"
