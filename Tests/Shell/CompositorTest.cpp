@@ -177,8 +177,8 @@ class CompositorTest : public testing::Test {
     send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() + 50}, 30);
     send(switcher, ui::TouchPhase::Motion, {origin.x() + 100, origin.y() - 100}, 60);
     send(switcher, ui::TouchPhase::Up, {origin.x() + 100, origin.y() - 100}, 60);
-    ASSERT_TRUE(waitFor(
-        [&] { return shell->navigation().screen() == Screen::Home && showsHome(); }));
+    ASSERT_TRUE(
+        waitFor([&] { return shell->navigation().screen() == Screen::Home && showsHome(); }));
     EXPECT_TRUE(shell->navigation().running().empty());
   }
 
