@@ -38,6 +38,8 @@ class NetworkList final : public ui::Linear {
   std::map<std::string, ui::ListRow*> rows_;
   std::map<std::string, ImageSlot> icons_;
   services::Subscription subscription_;
+  bool gaveUp_ = false;
+  foundation::Source deadline_;
 };
 
 }  // namespace veyrune::screens

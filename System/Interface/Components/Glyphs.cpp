@@ -78,12 +78,15 @@ void drawGlyph(SkCanvas& canvas, Glyph glyph, const SkRect& box, SkColor color) 
       line(12, 2, 12, 11);
       break;
     case Glyph::Settings:
-      canvas.drawCircle(px(12), py(12), 3.5F * side / 24, paint);
-      canvas.drawCircle(px(12), py(12), 7.5F * side / 24, paint);
-      line(12, 2, 12, 4.5F);
-      line(12, 19.5F, 12, 22);
-      line(2, 12, 4.5F, 12);
-      line(19.5F, 12, 22, 12);
+      // A wheel with eight teeth.
+      canvas.drawCircle(px(12), py(12), 3 * side / 24, paint);
+      canvas.drawCircle(px(12), py(12), 7 * side / 24, paint);
+      for (int tooth = 0; tooth < 8; ++tooth) {
+        canvas.save();
+        canvas.rotate(static_cast<float>(tooth) * 45, px(12), py(12));
+        line(12, 2.5F, 12, 5);
+        canvas.restore();
+      }
       break;
   }
 }

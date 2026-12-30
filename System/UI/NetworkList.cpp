@@ -71,7 +71,8 @@ void NetworkList::refresh() {
       }
       return;
     }
-    ui::Label& empty = emplace<ui::Label>(!state->wifiPresent   ? "No Wi-Fi hardware found"
+    ui::Label& empty = emplace<ui::Label>(!state                ? "Networking is not available"
+                                          : !state->wifiPresent ? "No Wi-Fi hardware found"
                                           : !state->wifiEnabled ? "Turn on Wi-Fi to see networks"
                                                                 : "Searching for networks\u2026",
                                           ui::TextRole::Label, ui::ColorRole::TextSecondary);
