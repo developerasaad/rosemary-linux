@@ -134,6 +134,9 @@ void Display::bindGlobal(std::uint32_t name, const char* interface, std::uint32_
   } else if (offered == zwlr_output_power_manager_v1_interface.name) {
     connection.outputPowerManager.reset(static_cast<zwlr_output_power_manager_v1*>(
         bind(zwlr_output_power_manager_v1_interface, 1)));
+  } else if (offered == zwlr_foreign_toplevel_manager_v1_interface.name) {
+    connection.toplevelName = name;
+    connection.toplevelVersion = version;
   } else if (offered == zwp_text_input_manager_v3_interface.name) {
     connection.textInputManager.reset(
         static_cast<zwp_text_input_manager_v3*>(bind(zwp_text_input_manager_v3_interface, 1)));
@@ -463,6 +466,20 @@ foundation::Result<std::unique_ptr<OutputPower>> Display::createOutputPower(
     power->addOutput(output->name, output->output.get());
   }
   return power;
+}
+
+foundation::Result<std::unique_ptr<Toplevels>> Display::createToplevels(
+    std::function<void()> changed) {
+  Connection& connection = *connection_;
+  if (!connection.toplevelName || !connection.seat) {
+    return waylandError("the compositor lacks zwlr_foreign_toplevel_manager_v1");
+  }
+  // Version 3 names the window that a dialog belongs to.
+  auto* manager = static_cast<zwlr_foreign_toplevel_manager_v1*>(wl_registry_bind(
+      connection.registry.get(), connection.toplevelName,
+      &zwlr_foreign_toplevel_manager_v1_interface, std::min(connection.toplevelVersion, 3U)));
+  return std::unique_ptr<Toplevels>(
+      new Toplevels(manager, connection.seat.get(), std::move(changed)));
 }
 
 foundation::Result<void> Display::roundtrip() {

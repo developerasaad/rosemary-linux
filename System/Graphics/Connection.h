@@ -16,6 +16,7 @@
 #include "fractional-scale-v1-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
+#include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-output-power-management-unstable-v1-client-protocol.h"
 // The layer-shell protocol names an argument "namespace".
 #pragma clang diagnostic push
@@ -53,6 +54,9 @@ struct Connection {
   Handle<zwp_text_input_manager_v3, zwp_text_input_manager_v3_destroy> textInputManager;
   Handle<zwp_text_input_v3, zwp_text_input_v3_destroy> textInput;
   std::vector<std::unique_ptr<Output>> outputs;
+  // Bound only by createToplevels(), which listens from the first event on.
+  std::uint32_t toplevelName = 0;
+  std::uint32_t toplevelVersion = 0;
 };
 
 // The protocol objects of one surface; the role objects are destroyed first.

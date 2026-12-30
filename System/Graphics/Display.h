@@ -17,6 +17,7 @@
 #include "Graphics/OutputPower.h"
 #include "Graphics/SessionLock.h"
 #include "Graphics/Surface.h"
+#include "Graphics/Toplevels.h"
 
 namespace veyrune::graphics {
 
@@ -60,6 +61,10 @@ class Display {
   // Switches the displays off and on. Fails without
   // wlr-output-power-management, and while another one exists.
   foundation::Result<std::unique_ptr<OutputPower>> createOutputPower(OutputPower::Changed changed);
+  // Follows the windows of the applications; changed is called as they change.
+  // Fails without wlr-foreign-toplevel-management or a seat.
+  foundation::Result<std::unique_ptr<Toplevels>> createToplevels(std::function<void()> changed);
+
   // Sends what is queued and waits until the compositor handled it.
   foundation::Result<void> roundtrip();
 
