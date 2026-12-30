@@ -12,6 +12,7 @@ struct State {
   GSource base;
   wl_display* display;
   gpointer tag;
+  GIOCondition events;  // what the descriptor is polled for
   bool reading;
   void (*onError)(void*);
   void* data;
@@ -32,8 +33,13 @@ gboolean prepare(GSource* source, gint* timeout) noexcept {
   }
   // A full socket buffer is flushed once it is writable.
   const bool blocked = wl_display_flush(state->display) < 0 && errno == EAGAIN;
-  g_source_modify_unix_fd(source, state->tag,
-                          blocked ? static_cast<GIOCondition>(kInput | G_IO_OUT) : kInput);
+  const GIOCondition wanted = blocked ? static_cast<GIOCondition>(kInput | G_IO_OUT) : kInput;
+  // GLib wakes the context on every change of the events, even to the same ones,
+  // so setting them each time would keep the loop from ever sleeping.
+  if (wanted != state->events) {
+    state->events = wanted;
+    g_source_modify_unix_fd(source, state->tag, wanted);
+  }
   return FALSE;
 }
 
@@ -74,7 +80,8 @@ WaylandSource::WaylandSource(wl_display* display, GMainContext* context, void (*
   state->reading = false;
   state->onError = onError;
   state->data = data;
-  state->tag = g_source_add_unix_fd(source_.get(), wl_display_get_fd(display), kInput);
+  state->events = kInput;
+  state->tag = g_source_add_unix_fd(source_.get(), wl_display_get_fd(display), state->events);
   // Above default priority, so that a prepared read is always completed.
   g_source_set_priority(source_.get(), G_PRIORITY_HIGH);
   g_source_attach(source_.get(), context);
