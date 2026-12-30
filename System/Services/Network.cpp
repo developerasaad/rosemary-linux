@@ -3,6 +3,7 @@
 #include "Services/Network.h"
 
 #include <NetworkManager.h>
+#include <nm-secret-agent-old.h>
 
 #include <algorithm>
 #include <cstring>
