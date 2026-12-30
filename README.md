@@ -16,6 +16,7 @@ userspace.
 | `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
 | `Base/Packages/` | packages of the Debian base system |
 | `System/Foundation/` | shared C++: errors, resource ownership, GLib main loop |
+| `System/Services/` | one object per system service: network, audio, power, display, Bluetooth, login, applications, notifications, authentication, on-screen keyboard |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
 | `Build/` | build scripts run by GitHub Actions |
 | `Packaging/` | Debian packaging of the `veyrune-*` packages |

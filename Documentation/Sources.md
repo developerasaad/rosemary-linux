@@ -40,6 +40,9 @@ The C++ code is built and tested with these packages of the Debian snapshot:
 | `libxkbcommon-dev` | 1.7.0 | MIT |
 | `libegl-dev`, `libgles-dev` (libglvnd) | 1.7.0 | MIT |
 | `libfontconfig-dev` | 2.15.0 | HPND-sell-variant |
+| `libnm-dev` | 1.52.1 | LGPL-2.1-or-later |
+| `libpolkit-agent-1-dev`, `libpolkit-gobject-1-dev` | 126 | LGPL-2.0-or-later |
+| `libpulse-dev` | 17.0 | LGPL-2.1-or-later |
 | `libfreetype-dev` | 2.13.3 | FTL OR GPL-2.0-or-later |
 | `libharfbuzz-dev` | 10.2.0 | MIT |
 | `libicu-dev` | 76.1 | Unicode-3.0 |
@@ -48,7 +51,9 @@ The C++ code is built and tested with these packages of the Debian snapshot:
 | `zlib1g-dev` | 1.3.1 | Zlib |
 
 The graphics smoke test also installs `sway` 1.10.1, `grim`, `wtype` 0.4,
-`fonts-inter` and Mesa 25.0.7 from the same snapshot.
+`fonts-inter` and Mesa 25.0.7 from the same snapshot. The service tests install
+`python3-dbusmock` 0.34.3 (LGPL-3.0-or-later), `pulseaudio` 17.0 and, for its
+authentication helper, `polkitd` 126. None of the three is part of an image.
 
 The images are assembled from the current Debian 13 archive, which is not pinned.
 Each image artifact lists its packages and versions in `rootfs-core.manifest`.

@@ -40,3 +40,5 @@ target_link_libraries(graphics_smoke PRIVATE veyrune_warnings GTest::gtest_main 
 add_test(NAME graphics_smoke
   COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Graphics/smoke.sh" $<TARGET_FILE:graphics_smoke>)
 set_tests_properties(graphics_smoke PROPERTIES TIMEOUT 300)
+
+add_subdirectory(Services)

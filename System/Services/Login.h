@@ -1,0 +1,47 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <string>
+
+#include "Services/Completion.h"
+#include "Services/Signal.h"
+
+namespace veyrune::services {
+
+struct LoginState {
+  bool canPowerOff = false;
+  bool canRestart = false;
+  // The logind session of this user, which the polkit agent registers for.
+  std::string session;
+
+  bool operator==(const LoginState&) const = default;
+};
+
+// The session, power off and restart, through logind.
+class Login {
+ public:
+  // session is a logind session id. Without one it is XDG_SESSION_ID, or the
+  // graphical session of the user, as for a systemd user service.
+  explicit Login(std::string session = {});
+  ~Login();
+
+  // Empty while logind is unavailable.
+  const std::optional<LoginState>& state() const;
+  Signal& changed();
+
+  // logind asks for the session to be locked, for example after lock().
+  Signal& lockRequested();
+
+  void lock(Completion done);
+  void powerOff(Completion done);
+  void restart(Completion done);
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace veyrune::services

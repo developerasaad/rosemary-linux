@@ -15,14 +15,17 @@ mkdir -p "$w/build/repository"
 git -C "$ROOT" archive HEAD | tar -x -C "$w/build/repository"
 cp -r "$TMP/cache/skia" "$w/build/skia"
 "$ROOT/Build/Dependencies/WlrProtocols/fetch.sh" "$w/build/wlr-protocols"
-# The graphics packages, then what the smoke test needs to run a compositor. The
-# last command shows what that test rendered with, which ctest hides on success.
+# The libraries, what the smoke test needs to run a compositor, and what the
+# service tests run their fakes with: polkitd only for its authentication helper.
+# The last command shows what the smoke test rendered with, which ctest hides.
 in_overlay "$w" "apt-get -qq update
   apt-get -y --no-install-recommends install python3 python3-hypothesis git \
     clang-19 lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev \
     libegl-dev libfontconfig-dev libfreetype-dev libgles-dev libharfbuzz-dev libicu-dev \
     libjpeg62-turbo-dev libpng-dev libwayland-dev libxkbcommon-dev wayland-protocols zlib1g-dev \
-    fonts-inter grim libegl-mesa0 libgl1-mesa-dri sway wtype >/dev/null
+    libnm-dev libpolkit-agent-1-dev libpulse-dev \
+    fonts-inter grim libegl-mesa0 libgl1-mesa-dri sway wtype \
+    polkitd pulseaudio python3-dbusmock >/dev/null
   cd /build/repository
   python3 -B -m unittest discover -v -s Tests
   sh Tests/test_boot_update.sh

@@ -1,0 +1,44 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Services/Completion.h"
+#include "Services/Signal.h"
+
+namespace veyrune::services {
+
+struct ApplicationEntry {
+  std::string id;        // the desktop file id, such as org.example.App.desktop
+  std::string name;      // localized
+  std::string iconName;  // the Icon key: a theme name or an absolute path
+  std::string startupClass;
+
+  bool operator==(const ApplicationEntry&) const = default;
+};
+
+// The installed applications that XDG Desktop Entry rules show, and launching
+// them. Each runs in a systemd scope of its own, so that it survives a restart of
+// the program that launched it.
+class Applications {
+ public:
+  Applications();
+  ~Applications();
+
+  // Sorted by name. Empty until the first scan is done.
+  const std::optional<std::vector<ApplicationEntry>>& entries() const;
+  Signal& changed();
+
+  // The message of a failure names the application.
+  void launch(const std::string& id, Completion done);
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace veyrune::services

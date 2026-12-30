@@ -17,6 +17,7 @@ find_package(PkgConfig REQUIRED)
 include(Toolchain/Warnings.cmake)
 
 add_subdirectory(System/Foundation)
+add_subdirectory(System/Services)
 include(Build/Dependencies/Skia/Skia.cmake)
 add_subdirectory(System/Graphics)
 
