@@ -33,7 +33,6 @@ namespace {
 using namespace std::chrono_literals;
 
 constexpr float kStatusHeight = StatusBar::kHeight;
-constexpr auto kLongPress = 600ms;
 constexpr auto kBannerTime = 5s;
 constexpr auto kVolumeTime = 2500ms;
 constexpr auto kMessageTime = 4s;
