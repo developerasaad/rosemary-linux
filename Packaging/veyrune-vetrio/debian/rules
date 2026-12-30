@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Build/Packages/vetrio.sh puts the icons and Vetrio's notices in assets/.
+
+P = debian/veyrune-vetrio
+
+%:
+	dh $@
+
+# It rewrites PNG files, and Vetrio artwork is installed unchanged.
+override_dh_strip_nondeterminism:
+
+execute_after_dh_install:
+	mkdir -p $(P)/usr/share/veyrune-vetrio
+	cp -a assets/. $(P)/usr/share/veyrune-vetrio/

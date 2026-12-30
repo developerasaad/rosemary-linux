@@ -16,6 +16,7 @@ device=${DEVICE_DIR#"$ROOT"/}
 PACKAGES=(
   "veyrune-device-$DEVICE_CODENAME device.sh Packaging/veyrune-device-$DEVICE_CODENAME $device/Configuration $device/Device.toml $KERNEL_SOURCE"
   "phoc phoc.sh Build/Dependencies/Phoc"
+  "veyrune-vetrio vetrio.sh Packaging/veyrune-vetrio Resources/Vetrio.lock"
 )
 # Inputs of every package: the builder and the build root. The snapshot timestamp
 # in Toolchain/Sysroots fixes all dependency versions.

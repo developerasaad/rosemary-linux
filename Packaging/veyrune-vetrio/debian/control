@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+Source: veyrune-vetrio
+Section: graphics
+Priority: optional
+Maintainer: Veyrune <root@localhost>
+Build-Depends: debhelper-compat (= 13)
+Rules-Requires-Root: no
+Standards-Version: 4.7.2
+
+Package: veyrune-vetrio
+Architecture: all
+Depends: ${misc:Depends}
+Description: Vetrio icons that Veyrune shows
+ Unchanged files of a pinned Vetrio release: application, device, folder,
+ settings and system object icons, the generic executable icon and the status
+ and action symbols of the shell, with an index of them. Vetrio is under the
+ Vetrio Community License, which does not permit commercial use.

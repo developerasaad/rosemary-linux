@@ -59,4 +59,18 @@ if [ "$name" = phoc ]; then
   done
   ! grep -qE '^Recommends:.*phosh' "$control/control" || fail "recommends phosh"
 fi
+if [ "$name" = veyrune-vetrio ]; then
+  dpkg-deb -x "$deb" "$control/files"
+  assets=$control/files/usr/share/veyrune-vetrio
+  for file in LICENSE NOTICE THIRD_PARTY_NOTICES.md index.tsv; do
+    [ -s "$assets/$file" ] || fail "$file is missing"
+  done
+  [ -s "$control/files/usr/share/doc/$name/copyright" ] || fail "copyright is missing"
+  # SHA256SUMS holds the release's checksums: no icon was changed, none added.
+  (cd "$assets" && sha256sum --quiet -c SHA256SUMS) || fail "icons differ from the release"
+  [ "$(find "$assets" -name '*.png' -o -name '*.svg' | wc -l)" -eq "$(wc -l <"$assets/SHA256SUMS")" ] ||
+    fail "has icons that SHA256SUMS does not list"
+  echo "$name: $(wc -l <"$assets/SHA256SUMS") icons, $(du -sk "$assets" | cut -f1) KiB installed," \
+    "$(stat -c %s "$deb") bytes packaged"
+fi
 echo "OK: ${deb##*/}"

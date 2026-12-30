@@ -19,6 +19,7 @@ file in the last column holds the pin; change both together.
 | [Skia](https://skia.googlesource.com/skia), `chrome/m159` | `9512aca3e71f1f5b9d8148e3936b43e7213d3c91` | BSD-3-Clause | `Build/Dependencies/Skia/Source.lock` |
 | [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), for the layer-shell XML | `1106a4a1c57562ddd438c547da4c0d6dc150d624` | HPND-sell-variant, stated in each file | `Build/Dependencies/WlrProtocols/Source.lock` |
 | [Phoc](https://gitlab.gnome.org/World/Phosh/phoc), Debian source of the same snapshot, checked by SHA-256 | `0.46.0-1` | GPL-3.0-or-later, some files GPL-3.0-or-later or MIT | `Build/Dependencies/Phoc/Source.lock` |
+| [Vetrio](https://github.com/developerasaad/Vetrio) release `v3.0.9`, checked by SHA-256 | 3.0.9 | Vetrio Community License 1.0 (non-commercial); notices in the `veyrune-vetrio` package | `Resources/Vetrio.lock` |
 | [actions/checkout](https://github.com/actions/checkout) | `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/cache](https://github.com/actions/cache) | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact) | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2) | MIT | `.github/workflows/veyrune.yml` |
@@ -43,6 +44,8 @@ The C++ code is built and tested with these packages of the Debian snapshot:
 | `libnm-dev` | 1.52.1 | LGPL-2.1-or-later |
 | `libpolkit-agent-1-dev`, `libpolkit-gobject-1-dev` | 126 | LGPL-2.0-or-later |
 | `libpulse-dev` | 17.0 | LGPL-2.1-or-later |
+| `librsvg2-dev` | 2.60.0 | LGPL-2.1-or-later |
+| `libcairo2-dev` | 1.18.4 | LGPL-2.1-only OR MPL-1.1 |
 | `libfreetype-dev` | 2.13.3 | FTL OR GPL-2.0-or-later |
 | `libharfbuzz-dev` | 10.2.0 | MIT |
 | `libicu-dev` | 76.1 | Unicode-3.0 |
@@ -68,6 +71,13 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 | Files of the pinned kernel tree | changed by the patches in `Kernel/Mt6785/Patches/` | stated in each file and patch header |
 | `tools/audio-ucm/` of the pinned kernel tree | the ALSA use-case profile in `veyrune-device-rosemary`, changed by patch `0003` | GPL-2.0-only WITH Linux-syscall-note, from the tree's `COPYING`; the files carry no notice |
 | Phoc `0.46.0` | the `phoc` package, changed by `Build/Dependencies/Phoc/session-lock.patch` | GPL-3.0-or-later |
+
+## Vetrio icons
+
+`veyrune-vetrio` holds unchanged files of the pinned release: the application,
+device, folder, settings and system object icons, the generic executable icon,
+the shell's status and action symbols, and Vetrio's licence and notices. It is
+not under the licence of Veyrune, and its licence does not permit commercial use.
 
 ## Patched compositor
 

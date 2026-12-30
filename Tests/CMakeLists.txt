@@ -42,6 +42,7 @@ add_test(NAME graphics_smoke
 set_tests_properties(graphics_smoke PROPERTIES TIMEOUT 300)
 
 add_subdirectory(Services)
+add_subdirectory(Icons)
 
 # The sample screens' reference images, written by interface_tests.
 set(VEYRUNE_GALLERY_DIR "${CMAKE_CURRENT_BINARY_DIR}/Reference" CACHE PATH

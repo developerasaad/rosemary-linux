@@ -1,0 +1,90 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Which file shows an icon. An application is shown with its own icon, else with
+// the one Vetrio maps its icon name to, else with Vetrio's generic executable.
+// The symbols of the shell are Vetrio's. It reads the file system, so it is for a
+// worker thread; see Loader.
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Foundation/Result.h"
+#include "Icons/Vetrio.h"
+#include "include/core/SkColor.h"
+
+namespace veyrune::icons {
+
+struct IconPaths {
+  std::filesystem::path vetrio = "/usr/share/veyrune-vetrio";
+  std::filesystem::path home;               // for ~/.icons; empty to leave it out
+  std::vector<std::filesystem::path> data;  // XDG data directories, the first one wins
+
+  // The directories of the current user and system.
+  static IconPaths system();
+};
+
+struct ApplicationIcon {
+  std::string name = {};  // the Icon key of a desktop entry: a theme name or an absolute path
+  float size = 60;        // logical pixels
+  float scale = 1;        // of the output
+  bool dark = false;
+};
+
+// A symbol of the shell, drawn in one colour. The packaged ones are
+// status/{wifi,battery,bluetooth,volume,brightness} with their Vetrio states and
+// action/{power,restart,lock}. Warning parts keep Vetrio's colours.
+struct SymbolIcon {
+  std::string id = {};     // such as status/wifi
+  std::string state = {};  // such as medium; "" for the default
+  float size = 24;
+  float scale = 1;
+  SkColor color = SK_ColorBLACK;  // such as Appearance::color(); alpha is ignored
+};
+
+enum class Origin {
+  Application,  // the application's own file, never recoloured or masked
+  Vetrio,       // what was asked for, from Vetrio
+  Generic,      // Vetrio's generic executable instead
+};
+
+struct Candidate {
+  std::filesystem::path path = {};
+  Origin origin = Origin::Generic;
+  bool dark = false;  // Vetrio's dark appearance
+};
+
+// The device pixels of a length, from 1 to kMaxPixels.
+int pixelsFor(float size, float scale);
+
+// Unchanged after open(), so any thread may use it.
+class Resolver {
+ public:
+  // Fails if the Vetrio package or its generic icon is missing.
+  static foundation::Result<Resolver> open(IconPaths paths);
+
+  // Existing files, the one to show first; the others stand in for a file that
+  // cannot be decoded.
+  std::vector<Candidate> resolve(const ApplicationIcon& icon) const;
+  std::vector<Candidate> resolve(const SymbolIcon& icon) const;
+
+  const Vetrio& vetrio() const { return vetrio_; }
+
+ private:
+  Resolver(IconPaths paths, Vetrio vetrio) : paths_(std::move(paths)), vetrio_(std::move(vetrio)) {}
+
+  // In the hicolor theme or among the pixmaps, or at an absolute path.
+  std::optional<std::filesystem::path> ownIcon(const std::string& name, int pixels) const;
+  // Appends the Vetrio file of the icon, if there is one.
+  void append(std::vector<Candidate>& candidates, const VetrioIcon& icon, Origin origin, bool dark,
+              float size, int pixels) const;
+  void appendGeneric(std::vector<Candidate>& candidates, bool dark, float size, int pixels) const;
+
+  IconPaths paths_;
+  Vetrio vetrio_;
+};
+
+}  // namespace veyrune::icons

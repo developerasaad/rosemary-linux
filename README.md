@@ -17,6 +17,8 @@ userspace.
 | `Base/Packages/` | packages of the Debian base system |
 | `System/Foundation/` | shared C++: errors, resource ownership, GLib main loop |
 | `System/Services/` | one object per system service: network, audio, power, display, Bluetooth, login, applications, notifications, authentication, on-screen keyboard |
+| `System/Icons/` | icon resolution: the application's own icon, else Vetrio's; decoding off the render thread and a bounded cache |
+| `Resources/` | pin of the Vetrio release |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
 | `Build/` | build scripts run by GitHub Actions |
 | `Packaging/` | Debian packaging of the `veyrune-*` packages |
@@ -34,7 +36,7 @@ natively on arm64, from the scripts in `Build/`:
 |---|---|
 | `checks` | formatting (`.clang-format` for C++), shell lint, device boundary, private files, action pins |
 | `kernel` | kernel package, DTB and config; cached on its inputs |
-| `packages` | device support package from a Debian snapshot, cached on its inputs, the tests, and the C++ build (`CMakeLists.txt`) with its tests |
+| `packages` | device support, compositor and icon packages from a Debian snapshot, cached on their inputs, the tests, and the C++ build (`CMakeLists.txt`) with its tests |
 | `image` | root file system; `boot.img`, `userdata.img` and `testboot.img`; checks of the images and the Installer |
 | `publish` | a GitHub release, only for a manual run with `release` set |
 
@@ -103,4 +105,5 @@ reads them; `Provision.sh` copies them to the phone.
 
 Original code is under the BSD 3-Clause licence (`LICENSE`). The kernel patches,
 the kernel config fragment and `reboot-mode.c` use the GPL-compatible licences
-named in their headers. Upstream sources keep their own licences.
+named in their headers. Upstream sources keep their own licences. The icons in
+`veyrune-vetrio` are Vetrio's, under its non-commercial Community License.

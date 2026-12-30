@@ -15,6 +15,8 @@ mkdir -p "$w/build/repository"
 git -C "$ROOT" archive HEAD | tar -x -C "$w/build/repository"
 cp -r "$TMP/cache/skia" "$w/build/skia"
 "$ROOT/Build/Dependencies/WlrProtocols/fetch.sh" "$w/build/wlr-protocols"
+# The icon tests use the icons of the package that build.sh made.
+dpkg-deb -x "$OUT"/veyrune-vetrio_*_all.deb "$w/build/vetrio"
 # The libraries, what the smoke tests need to run a compositor, and what the
 # service tests run their fakes with: polkitd only for its authentication helper.
 # The input method protocol of the interface's test client comes from the wlroots
@@ -27,7 +29,7 @@ in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE m
     clang-19 lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev \
     libegl-dev libfontconfig-dev libfreetype-dev libgles-dev libharfbuzz-dev libicu-dev \
     libjpeg62-turbo-dev libpng-dev libwayland-dev libxkbcommon-dev wayland-protocols zlib1g-dev \
-    libnm-dev libpolkit-agent-1-dev libpulse-dev \
+    libnm-dev libpolkit-agent-1-dev libpulse-dev librsvg2-dev \
     fonts-inter grim libegl-mesa0 libgl1-mesa-dri sway wtype \
     polkitd pulseaudio python3-dbusmock >/dev/null
   mkdir -p /build/sources
@@ -39,7 +41,7 @@ in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE m
   cmake -G Ninja -S . -B /build/cmake --toolchain /build/repository/Toolchain/Userspace.cmake \
     -DVEYRUNE_SKIA_DIR=/build/skia -DVEYRUNE_WLR_PROTOCOLS_DIR=/build/wlr-protocols \
     -DVEYRUNE_INPUT_METHOD_XML=\$(echo /build/sources/wlroots-*/protocol/input-method-unstable-v2.xml) \
-    -DVEYRUNE_GALLERY_DIR=/build/reference
+    -DVEYRUNE_GALLERY_DIR=/build/reference -DVEYRUNE_VETRIO_DIR=/build/vetrio/usr/share/veyrune-vetrio
   cmake --build /build/cmake
   ctest --test-dir /build/cmake --output-on-failure --no-tests=error
   grep -E '^== |rendering |repainted |frames in |\[ +(OK|FAILED|SKIPPED) +\] (Graphics|InterfaceSmoke)' \
