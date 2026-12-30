@@ -117,9 +117,24 @@ and install them first, then deploy again:
 
 ### Move an installed phone to Veyrune
 
-    Installer/Deploy.sh out/packages --boot --apply   # installs Veyrune
+First install the Debian packages that Veyrune needs and the phone lacks, on the
+phone (see `Depends` in `Packaging/veyrune/debian/control`):
+
+    apt-get update
+    apt-get -s install --no-remove NAMES      # read the plan
+    apt-get install --no-remove NAMES
+
+Then, from the host:
+
+    old="--remove veyrune-shell --remove veyrune-session"
+    Installer/Deploy.sh out/packages $old             # differences and APT plan only
+    Installer/Deploy.sh out/packages $old --apply     # installs Veyrune
     Installer/Migrate.sh out/packages                 # plan only
     Installer/Migrate.sh out/packages --apply         # removes the earlier environments
+
+Without `--boot` the phone's kernel and boot partition stay as they are. If
+`Deploy.sh` refuses because a package would rebuild the boot image, read its
+message before adding `--boot`.
 
 `Migrate.sh` makes `greetd` the display manager and purges Cutefish, Glacier,
 `phoc`, Squeekboard and the earlier Veyrune packages. It keeps accounts and home

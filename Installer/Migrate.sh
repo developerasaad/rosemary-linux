@@ -53,8 +53,8 @@ if [ -n "$names" ]; then
 else
   note "no package of an earlier environment is installed"
 fi
-note "also: greetd becomes the display manager, and the rosemary-glacier APT source and the"
-note "cutefish-compositor diversion are removed if present"
+note "also: greetd becomes the display manager, os-release names Veyrune, and the rosemary-glacier"
+note "APT source and the cutefish-compositor diversion are removed if present"
 if [ -z "$apply" ]; then
   note "plan only: nothing was changed. Run again with --apply."
   exit 0
@@ -76,8 +76,12 @@ phone 'rm -f /etc/apt/sources.list.d/rosemary-glacier.list
   rm -rf /var/cache/rosemary-glacier
   if dpkg-divert --list /usr/bin/cutefish-compositor | grep -q .; then
     dpkg-divert --no-rename --remove /usr/bin/cutefish-compositor
-    rm -f /usr/bin/cutefish-compositor /usr/bin/cutefish-compositor.distrib
+    rm -f /usr/bin/cutefish-compositor /usr/bin/cutefish-compositor.upstream
   fi
+  # As in an image: the system names itself and declares its Debian base.
+  rm -f /etc/os-release
+  printf "%s\n" "PRETTY_NAME=\"Veyrune 1.0 (Debian 13)\"" NAME=Veyrune ID=veyrune ID_LIKE=debian \
+    VERSION_ID=1.0 VERSION_CODENAME=trixie >/etc/os-release
   systemctl daemon-reload' || die "cleanup failed. Snapshot: $snapshot"
 
 audit=$(phone 'dpkg --audit')
