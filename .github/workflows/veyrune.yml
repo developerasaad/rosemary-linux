@@ -130,6 +130,13 @@ jobs:
       - run: Build/Packages/build.sh
       - name: Tests in the build root
         run: Build/test.sh
+      # Screens rendered by the tests, to review the look before it is on a phone.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interface-reference
+          path: out/reference/
+          if-no-files-found: error
+          retention-days: 14
       - name: Session lock of the compositor
         run: Build/test-compositor.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -50,10 +50,12 @@ The C++ code is built and tested with these packages of the Debian snapshot:
 | `libpng-dev` | 1.6.48 | libpng-2.0 |
 | `zlib1g-dev` | 1.3.1 | Zlib |
 
-The graphics smoke test also installs `sway` 1.10.1, `grim`, `wtype` 0.4,
-`fonts-inter` and Mesa 25.0.7 from the same snapshot. The service tests install
-`python3-dbusmock` 0.34.3 (LGPL-3.0-or-later), `pulseaudio` 17.0 and, for its
-authentication helper, `polkitd` 126. None of the three is part of an image.
+The graphics and interface tests also install `sway` 1.10.1, `grim`, `wtype` 0.4,
+`fonts-inter` and Mesa 25.0.7 from the same snapshot, and take
+`input-method-unstable-v2.xml` (MIT, stated in the file) from its `wlroots`
+source for their test client. The service tests install `python3-dbusmock` 0.34.3
+(LGPL-3.0-or-later), `pulseaudio` 17.0 and, for its authentication helper,
+`polkitd` 126. None of the three is part of an image.
 
 The images are assembled from the current Debian 13 archive, which is not pinned.
 Each image artifact lists its packages and versions in `rootfs-core.manifest`.

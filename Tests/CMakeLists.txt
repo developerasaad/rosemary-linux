@@ -42,3 +42,49 @@ add_test(NAME graphics_smoke
 set_tests_properties(graphics_smoke PROPERTIES TIMEOUT 300)
 
 add_subdirectory(Services)
+
+# The sample screens' reference images, written by interface_tests.
+set(VEYRUNE_GALLERY_DIR "${CMAKE_CURRENT_BINARY_DIR}/Reference" CACHE PATH
+  "Where the tests write reference images")
+pkg_check_modules(Png REQUIRED IMPORTED_TARGET libpng)
+add_executable(interface_tests
+  Interface/AnimatorTest.cpp
+  Interface/CacheTest.cpp
+  Interface/GesturesTest.cpp
+  Interface/LayoutTest.cpp
+  Interface/SceneTest.cpp
+  Interface/Screens.cpp
+  Interface/ScreensTest.cpp
+  Interface/TextEntryTest.cpp)
+target_link_libraries(interface_tests
+  PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Interface PkgConfig::Png)
+gtest_discover_tests(interface_tests
+  PROPERTIES TIMEOUT 60 ENVIRONMENT "VEYRUNE_GALLERY_DIR=${VEYRUNE_GALLERY_DIR}")
+
+# The smoke test plays the input method with wlroots' copy of the protocol, which
+# wayland-protocols does not include.
+set(VEYRUNE_INPUT_METHOD_XML "" CACHE FILEPATH "input-method-unstable-v2.xml of wlroots")
+if(NOT EXISTS "${VEYRUNE_INPUT_METHOD_XML}")
+  message(FATAL_ERROR "VEYRUNE_INPUT_METHOD_XML is not set")
+endif()
+pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
+pkg_get_variable(wayland_scanner wayland-scanner wayland_scanner)
+set(input_method "${CMAKE_CURRENT_BINARY_DIR}/input-method-unstable-v2")
+add_custom_command(OUTPUT "${input_method}-client-protocol.h" "${input_method}-protocol.c"
+  COMMAND "${wayland_scanner}" client-header "${VEYRUNE_INPUT_METHOD_XML}"
+          "${input_method}-client-protocol.h"
+  COMMAND "${wayland_scanner}" private-code "${VEYRUNE_INPUT_METHOD_XML}"
+          "${input_method}-protocol.c"
+  DEPENDS "${VEYRUNE_INPUT_METHOD_XML}"
+  VERBATIM)
+# A library of its own, so that the warnings do not apply to generated code.
+add_library(input_method_protocol STATIC "${input_method}-protocol.c"
+  "${input_method}-client-protocol.h")
+target_include_directories(input_method_protocol SYSTEM PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(input_method_protocol PUBLIC PkgConfig::WaylandClient)
+add_executable(interface_smoke Interface/Smoke.cpp)
+target_link_libraries(interface_smoke
+  PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Interface input_method_protocol)
+add_test(NAME interface_smoke
+  COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Graphics/smoke.sh" $<TARGET_FILE:interface_smoke>)
+set_tests_properties(interface_smoke PROPERTIES TIMEOUT 300)

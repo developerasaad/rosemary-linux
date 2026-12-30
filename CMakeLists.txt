@@ -20,6 +20,7 @@ add_subdirectory(System/Foundation)
 add_subdirectory(System/Services)
 include(Build/Dependencies/Skia/Skia.cmake)
 add_subdirectory(System/Graphics)
+add_subdirectory(System/Interface)
 
 include(CTest)
 if(BUILD_TESTING)

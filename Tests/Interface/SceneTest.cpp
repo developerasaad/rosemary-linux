@@ -1,0 +1,226 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Damage, paging, scrolling and the controls, driven by touch events.
+#include <gtest/gtest.h>
+
+#include <memory>
+#include <string>
+
+#include "Harness.h"
+#include "Interface/Controls.h"
+#include "Interface/Scrolling.h"
+
+namespace veyrune::ui {
+namespace {
+
+class Interaction : public SceneTest {};
+
+SkIRect areaOf(const View& view) {
+  const SkPoint origin = view.originInSurface();
+  return SkRect::MakeXYWH(origin.x(), origin.y(), view.size().width(), view.size().height())
+      .roundOut();
+}
+
+TEST_F(Interaction, DamagesOnlyWhatChanged) {
+  Linear& column = show(std::make_unique<Linear>(Axis::Vertical, 8.0F));
+  Label& first = column.emplace<Label>("first");
+  Label& second = column.emplace<Label>("second");
+  scene->resize({kWidth, kHeight});
+  output.damaged.setEmpty();
+  second.setText("changed");
+  settle(1);
+  EXPECT_EQ(output.damaged.getBounds(), areaOf(second));
+  EXPECT_FALSE(output.damaged.intersects(areaOf(first)));
+  // Changes add up until the next frame takes them.
+  first.setColor(ColorRole::Accent);
+  EXPECT_TRUE(output.damaged.contains(areaOf(first)));
+  EXPECT_TRUE(output.damaged.contains(areaOf(second)));
+  output.damaged.setEmpty();
+  second.setVisible(false);
+  EXPECT_FALSE(output.damaged.isEmpty());
+  output.damaged.setEmpty();
+  second.setText("unseen");
+  EXPECT_TRUE(output.damaged.isEmpty());
+}
+
+TEST_F(Interaction, ClipsTheDamageOfScrolledContent) {
+  Overlay& root = show(std::make_unique<Overlay>(Insets::all(100)), {300, 500});
+  ScrollView& scroll = root.emplace<ScrollView>();
+  Label& tall = scroll.setContent(std::make_unique<Label>("content"));
+  tall.setPreferredSize({0, 2000});
+  scene->resize({300, 500});
+  output.damaged.setEmpty();
+  tall.invalidate();
+  EXPECT_EQ(output.damaged.getBounds(), SkIRect::MakeXYWH(100, 100, 100, 300));
+}
+
+std::unique_ptr<Pager> twoPages(Button*& button) {
+  auto pager = std::make_unique<Pager>();
+  Overlay& first = pager->addPage(std::make_unique<Overlay>(Insets::all(40)));
+  button = &first.emplace<Button>("Open");
+  button->setAlign(Align::Center, Align::Center);
+  pager->addPage(std::make_unique<View>());
+  return pager;
+}
+
+TEST_F(Interaction, PagesWithASwipeWithoutClickingItsContent) {
+  Button* button = nullptr;
+  Pager& pager = show(twoPages(button));
+  int clicks = 0;
+  int turned = -1;
+  button->setOnClick([&] { ++clicks; });
+  pager.setOnPageChanged([&](int page) { turned = page; });
+  tap(*button);
+  EXPECT_EQ(clicks, 1);
+  const float y = kHeight / 2.0F;
+  swipe({kWidth / 2.0F, y}, {20, y});
+  settle();
+  EXPECT_EQ(clicks, 1);
+  EXPECT_EQ(turned, 1);
+  EXPECT_EQ(pager.page(), 1);
+  EXPECT_FLOAT_EQ(pager.children()[1]->offset().x(), -kWidth);
+  // A short slow drag stays on the page.
+  swipe({100, y}, {160, y}, 600);
+  settle();
+  EXPECT_EQ(pager.page(), 1);
+  EXPECT_FLOAT_EQ(pager.children()[1]->offset().x(), -kWidth);
+}
+
+TEST_F(Interaction, CatchesAMovingPage) {
+  Button* button = nullptr;
+  Pager& pager = show(twoPages(button));
+  const float y = kHeight / 2.0F;
+  swipe({300, y}, {100, y});
+  settle(3);
+  const float moving = pager.children()[0]->offset().x();
+  touch(TouchPhase::Down, 200, y);
+  settle(10);
+  EXPECT_FLOAT_EQ(pager.children()[0]->offset().x(), moving);
+  touch(TouchPhase::Up, 200, y);
+  settle();
+  EXPECT_FLOAT_EQ(pager.children()[0]->offset().x(), -static_cast<float>(pager.page()) * kWidth);
+}
+
+TEST_F(Interaction, ScrollsAListAndClicksOnlyOnATap) {
+  List& list = show(std::make_unique<List>());
+  int clicks = 0;
+  ListRow* top = nullptr;
+  for (int i = 0; i < 40; ++i) {
+    ListRow& row = list.addRow(std::make_unique<ListRow>("row " + std::to_string(i)));
+    row.setOnClick([&] { ++clicks; });
+    top = top ? top : &row;
+  }
+  scene->resize({kWidth, kHeight});
+  swipe({200, 600}, {200, 300});
+  EXPECT_GT(list.scrollOffset(), 200);
+  settle();
+  EXPECT_EQ(clicks, 0);
+  EXPECT_LE(list.scrollOffset(), list.maxScrollOffset());
+  list.scrollTo(0, false);
+  tap(*top);
+  EXPECT_EQ(clicks, 1);
+  // Past the start it gives a little and springs back.
+  swipe({200, 300}, {200, 600});
+  EXPECT_LT(list.scrollOffset(), 0);
+  settle();
+  EXPECT_EQ(list.scrollOffset(), 0);
+}
+
+TEST_F(Interaction, LetsAClickReplaceTheRows) {
+  List& list = show(std::make_unique<List>());
+  int clicks = 0;
+  ListRow& row = list.addRow(std::make_unique<ListRow>("join"));
+  row.setOnClick([&] {
+    ++clicks;
+    list.clearRows();
+  });
+  scene->resize({kWidth, kHeight});
+  tap(100, 30);
+  EXPECT_EQ(clicks, 1);
+  tap(100, 30);
+  EXPECT_EQ(clicks, 1);
+}
+
+TEST_F(Interaction, GivesAHorizontalDragToTheSliderAndNotThePager) {
+  auto root = std::make_unique<Pager>();
+  Overlay& page = root->addPage(std::make_unique<Overlay>(Insets::all(20)));
+  Slider& slider = page.emplace<Slider>("Volume");
+  slider.setAlign(Align::Stretch, Align::Start);
+  root->addPage(std::make_unique<View>());
+  Pager& pager = show(std::move(root));
+  float reported = 0;
+  slider.setOnChange([&](float value) { reported = value; });
+  const float width = kWidth - 40;
+  swipe({20 + width * 0.9F, 40}, {20 + width * 0.25F, 40});
+  settle();
+  EXPECT_NEAR(slider.value(), 0.25F, 0.01F);
+  EXPECT_EQ(reported, slider.value());
+  EXPECT_EQ(pager.page(), 0);
+  EXPECT_EQ(pager.children()[0]->offset().x(), 0);
+  // The system's value is ignored while the finger holds the slider.
+  touch(TouchPhase::Down, 100, 40);
+  touch(TouchPhase::Motion, 200, 40);
+  const float held = slider.value();
+  slider.setValue(0.9F);
+  EXPECT_EQ(slider.value(), held);
+  touch(TouchPhase::Up, 200, 40);
+  slider.setValue(0.9F);
+  EXPECT_EQ(slider.value(), 0.9F);
+}
+
+TEST_F(Interaction, ShowsOnlyTheStateThatTheOwnerReports) {
+  auto root = std::make_unique<Overlay>();
+  ToggleTile& tile = root->emplace<ToggleTile>("Wi-Fi");
+  tile.setAlign(Align::Stretch, Align::Start);
+  show(std::move(root));
+  std::optional<bool> asked;
+  tile.setOnToggle([&](bool on) { asked = on; });
+  tap(tile);
+  EXPECT_EQ(asked, true);
+  EXPECT_FALSE(tile.checked());
+  EXPECT_EQ(tile.semantics().checked, false);
+  tile.setEnabled(false);
+  asked.reset();
+  tap(tile);
+  EXPECT_FALSE(asked);
+}
+
+TEST_F(Interaction, DismissesContentThatIsSwipedAway) {
+  Overlay& root = show(std::make_unique<Overlay>());
+  Swipeable& banner = root.emplace<Swipeable>(Axis::Vertical, -1);
+  banner.setAlign(Align::Stretch, Align::Start);
+  banner.setContent(std::make_unique<View>()).setPreferredSize({0, 80});
+  banner.setOnDismiss([&] { root.remove(banner); });
+  scene->resize({kWidth, kHeight});
+  swipe({100, 60}, {100, 45}, 400);
+  settle();
+  runFor(std::chrono::milliseconds(10));
+  ASSERT_EQ(root.children().size(), 1U);
+  swipe({100, 70}, {100, 5});
+  settle();
+  runFor(std::chrono::milliseconds(10));
+  EXPECT_TRUE(root.children().empty());
+}
+
+TEST_F(Interaction, AnimatesAPressAndThenStops) {
+  auto root = std::make_unique<Overlay>(Insets::all(20));
+  Button& button = root->emplace<Button>("Press");
+  button.setAlign(Align::Start, Align::Start);
+  show(std::move(root));
+  touch(TouchPhase::Down, 30, 30);
+  EXPECT_TRUE(button.pressed());
+  EXPECT_GT(output.frames, 0);
+  settle();
+  touch(TouchPhase::Cancel, 30, 30);
+  EXPECT_FALSE(button.pressed());
+  settle();
+  output.frames = 0;
+  output.damaged.setEmpty();
+  settle(5);
+  EXPECT_EQ(output.frames, 0);
+  EXPECT_TRUE(output.damaged.isEmpty());
+}
+
+}  // namespace
+}  // namespace veyrune::ui

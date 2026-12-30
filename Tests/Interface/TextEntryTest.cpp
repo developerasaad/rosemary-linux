@@ -1,0 +1,207 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Text fields and the on-screen keyboard.
+#include <gtest/gtest.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
+
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "Harness.h"
+#include "Interface/Keyboard.h"
+#include "Interface/Layouts.h"
+#include "Interface/TextField.h"
+
+namespace veyrune::ui {
+namespace {
+
+class TextEntry : public SceneTest {
+ protected:
+  TextField& showField(TextFieldKind kind) {
+    auto root = std::make_unique<Overlay>(Insets::all(20));
+    TextField& field = root->emplace<TextField>("Password", kind);
+    field.setAlign(Align::Stretch, Align::Start);
+    show(std::move(root));
+    return field;
+  }
+
+  void press(std::uint32_t keysym, const std::string& text = {}) {
+    scene->key({.keysym = keysym, .text = text, .pressed = true});
+  }
+
+  Keyboard& showKeyboard() {
+    return show(
+        std::make_unique<Keyboard>([this](const KeyEvent& event) { typed.push_back(event); }),
+        {kWidth, 224});
+  }
+
+  // Taps the key with this accessible name.
+  void key(const std::string& name) {
+    for (const SemanticNode& node : scene->semantics()) {
+      if (node.semantics.role == Role::Key && node.semantics.label == name) {
+        tap(node.bounds.centerX(), node.bounds.centerY());
+        return;
+      }
+    }
+    ADD_FAILURE() << "no key " << name;
+  }
+
+  std::string text() const {
+    std::string result;
+    for (const KeyEvent& event : typed) {
+      result += event.text;
+    }
+    return result;
+  }
+
+  std::vector<KeyEvent> typed;
+};
+
+TEST_F(TextEntry, AsksForTextInputWhileFocused) {
+  TextField& field = showField(TextFieldKind::Plain);
+  EXPECT_FALSE(output.textInput);
+  tap(field);
+  ASSERT_EQ(scene->focused(), &field);
+  ASSERT_TRUE(output.textInput);
+  EXPECT_FALSE(output.textInput->password);
+  EXPECT_EQ(output.textInput->cursorRect.y(), 20);
+  press(0, "a");
+  press(0, "b");
+  EXPECT_EQ(output.textInput->surrounding, "ab");
+  EXPECT_EQ(output.textInput->cursor, 2);
+  scene->focus(nullptr);
+  EXPECT_FALSE(output.textInput);
+}
+
+TEST_F(TextEntry, DropsTheFocusOfARemovedField) {
+  TextField& field = showField(TextFieldKind::Plain);
+  tap(field);
+  field.parent()->remove(field);
+  EXPECT_EQ(scene->focused(), nullptr);
+  EXPECT_FALSE(output.textInput);
+}
+
+TEST_F(TextEntry, EditsWholeCharacters) {
+  TextField& field = showField(TextFieldKind::Plain);
+  tap(field);
+  int submitted = 0;
+  field.setOnSubmit([&] { ++submitted; });
+  press(0, "a");
+  press(0, "\xc3\xa9");  // é
+  press(0, "c");
+  press(XKB_KEY_Left);
+  press(XKB_KEY_BackSpace);
+  EXPECT_EQ(field.text(), "ac");
+  press(XKB_KEY_Delete);
+  EXPECT_EQ(field.text(), "a");
+  press(XKB_KEY_Home);
+  press(0, "x");
+  press(XKB_KEY_End);
+  press(XKB_KEY_Return);
+  EXPECT_EQ(field.text(), "xa");
+  EXPECT_EQ(submitted, 1);
+}
+
+TEST_F(TextEntry, AppliesTheChangesOfAnInputMethod) {
+  TextField& field = showField(TextFieldKind::Plain);
+  tap(field);
+  std::string reported;
+  field.setOnChange([&](const std::string& value) { reported = value; });
+  scene->textInput({.commit = "n\xc3\xa9"});
+  scene->textInput({.preedit = "w"});
+  EXPECT_EQ(field.text(), "n\xc3\xa9");
+  // One byte before the cursor takes the whole character.
+  scene->textInput({.deleteBefore = 1, .commit = "ew"});
+  EXPECT_EQ(field.text(), "new");
+  EXPECT_EQ(reported, "new");
+}
+
+TEST_F(TextEntry, KeepsAPasswordToItself) {
+  TextField& field = showField(TextFieldKind::Password);
+  tap(field);
+  scene->textInput({.commit = "secret"});
+  EXPECT_EQ(field.text(), "secret");
+  ASSERT_TRUE(output.textInput);
+  EXPECT_TRUE(output.textInput->password);
+  EXPECT_TRUE(output.textInput->surrounding.empty());
+  EXPECT_TRUE(field.semantics().value.empty());
+  field.setSystemKeyboard(false);
+  EXPECT_FALSE(output.textInput);
+}
+
+TEST_F(TextEntry, TypesEveryPrintableAsciiCharacter) {
+  Keyboard& keyboard = showKeyboard();
+  std::set<std::string> labels;
+  const auto collect = [&] {
+    for (const Keyboard::Key& entry : keyboard.keys()) {
+      if (entry.action == Keyboard::Action::Type) {
+        labels.insert(entry.label);
+      }
+    }
+  };
+  collect();
+  key("123");
+  collect();
+  key("#+=");
+  collect();
+  for (char c = '!'; c <= '~'; ++c) {
+    const bool upper = c >= 'A' && c <= 'Z';
+    const std::string label(1, upper ? static_cast<char>(c - 'A' + 'a') : c);
+    EXPECT_TRUE(labels.count(label)) << "no key types " << c;
+  }
+}
+
+TEST_F(TextEntry, TypesWithShiftAndTheSymbolPages) {
+  Keyboard& keyboard = showKeyboard();
+  key("Shift");
+  key("A");
+  key("b");
+  key("Shift");
+  key("Shift");
+  key("C");
+  key("D");
+  EXPECT_EQ(keyboard.shift(), Keyboard::Shift::Locked);
+  key("Shift");
+  key("Space");
+  key("123");
+  key("1");
+  key("#+=");
+  key("_");
+  key("ABC");
+  key("Return");
+  key("Backspace");
+  EXPECT_EQ(text(), "AbCD 1_");
+  ASSERT_GE(typed.size(), 2U);
+  EXPECT_EQ(typed[typed.size() - 2].keysym, static_cast<std::uint32_t>(XKB_KEY_Return));
+  EXPECT_EQ(typed.back().keysym, static_cast<std::uint32_t>(XKB_KEY_BackSpace));
+}
+
+TEST_F(TextEntry, KeepsTheOrderOfTwoFingers) {
+  showKeyboard();
+  const float y = 8 + 26;  // the middle of the first row
+  touch(TouchPhase::Down, 10, y, 1);
+  touch(TouchPhase::Down, 55, y, 2);
+  touch(TouchPhase::Up, 55, y, 2);
+  touch(TouchPhase::Up, 10, y, 1);
+  EXPECT_EQ(text(), "qw");
+}
+
+TEST_F(TextEntry, RepeatsAHeldBackspace) {
+  showKeyboard();
+  const float y = 8 + 2 * 52 + 26;  // the third row
+  touch(TouchPhase::Down, kWidth - 10, y);
+  EXPECT_EQ(typed.size(), 1U);
+  runFor(std::chrono::milliseconds(650));
+  touch(TouchPhase::Up, kWidth - 10, y);
+  const std::size_t count = typed.size();
+  EXPECT_GE(count, 3U);
+  EXPECT_TRUE(typed.back().repeated);
+  runFor(std::chrono::milliseconds(200));
+  EXPECT_EQ(typed.size(), count);
+}
+
+}  // namespace
+}  // namespace veyrune::ui

@@ -1,0 +1,74 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+
+#include <chrono>
+#include <optional>
+
+namespace veyrune::ui {
+
+// The frame clock that animations advance on.
+using Time = std::chrono::steady_clock::time_point;
+
+// How an animated value travels to its target.
+struct Curve {
+  enum class Kind { Spring, Timed };
+
+  Kind kind = Kind::Spring;
+  // Spring: the period of the spring without damping. Timed: the duration.
+  std::chrono::duration<float> period{0.35F};
+  // Spring only, from 0.1 to 1; at 1 it does not overshoot.
+  float damping = 1.0F;
+
+  static constexpr Curve spring(float seconds, float dampingRatio) {
+    return {Kind::Spring, std::chrono::duration<float>(seconds), dampingRatio};
+  }
+  static constexpr Curve timed(float seconds) {
+    return {Kind::Timed, std::chrono::duration<float>(seconds), 1.0F};
+  }
+};
+
+// A value that is set directly while a finger drags it and travels along a curve
+// otherwise. A new target continues from the current value and velocity. It has
+// no clock of its own: advance() takes the time of the frame.
+class Animator {
+ public:
+  // The value has arrived once it is within epsilon of the target and slow.
+  explicit Animator(float value = 0.0F, float epsilon = 0.5F);
+
+  float value() const { return value_; }
+  float velocity() const { return velocity_; }  // units per second
+  float target() const { return target_; }
+  bool running() const { return running_; }
+
+  // Stops at value.
+  void set(float value);
+  // Travels to target from the current value and velocity.
+  void to(float target, const Curve& curve);
+  // As to(), starting with the velocity of a released finger.
+  void release(float target, float velocity, const Curve& curve);
+
+  // Moves to where the value is at now; returns whether it is still travelling.
+  bool advance(Time now);
+
+ private:
+  struct State {
+    float value;
+    float velocity;
+  };
+  State sample(float seconds) const;
+
+  float epsilon_;
+  float value_;
+  float velocity_ = 0.0F;
+  float target_;
+  bool running_ = false;
+  Curve curve_;
+  // Where the current travel started.
+  float startValue_ = 0.0F;
+  float startVelocity_ = 0.0F;
+  std::optional<Time> start_;  // unset until the first frame
+  std::optional<Time> last_;   // the frame that value_ belongs to
+};
+
+}  // namespace veyrune::ui
