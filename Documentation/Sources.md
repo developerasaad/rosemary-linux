@@ -74,14 +74,15 @@ and libvterm are Debian's shared libraries.
 
 ## Interaction reference
 
-The Android Open Source Project at tag `android-17.0.0_r2` was consulted for how
-screens, settings and panels behave. None of its code or resources is included.
+Repositories of the Android Open Source Project at tag `android-17.0.0_r2` were
+checked out for reference and only partly looked at; the interaction patterns
+have not been compared against them. None of their code or resources is included.
 
 | Repository | Commit | Consulted |
 |---|---|---|
-| `platform/frameworks/base` | `008444ab4b0b846a884dcbe6de97d8d5cd4e7451` | SystemUI scene transitions |
+| `platform/frameworks/base` | `008444ab4b0b846a884dcbe6de97d8d5cd4e7451` | file list of the scene transition framework only |
 | `platform/frameworks/native` | `593e3052380a5890d9c5fcefcda1e7275f6a2c01` | checked out, not studied |
-| `platform/packages/apps/Settings` | `b4105a769c098f3a9e80f4f97487cde1118c9ffd` | Wi-Fi details and network screens |
+| `platform/packages/apps/Settings` | `b4105a769c098f3a9e80f4f97487cde1118c9ffd` | preference keys of the Wi-Fi details and network screens only |
 | `platform/packages/apps/Launcher3` | `91b64952f67240db038e90bfeed2c7e297697d9c` | checked out, not studied |
 | `platform/packages/apps/Provision` | `b371531cac22752f5135471688e5924ce225414b` | checked out, not studied |
 
