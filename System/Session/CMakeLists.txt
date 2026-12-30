@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
-pkg_check_modules(Session REQUIRED IMPORTED_TARGET gio-2.0 json-glib-1.0 pam)
+pkg_check_modules(Session REQUIRED IMPORTED_TARGET gio-2.0 json-glib-1.0)
+# Not through pam.pc, which would also need libaudit's development files.
+find_library(PAM_LIBRARY pam REQUIRED)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
 find_package(Threads REQUIRED)
 
@@ -22,7 +24,7 @@ target_compile_definitions(veyrune_session PRIVATE G_LOG_DOMAIN="veyrune-session
 target_include_directories(veyrune_session PUBLIC "${PROJECT_SOURCE_DIR}/System")
 target_link_libraries(veyrune_session
   PUBLIC Veyrune::Interface
-  PRIVATE veyrune_warnings PkgConfig::Session Threads::Threads)
+  PRIVATE veyrune_warnings PkgConfig::Session ${PAM_LIBRARY} Threads::Threads)
 
 add_executable(veyrune-session Main.cpp)
 target_compile_definitions(veyrune-session PRIVATE
