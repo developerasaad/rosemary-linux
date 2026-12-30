@@ -50,8 +50,9 @@ add_library(veyrune_graphics STATIC
   WaylandSource.cpp)
 add_library(Veyrune::Graphics ALIAS veyrune_graphics)
 target_compile_features(veyrune_graphics PUBLIC cxx_std_20)
-# The default G_LOG_DOMAIN is a C cast, which the warning set rejects.
-target_compile_definitions(veyrune_graphics PRIVATE G_LOG_DOMAIN="veyrune-graphics")
+# The default G_LOG_DOMAIN is a C cast, which the warning set rejects. Without
+# EGL_NO_X11 the EGL headers include Xlib and its macros.
+target_compile_definitions(veyrune_graphics PRIVATE G_LOG_DOMAIN="veyrune-graphics" EGL_NO_X11)
 target_include_directories(veyrune_graphics PUBLIC "${PROJECT_SOURCE_DIR}/System")
 target_link_libraries(veyrune_graphics
   PUBLIC Veyrune::Foundation Veyrune::Skia PkgConfig::Wayland PkgConfig::Xkbcommon
