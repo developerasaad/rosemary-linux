@@ -141,7 +141,11 @@ class Trace {
       if (step.action == Action::WaitForDeadline && deadline && *deadline > now_) {
         now_ = *deadline;
       }
-      check(edge_.advance(now_), owner_, nullptr);
+      std::cerr << "advance" << std::endl;
+      const EdgeSwipe waited = edge_.advance(now_);
+      std::cerr << "check " << static_cast<int>(waited) << std::endl;
+      check(waited, owner_, nullptr);
+      std::cerr << "checked" << std::endl;
       return;
     }
     Finger& finger = fingers_.at(static_cast<std::size_t>(step.finger));
@@ -201,12 +205,15 @@ class Trace {
     if (result == EdgeSwipe::None) {
       return;
     }
+    std::cerr << "id " << id.value_or(-1) << " owner " << owner_.value_or(-1) << std::endl;
     // Only the followed touch has a result, and it has at most one.
     RC_ASSERT(id.has_value());
     RC_ASSERT(id == owner_);
     const Finger& finger = fingers_.at(static_cast<std::size_t>(*id));
     RC_ASSERT(finger.start.y() >= options_.edgeTop);
     RC_ASSERT(event == nullptr || event->phase != TouchPhase::Cancel);
+    std::cerr << "start " << finger.start.y() << " top " << options_.edgeTop << " samples "
+              << finger.samples.size() << std::endl;
     if (result == EdgeSwipe::Home) {
       // Lifted past the threshold.
       RC_ASSERT(event != nullptr && event->phase == TouchPhase::Up);
@@ -217,14 +224,18 @@ class Trace {
       RC_ASSERT(!finger.samples.empty());
       const SkPoint last = finger.samples.back().position;
       RC_ASSERT(finger.start.y() - last.y() >= options_.threshold);
+      std::cerr << "last " << last.y() << " threshold " << options_.threshold << std::endl;
       const Millis since = (event != nullptr ? event->time : now_) - options_.hold;
       RC_ASSERT(finger.samples.front().time <= since);
+      std::cerr << "since " << since.count() << " front " << finger.samples.front().time.count()
+                << std::endl;
       for (auto sample = finger.samples.rbegin(); sample != finger.samples.rend(); ++sample) {
         RC_ASSERT(SkPoint::Distance(sample->position, last) <= 2 * options_.holdSlop + 0.01F);
         if (sample->time <= since) {
           break;  // where the finger was when the hold time began
         }
       }
+      std::cerr << "still" << std::endl;
       ++switchers_;
     }
     owner_.reset();
