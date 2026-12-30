@@ -4,5 +4,5 @@
 [Unit]
 Description=Veyrune graphical session
 BindsTo=graphical-session.target
-Wants=graphical-session-pre.target veyrune-session.service veyrune-shell.service
+Wants=graphical-session-pre.target veyrune-session.service veyrune-shell.service veyrune-keyboard.service
 After=graphical-session-pre.target

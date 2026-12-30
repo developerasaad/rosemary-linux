@@ -45,7 +45,20 @@ install_session(PROGRAMS /usr/sbin Data/veyrune-session-select)
 install_session(FILES /etc/veyrune Data/greetd.toml Data/session.ini)
 install_session(FILES /etc/pam.d Data/veyrune-lock.pam RENAME veyrune-lock)
 install_session(FILES /usr/lib/systemd/user
-  Data/veyrune-session.target Data/veyrune-session.service Data/veyrune-shell.service)
+  Data/veyrune-session.target Data/veyrune-session.service Data/veyrune-shell.service
+  Data/veyrune-keyboard.service)
 install_session(FILES /usr/lib/systemd/system/greetd.service.d
   Data/greetd-veyrune.conf RENAME veyrune.conf)
 install_session(FILES /usr/share/veyrune Data/logind-power-key.conf)
+# The sound server must not start for the login screen's user: its WirePlumber
+# would set the shared mixer to default volumes, which the session then adopts.
+foreach(unit IN ITEMS pipewire.service pipewire.socket pipewire-pulse.service
+    pipewire-pulse.socket wireplumber.service filter-chain.service)
+  install_session(FILES /usr/lib/systemd/user/${unit}.d
+    Data/greeter-audio.conf RENAME veyrune-greeter.conf)
+endforeach()
+# Defaults for what the session uses: the on-screen keyboard that opens by itself,
+# the portal backend, and Chromium on Wayland with its input method.
+install_session(FILES /usr/share/glib-2.0/schemas Data/50_veyrune-session.gschema.override)
+install_session(FILES /usr/share/xdg-desktop-portal Data/veyrune-portals.conf)
+install_session(FILES /etc/chromium.d Data/chromium-veyrune.sh RENAME veyrune)
