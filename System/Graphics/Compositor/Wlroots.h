@@ -72,9 +72,13 @@ extern "C" {
 #include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
-// A member of its surfaces is named "class".
+// A member of its surfaces is named "class". Clang reports the macro that hides a
+// keyword, and only for this define.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wkeyword-macro"
 #define class class_
 #include <wlr/xwayland.h>
 #undef class
+#pragma clang diagnostic pop
 #undef static
 }

@@ -311,7 +311,7 @@ void Compositor::Impl::addX11(wlr_xwayland_surface* window) {
   toplevel->id = ++lastWindow;
   toplevel->x11 = window;
 
-  const auto unmapped = [this, toplevel] {
+  const auto unmapped = [toplevel] {
     toplevel->mapped = false;
     if (toplevel->tree) {
       wlr_scene_node_destroy(&toplevel->tree->node);
