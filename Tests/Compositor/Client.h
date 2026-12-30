@@ -8,12 +8,10 @@
 
 #include <ext-session-lock-v1-client-protocol.h>
 #include <input-method-unstable-v2-client-protocol.h>
-#include <phosh-private-client-protocol.h>
 #include <text-input-unstable-v3-client-protocol.h>
 #include <virtual-keyboard-unstable-v1-client-protocol.h>
 #include <wayland-client.h>
 #include <wlr-foreign-toplevel-management-unstable-v1-client-protocol.h>
-#include <wlr-layer-shell-unstable-v1-client-protocol.h>
 #include <wlr-output-power-management-unstable-v1-client-protocol.h>
 #include <wlr-screencopy-unstable-v1-client-protocol.h>
 #include <wlr-virtual-pointer-unstable-v1-client-protocol.h>
@@ -25,6 +23,13 @@
 #include <map>
 #include <string>
 #include <vector>
+
+// wlr-layer-shell names a parameter `namespace`, a C++ keyword.
+#define namespace namespace_
+#include "wlr-layer-shell-unstable-v1-client-protocol.h"
+#undef namespace
+// After the wlr headers above, whose interfaces it refers to.
+#include "phosh-private-client-protocol.h"
 
 namespace veyrune::test {
 

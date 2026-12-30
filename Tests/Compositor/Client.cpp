@@ -153,8 +153,8 @@ const zwlr_foreign_toplevel_manager_v1_listener* toplevelManagerListener() {
 }
 
 template <typename T>
-T* bind(wl_registry* registry, std::uint32_t name, const wl_interface* interface,
-        std::uint32_t version) {
+T* bindGlobal(wl_registry* registry, std::uint32_t name, const wl_interface* interface,
+              std::uint32_t version) {
   return static_cast<T*>(wl_registry_bind(registry, name, interface, version));
 }
 
@@ -165,49 +165,49 @@ void handleGlobal(void* data, wl_registry* registry, std::uint32_t name, const c
   client->globals[id] = version;
 
   if (id == wl_compositor_interface.name) {
-    client->compositor = bind<wl_compositor>(registry, name, &wl_compositor_interface, 4);
+    client->compositor = bindGlobal<wl_compositor>(registry, name, &wl_compositor_interface, 4);
   } else if (id == wl_shm_interface.name) {
-    client->shm = bind<wl_shm>(registry, name, &wl_shm_interface, 1);
+    client->shm = bindGlobal<wl_shm>(registry, name, &wl_shm_interface, 1);
   } else if (id == wl_seat_interface.name) {
-    client->seat = bind<wl_seat>(registry, name, &wl_seat_interface, 5);
+    client->seat = bindGlobal<wl_seat>(registry, name, &wl_seat_interface, 5);
     wl_seat_add_listener(client->seat, seatListener(), client);
   } else if (id == wl_output_interface.name && !client->output) {
-    client->output = bind<wl_output>(registry, name, &wl_output_interface, 1);
+    client->output = bindGlobal<wl_output>(registry, name, &wl_output_interface, 1);
   } else if (id == xdg_wm_base_interface.name) {
-    client->wmBase = bind<xdg_wm_base>(registry, name, &xdg_wm_base_interface, 1);
+    client->wmBase = bindGlobal<xdg_wm_base>(registry, name, &xdg_wm_base_interface, 1);
     xdg_wm_base_add_listener(client->wmBase, wmBaseListener(), client);
   } else if (id == zwlr_layer_shell_v1_interface.name) {
     client->layerShell =
-        bind<zwlr_layer_shell_v1>(registry, name, &zwlr_layer_shell_v1_interface, 1);
+        bindGlobal<zwlr_layer_shell_v1>(registry, name, &zwlr_layer_shell_v1_interface, 1);
   } else if (id == zwlr_screencopy_manager_v1_interface.name) {
-    client->screencopy =
-        bind<zwlr_screencopy_manager_v1>(registry, name, &zwlr_screencopy_manager_v1_interface, 1);
+    client->screencopy = bindGlobal<zwlr_screencopy_manager_v1>(
+        registry, name, &zwlr_screencopy_manager_v1_interface, 1);
   } else if (id == zwlr_foreign_toplevel_manager_v1_interface.name) {
-    client->toplevels = bind<zwlr_foreign_toplevel_manager_v1>(
+    client->toplevels = bindGlobal<zwlr_foreign_toplevel_manager_v1>(
         registry, name, &zwlr_foreign_toplevel_manager_v1_interface, 1);
     zwlr_foreign_toplevel_manager_v1_add_listener(client->toplevels, toplevelManagerListener(),
                                                   client);
   } else if (id == zwlr_output_power_manager_v1_interface.name) {
-    client->outputPower = bind<zwlr_output_power_manager_v1>(
+    client->outputPower = bindGlobal<zwlr_output_power_manager_v1>(
         registry, name, &zwlr_output_power_manager_v1_interface, 1);
   } else if (id == ext_session_lock_manager_v1_interface.name) {
-    client->lockManager = bind<ext_session_lock_manager_v1>(
+    client->lockManager = bindGlobal<ext_session_lock_manager_v1>(
         registry, name, &ext_session_lock_manager_v1_interface, 1);
   } else if (id == zwp_virtual_keyboard_manager_v1_interface.name) {
-    client->keyboardManager = bind<zwp_virtual_keyboard_manager_v1>(
+    client->keyboardManager = bindGlobal<zwp_virtual_keyboard_manager_v1>(
         registry, name, &zwp_virtual_keyboard_manager_v1_interface, 1);
   } else if (id == zwlr_virtual_pointer_manager_v1_interface.name) {
-    client->pointerManager = bind<zwlr_virtual_pointer_manager_v1>(
+    client->pointerManager = bindGlobal<zwlr_virtual_pointer_manager_v1>(
         registry, name, &zwlr_virtual_pointer_manager_v1_interface, 1);
   } else if (id == zwp_input_method_manager_v2_interface.name) {
-    client->inputMethods = bind<zwp_input_method_manager_v2>(
+    client->inputMethods = bindGlobal<zwp_input_method_manager_v2>(
         registry, name, &zwp_input_method_manager_v2_interface, 1);
   } else if (id == zwp_text_input_manager_v3_interface.name) {
-    client->textInputs =
-        bind<zwp_text_input_manager_v3>(registry, name, &zwp_text_input_manager_v3_interface, 1);
+    client->textInputs = bindGlobal<zwp_text_input_manager_v3>(
+        registry, name, &zwp_text_input_manager_v3_interface, 1);
   } else if (id == phosh_private_interface.name) {
-    client->phosh = bind<phosh_private>(registry, name, &phosh_private_interface,
-                                        std::min<std::uint32_t>(version, 7));
+    client->phosh = bindGlobal<phosh_private>(registry, name, &phosh_private_interface,
+                                              std::min<std::uint32_t>(version, 7));
   }
 }
 
