@@ -9,9 +9,10 @@ struct ext_idle_notification_v1;
 namespace veyrune::graphics {
 
 // Reports when the user has been idle for a time, through ext-idle-notify-v1.
-// The compositor counts from the creation of the timer and from every input, and
-// respects idle inhibitors, such as that of a playing video. Destroy it before
-// the Display that created it.
+// The compositor counts from the creation of the timer and from every input. Idle
+// inhibitors, such as that of a playing video, do not hold it back on Debian's
+// phoc 0.46.0: phoc passes them to org.freedesktop.ScreenSaver on D-Bus, which
+// Veyrune does not provide. Destroy it before the Display that created it.
 class IdleTimer {
  public:
   // Both callbacks may destroy the timer.
