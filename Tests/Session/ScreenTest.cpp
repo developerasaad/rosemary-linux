@@ -63,6 +63,17 @@ class AccessScreens : public ui::SceneTest {
     ADD_FAILURE() << "no key " << label;
   }
 
+  // Taps the text field with this label.
+  void field(const std::string& label) {
+    for (const ui::SemanticNode& node : scene->semantics()) {
+      if (node.semantics.role == ui::Role::TextField && node.semantics.label == label) {
+        tap(node.bounds.centerX(), node.bounds.centerY());
+        return;
+      }
+    }
+    ADD_FAILURE() << "no field " << label;
+  }
+
   void render(const std::string& name) {
     const char* wanted = g_getenv("VEYRUNE_GALLERY_DIR");
     const std::string directory = wanted ? wanted : testing::TempDir();
@@ -102,12 +113,26 @@ TEST_F(AccessScreens, SubmitsAPasswordTypedOnTheirKeyboard) {
 
 TEST_F(AccessScreens, TypeTheUserNameIntoItsFieldOnTheLoginScreen) {
   AccessScreen& screen = show(true);
+  int submitted = 0;
+  screen.setOnSubmit([&] { ++submitted; });
   screen.setUserName("sam");
   EXPECT_EQ(screen.userName(), "sam");
   // The password field has the keys until the name is tapped.
   key("a");
   EXPECT_EQ(screen.password().text(), "a");
   EXPECT_EQ(screen.userName(), "sam");
+
+  field("User name");
+  key("b");
+  EXPECT_EQ(screen.userName(), "samb");
+  EXPECT_EQ(screen.password().text(), "a");
+
+  // Return in the name field moves on to the password without logging in.
+  key("Return");
+  EXPECT_EQ(submitted, 0);
+  key("c");
+  EXPECT_EQ(screen.password().text(), "ac");
+  EXPECT_EQ(screen.userName(), "samb");
 }
 
 TEST_F(AccessScreens, GiveEveryControlALargeEnoughTouchTarget) {
