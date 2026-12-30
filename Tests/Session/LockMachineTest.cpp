@@ -4,7 +4,6 @@
 
 #include <gtest/gtest.h>
 #include <rapidcheck.h>
-#include <rapidcheck/gtest.h>
 
 #include <array>
 #include <cstddef>
@@ -266,14 +265,20 @@ rc::Gen<std::vector<Step>> steps() {
 
 // Feature: veyrune-system, Property 1: locked sessions stay locked.
 // **Validates: Requirements 12.2, 12.4, 12.5**
-RC_GTEST_PROP(LockMachine, LockedSessionsStayLocked, ()) {
-  const std::vector<Step> events = *steps();
-  Session session;
-  for (const Step& step : events) {
-    session.take(step);
-  }
-  // How many runs reach an unlock at all, so that the property is not vacuous.
-  RC_CLASSIFY(session.unlocks() > 0, "unlocked");
+TEST(LockMachine, LockedSessionsStayLocked) {
+  int unlockingRuns = 0;
+  EXPECT_TRUE(rc::check([&unlockingRuns] {
+    const std::vector<Step> events = *steps();
+    Session session;
+    for (const Step& step : events) {
+      session.take(step);
+    }
+    if (session.unlocks() > 0) {
+      ++unlockingRuns;
+    }
+  }));
+  // The property would hold vacuously if no run ever unlocked.
+  EXPECT_GE(unlockingRuns, 10);
 }
 
 }  // namespace
