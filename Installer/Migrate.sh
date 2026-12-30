@@ -6,9 +6,10 @@
 #
 # Remove the earlier graphical environments from an installed phone and make
 # Veyrune its only one. Run Deploy.sh --apply first, which installs Veyrune.
-# Without --apply it shows what would change and changes nothing. Accounts, home
-# directories and Debian's libraries stay; nothing is removed automatically
-# beyond the listed packages. Nothing is rebooted.
+# Without --apply it shows what would change and changes nothing. Accounts and
+# home directories stay. After the listed packages, the dependencies that nothing
+# needs any more are removed too; the keyring, which holds saved passwords, stays.
+# The boot partition is not written and nothing is rebooted.
 # The single-quoted commands are expanded by the shell on the phone.
 # shellcheck disable=SC2016
 # shellcheck source=Installer/common.sh
@@ -24,7 +25,11 @@ if [ $# -eq 2 ]; then
 fi
 
 # The packages of the earlier environments, and nothing that applications share.
-LEGACY='^(cutefish-.*|glacier-.*|libglacierapp|nemo-.*|lipstick.*|maliit-nemo-keyboard|qtquickcontrols-nemo|rosemary-glacier|xdg-desktop-portal-(cutefish|glacier)|phoc|squeekboard|veyrune-shell|veyrune-session)$'
+LEGACY='^(cutefish-.*|glacier-.*|libglacierapp|nemo-.*|lipstick.*|maliit-nemo-keyboard|qtquickcontrols-nemo|rosemary-glacier|xdg-desktop-portal-(cutefish|glacier)|phoc|squeekboard|veyrune-shell|veyrune-session|fcitx5.*|im-config|foot|mutter-common|libgmobile0|libgnome-desktop-3-20t64|feedbackd)$'
+# Kept although only the earlier environments asked for them.
+KEEP='gnome-keyring gnome-keyring-pkcs11 libpam-gnome-keyring'
+# Never removed, whatever APT proposes.
+ESSENTIAL='^(linux-image-.*|veyrune.*|greetd|network-manager|wpasupplicant|openssh-server|systemd|systemd-sysv|systemd-timesyncd|libpam-systemd|udev|initramfs-tools|mkbootimg|bluez|pipewire.*|wireplumber|chromium)$'
 
 artifacts=$(artifact_dir "$source" veyrune-packages)
 load_device "$artifacts"
@@ -45,16 +50,23 @@ while IFS= read -r name; do
 done <"$W/legacy"
 
 if [ -n "$names" ]; then
-  note "APT plan"
+  note "APT plan for the listed packages"
   phone "LC_ALL=C apt-get -s purge $names" >"$W/plan" || die "APT cannot plan the removal"
   cat "$W/plan"
   # Removing a listed package must not take anything else with it.
   guard removals "${declared[@]}" <"$W/plan" || die "refusing: nothing was changed"
+  note "APT plan including the dependencies that nothing needs afterwards"
+  phone "LC_ALL=C apt-get -s purge --autoremove $names" >"$W/full" || die "APT cannot plan the removal"
+  awk '$1 == "Purg" || $1 == "Remv" {print $2}' "$W/full" | grep -vxF -f <(tr ' ' '\n' <<<"$KEEP") >"$W/all" || true
+  tr '\n' ' ' <"$W/all"
+  echo
+  ! grep -E "$ESSENTIAL" "$W/all" | grep -vxF -f "$W/legacy" ||
+    die "refusing: APT would remove a package that the system needs"
 else
   note "no package of an earlier environment is installed"
 fi
-note "also: greetd becomes the display manager, os-release names Veyrune, and the rosemary-glacier"
-note "APT source and the cutefish-compositor diversion are removed if present"
+note "also: greetd becomes the display manager and os-release names Veyrune; the earlier APT"
+note "sources, diversion and unowned files are removed; the boot partition is not written"
 if [ -z "$apply" ]; then
   note "plan only: nothing was changed. Run again with --apply."
   exit 0
@@ -64,20 +76,39 @@ note "saving a snapshot before the change"
 : >"$W/paths"
 snapshot=$("$INSTALLER/Snapshot.sh" "$artifacts" --paths "$W/paths") || die "no snapshot, so nothing was changed"
 
-# The new display manager first, so that a failure below still boots into it.
-phone 'ln -sfn /usr/lib/systemd/system/greetd.service /etc/systemd/system/display-manager.service &&
-  systemctl daemon-reload && systemctl enable greetd.service veyrune-setup.socket &&
-  systemctl set-default graphical.target' || die "cannot make greetd the display manager. Snapshot: $snapshot"
+before=$(phone "sha256sum /dev/disk/by-partlabel/$BOOT_PARTITION")
 if [ -n "$names" ]; then
-  phone "DEBIAN_FRONTEND=noninteractive apt-get purge -y $names" ||
+  # Removing the splash theme would rebuild the initramfs and rewrite the boot
+  # partition. The next kernel installation rebuilds it anyway.
+  phone "cp -p /etc/initramfs-tools/update-initramfs.conf /root/update-initramfs.conf.before-migration &&
+    trap 'mv /root/update-initramfs.conf.before-migration /etc/initramfs-tools/update-initramfs.conf' EXIT &&
+    sed -i 's/^update_initramfs=.*/update_initramfs=no/' /etc/initramfs-tools/update-initramfs.conf &&
+    apt-mark manual $KEEP >/dev/null 2>&1;
+    DEBIAN_FRONTEND=noninteractive apt-get purge --autoremove -y $names" ||
     die "removal failed; do not reboot before reading the output. Snapshot: $snapshot"
 fi
-phone 'rm -f /etc/apt/sources.list.d/rosemary-glacier.list
+[ "$(phone "sha256sum /dev/disk/by-partlabel/$BOOT_PARTITION")" = "$before" ] ||
+  die "$BOOT_PARTITION changed; do not reboot. Snapshot: $snapshot"
+# After the removal: purging another display manager also removes the alias, even
+# where it pointed at greetd.
+phone 'systemctl daemon-reload && systemctl enable greetd.service veyrune-setup.socket &&
+  systemctl set-default graphical.target &&
+  [ "$(readlink -f /etc/systemd/system/display-manager.service)" = /usr/lib/systemd/system/greetd.service ]' ||
+  die "greetd is not the display manager; do not reboot. Snapshot: $snapshot"
+
+# Sources, keys and configuration that no package owns.
+phone 'rm -f /etc/apt/sources.list.d/rosemary-glacier.list /etc/apt/sources.list.d/cutefish.list \
+    /etc/apt/sources.list.d/cutefish-reef.sources /etc/apt/preferences.d/veyrune-phoc.pref
   rm -rf /var/cache/rosemary-glacier
   if dpkg-divert --list /usr/bin/cutefish-compositor | grep -q .; then
     dpkg-divert --no-rename --remove /usr/bin/cutefish-compositor
     rm -f /usr/bin/cutefish-compositor /usr/bin/cutefish-compositor.upstream
   fi
+  find /etc /usr/bin /usr/local /usr/sbin /usr/share/keyrings /usr/lib/systemd /var/lib/rosemary \
+    \( -iname "*cutefish*" -o -iname "*glacier*" -o -name "rosemary-keyboard*" -o -name "rosemary-session*" \) \
+    2>/dev/null | sort -r | while IFS= read -r f; do
+      dpkg -S "$f" >/dev/null 2>&1 || { echo "removing $f"; rm -rf -- "$f"; }
+    done
   # As in an image: the system names itself and declares its Debian base.
   rm -f /etc/os-release
   printf "%s\n" "PRETTY_NAME=\"Veyrune 1.0 (Debian 13)\"" NAME=Veyrune ID=veyrune ID_LIKE=debian \
@@ -86,7 +117,4 @@ phone 'rm -f /etc/apt/sources.list.d/rosemary-glacier.list
 
 audit=$(phone 'dpkg --audit')
 [ -z "$audit" ] || die "dpkg reports problems: $audit"
-note "files of the earlier keyboard and session switcher that no package owns, if any:"
-phone 'find /usr/bin /usr/local /usr/sbin /etc/systemd /etc/xdg \( -name "rosemary-keyboard*" -o -name "rosemary-session*" \) 2>/dev/null |
-  while IFS= read -r f; do dpkg -S "$f" >/dev/null 2>&1 || echo "$f"; done' >&2 || true
 note "migrated. Snapshot: $snapshot. Reboot to start Veyrune."
