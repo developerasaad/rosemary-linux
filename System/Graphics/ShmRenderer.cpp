@@ -37,8 +37,8 @@ struct ShmBuffer {
   std::size_t size = 0;
   foundation::Handle<wl_buffer, wl_buffer_destroy> buffer;
   sk_sp<SkSurface> surface;
-  bool busy = false;            // the compositor has not released it
-  std::uint64_t shownAt = 0;    // the frame that last showed it, 0 for never
+  bool busy = false;          // the compositor has not released it
+  std::uint64_t shownAt = 0;  // the frame that last showed it, 0 for never
 };
 
 class ShmTarget final : public RenderTarget {
@@ -71,8 +71,7 @@ class ShmTarget final : public RenderTarget {
       current_ = created.value().get();
       buffers_.push_back(std::move(created).value());
     }
-    const int age =
-        current_->shownAt ? static_cast<int>(frames_ + 1 - current_->shownAt) : 0;
+    const int age = current_->shownAt ? static_cast<int>(frames_ + 1 - current_->shownAt) : 0;
     return Buffer{current_->surface.get(), age};
   }
 
@@ -102,8 +101,7 @@ class ShmTarget final : public RenderTarget {
       return foundation::Error{"shm", g_strerror(errno)};
     }
     result->data = data;
-    wl_shm_pool* pool =
-        wl_shm_create_pool(shm_, fd.get(), static_cast<std::int32_t>(result->size));
+    wl_shm_pool* pool = wl_shm_create_pool(shm_, fd.get(), static_cast<std::int32_t>(result->size));
     result->buffer.reset(wl_shm_pool_create_buffer(pool, 0, pixels_.width(), pixels_.height(),
                                                    stride, WL_SHM_FORMAT_ARGB8888));
     wl_shm_pool_destroy(pool);
@@ -111,10 +109,10 @@ class ShmTarget final : public RenderTarget {
         .release = [](void* user, wl_buffer*) { static_cast<ShmBuffer*>(user)->busy = false; }};
     wl_buffer_add_listener(result->buffer.get(), &listener, result.get());
     // ARGB8888 is BGRA in memory on a little-endian machine.
-    result->surface = SkSurfaces::WrapPixels(
-        SkImageInfo::Make(pixels_.width(), pixels_.height(), kBGRA_8888_SkColorType,
-                          kPremul_SkAlphaType),
-        data, static_cast<std::size_t>(stride));
+    result->surface =
+        SkSurfaces::WrapPixels(SkImageInfo::Make(pixels_.width(), pixels_.height(),
+                                                 kBGRA_8888_SkColorType, kPremul_SkAlphaType),
+                               data, static_cast<std::size_t>(stride));
     if (!result->surface) {
       return foundation::Error{"skia", "cannot create a raster surface"};
     }

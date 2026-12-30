@@ -58,9 +58,8 @@ foundation::Result<void> Display::initialize() {
              std::uint32_t version) {
             static_cast<Display*>(data)->bindGlobal(name, interface, version);
           },
-      .global_remove = [](void* data, wl_registry*, std::uint32_t name) {
-        static_cast<Display*>(data)->removeGlobal(name);
-      }};
+      .global_remove = [](void* data, wl_registry*,
+                          std::uint32_t name) { static_cast<Display*>(data)->removeGlobal(name); }};
   wl_registry_add_listener(connection.registry.get(), &listener, this);
   // One roundtrip for the globals, one for what they send when bound.
   for (int i = 0; i < 2; ++i) {
@@ -118,8 +117,8 @@ void Display::bindGlobal(std::uint32_t name, const char* interface, std::uint32_
     connection.layerShell.reset(
         static_cast<zwlr_layer_shell_v1*>(bind(zwlr_layer_shell_v1_interface, 4)));
   } else if (offered == ext_session_lock_manager_v1_interface.name) {
-    connection.lockManager.reset(static_cast<ext_session_lock_manager_v1*>(
-        bind(ext_session_lock_manager_v1_interface, 1)));
+    connection.lockManager.reset(
+        static_cast<ext_session_lock_manager_v1*>(bind(ext_session_lock_manager_v1_interface, 1)));
   } else if (offered == wl_seat_interface.name && version >= 5 && !connection.seat) {
     // Version 5 has touch frames; later versions add events nothing here uses.
     connection.seat.reset(static_cast<wl_seat*>(bind(wl_seat_interface, 5)));
@@ -145,8 +144,7 @@ void Display::removeGlobal(std::uint32_t name) {
   if (sessionLock_) {
     sessionLock_->removeOutput(name);
   }
-  std::erase_if(connection_->outputs,
-                [name](const auto& output) { return output->name == name; });
+  std::erase_if(connection_->outputs, [name](const auto& output) { return output->name == name; });
 }
 
 void Display::setSeatCapabilities(std::uint32_t capabilities) {
@@ -236,14 +234,10 @@ void Display::listenToKeyboard() {
             }
             munmap(map, size);
           },
-      .enter =
-          [](void* data, wl_keyboard*, std::uint32_t, wl_surface* surface, wl_array*) {
-            static_cast<Display*>(data)->keyboardFocus_ = surfaceOf(surface);
-          },
-      .leave =
-          [](void* data, wl_keyboard*, std::uint32_t, wl_surface*) {
-            static_cast<Display*>(data)->keyboardFocus_ = nullptr;
-          },
+      .enter = [](void* data, wl_keyboard*, std::uint32_t, wl_surface* surface,
+                  wl_array*) { static_cast<Display*>(data)->keyboardFocus_ = surfaceOf(surface); },
+      .leave = [](void* data, wl_keyboard*, std::uint32_t,
+                  wl_surface*) { static_cast<Display*>(data)->keyboardFocus_ = nullptr; },
       .key =
           [](void* data, wl_keyboard*, std::uint32_t, std::uint32_t, std::uint32_t key,
              std::uint32_t state) {
@@ -252,8 +246,8 @@ void Display::listenToKeyboard() {
             if (!target) {
               return;
             }
-            if (const auto event = self->keyboard_.translate(
-                    key, state == WL_KEYBOARD_KEY_STATE_PRESSED)) {
+            if (const auto event =
+                    self->keyboard_.translate(key, state == WL_KEYBOARD_KEY_STATE_PRESSED)) {
               target->delegate_.onKey(*target, *event);
             }
           },

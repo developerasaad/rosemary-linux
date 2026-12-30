@@ -62,9 +62,8 @@ LayerOptions overlay() {
 class Graphics : public testing::Test {
  protected:
   void SetUp() override {
-    auto connected = Display::connect(loop, [](const foundation::Error& error) {
-      ADD_FAILURE() << error.describe();
-    });
+    auto connected = Display::connect(
+        loop, [](const foundation::Error& error) { ADD_FAILURE() << error.describe(); });
     ASSERT_TRUE(connected) << connected.error().describe();
     display = std::move(connected).value();
   }
@@ -179,8 +178,7 @@ TEST_F(Graphics, PacesAnimationsAndThenStops) {
   painter.animate = 30;
   surface->requestFrame();
   ASSERT_TRUE(runUntil([&] { return painter.animate == 0; }, 20000ms));
-  const auto elapsed =
-      std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+  const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
   std::printf("30 frames in %lld ms\n", static_cast<long long>(elapsed.count()));
   // At most one frame for each refresh of the 60 Hz output.
   EXPECT_GE(elapsed, 29 * 15ms);

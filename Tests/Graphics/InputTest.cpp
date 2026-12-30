@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
+#include "Graphics/Input.h"
+
 #include <gtest/gtest.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include <cstdlib>
 #include <string>
 
-#include "Graphics/Input.h"
 #include "Graphics/Keyboard.h"
 
 namespace veyrune::graphics {

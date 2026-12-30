@@ -43,10 +43,10 @@ std::optional<KeyEvent> Keyboard::translate(std::uint32_t code, bool pressed) co
   KeyEvent event;
   event.keysym = xkb_state_key_get_one_sym(state_.get(), key);
   event.pressed = pressed;
-  event.control = xkb_state_mod_name_is_active(state_.get(), XKB_MOD_NAME_CTRL,
-                                               XKB_STATE_MODS_EFFECTIVE) > 0;
-  event.shift = xkb_state_mod_name_is_active(state_.get(), XKB_MOD_NAME_SHIFT,
-                                             XKB_STATE_MODS_EFFECTIVE) > 0;
+  event.control =
+      xkb_state_mod_name_is_active(state_.get(), XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0;
+  event.shift =
+      xkb_state_mod_name_is_active(state_.get(), XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0;
   char text[32] = {};
   if (pressed && xkb_state_key_get_utf8(state_.get(), key, text, sizeof(text)) > 0) {
     // Return, Backspace and control combinations are keys, not text.

@@ -32,11 +32,9 @@ TEST(BufferRegion, RoundsOutwardsAndClipsToTheSurface) {
 
 TEST(DamageHistory, RepaintsEverythingWhenTheContentIsUnknown) {
   DamageHistory history;
-  EXPECT_EQ(history.repaintFor(region(1, 1, 2, 2), 0, kSize).getBounds(),
-            SkIRect::MakeSize(kSize));
+  EXPECT_EQ(history.repaintFor(region(1, 1, 2, 2), 0, kSize).getBounds(), SkIRect::MakeSize(kSize));
   // Older than the recorded frames.
-  EXPECT_EQ(history.repaintFor(region(1, 1, 2, 2), 3, kSize).getBounds(),
-            SkIRect::MakeSize(kSize));
+  EXPECT_EQ(history.repaintFor(region(1, 1, 2, 2), 3, kSize).getBounds(), SkIRect::MakeSize(kSize));
 }
 
 TEST(DamageHistory, AddsTheDamageOfTheFramesABufferMissed) {

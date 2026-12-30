@@ -103,9 +103,9 @@ class EglTarget final : public RenderTarget {
       framebuffer.fFormat = GL_RGBA8;
       const GrBackendRenderTarget target = GrBackendRenderTargets::MakeGL(
           pixels_.width(), pixels_.height(), 0, renderer_.stencilBits(), framebuffer);
-      skSurface_ = SkSurfaces::WrapBackendRenderTarget(renderer_.skia(), target,
-                                                       kBottomLeft_GrSurfaceOrigin,
-                                                       kRGBA_8888_SkColorType, nullptr, nullptr);
+      skSurface_ =
+          SkSurfaces::WrapBackendRenderTarget(renderer_.skia(), target, kBottomLeft_GrSurfaceOrigin,
+                                              kRGBA_8888_SkColorType, nullptr, nullptr);
       if (!skSurface_) {
         return foundation::Error{"skia", "cannot wrap the EGL surface"};
       }
@@ -124,8 +124,8 @@ class EglTarget final : public RenderTarget {
       std::vector<EGLint> rects;
       for (SkRegion::Iterator it(damage); !it.done(); it.next()) {
         const SkIRect& rect = it.rect();
-        rects.insert(rects.end(), {rect.left(), pixels_.height() - rect.bottom(), rect.width(),
-                                   rect.height()});
+        rects.insert(rects.end(),
+                     {rect.left(), pixels_.height() - rect.bottom(), rect.width(), rect.height()});
       }
       swapped = renderer_.swapWithDamage()(renderer_.display(), surface_, rects.data(),
                                            static_cast<EGLint>(rects.size() / 4));
@@ -244,8 +244,7 @@ foundation::Result<std::unique_ptr<RenderTarget>> EglRenderer::createTarget(wl_s
   if (!window) {
     return foundation::Error{"egl", "cannot create a Wayland EGL window"};
   }
-  EGLSurface eglSurface =
-      eglCreatePlatformWindowSurface(display_, config_, window.get(), nullptr);
+  EGLSurface eglSurface = eglCreatePlatformWindowSurface(display_, config_, window.get(), nullptr);
   if (eglSurface == EGL_NO_SURFACE) {
     return eglError("cannot create a window surface");
   }
