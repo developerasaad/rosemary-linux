@@ -34,7 +34,7 @@ HOOKS=(
   "upload $VDEB /tmp/vetrio.deb"
   "upload $UDEB /tmp/veyrune.deb"
   'chroot "$1" apt-get update'
-  'chroot "$1" env DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold /tmp/vetrio.deb /tmp/veyrune.deb'
+  'chroot "$1" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confold /tmp/vetrio.deb /tmp/veyrune.deb'
   'chroot "$1" apt-get clean'
   'chroot "$1" systemctl enable greetd.service veyrune-setup.socket'
   'chroot "$1" systemctl set-default graphical.target'
@@ -47,6 +47,6 @@ HOOKS=(
 args=()
 for h in "${HOOKS[@]}"; do args+=(--customize-hook="$h"); done
 sudo TMPDIR="$TMPDIR" mmdebstrap "${MMOPTS[@]}" --mode=root --architectures=arm64 --variant=minbase \
-  --aptopt='APT::Install-Recommends "true"' --include="$PKGS" "${args[@]}" \
+  --aptopt='APT::Install-Recommends "false"' --include="$PKGS" "${args[@]}" \
   "$DEBIAN_SUITE" "$OUT/rootfs-core.tar.zst" "${SOURCES[@]}"
 sudo chown "$(id -u):$(id -g)" "$OUT/rootfs-core.tar.zst"

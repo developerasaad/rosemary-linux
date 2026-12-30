@@ -20,7 +20,7 @@ fi
 (cd "$downloads" && sha256sum -c --quiet <<<"$VETRIO_SHA256  $VETRIO_ARCHIVE")
 
 mkdir -p "$S"
-cp -a "$ROOT/Packaging/$NAME/debian" "$S/debian"
+cp -a "$VETRIO_PACKAGING/debian" "$S/debian"
 python3 -B "$ROOT/Build/Packages/vetrio.py" "$downloads/$VETRIO_ARCHIVE" "$S/assets" "$VETRIO_VERSION"
 
 # Written here, from the release's own texts, so that the repository holds no copy.

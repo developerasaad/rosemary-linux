@@ -29,7 +29,7 @@ import manifest  # noqa: E402
 
 # Shared system source. Device packaging is the one device-specific part of these.
 SHARED = ("Base/", "System/", "Resources/", "Toolchain/", "Packaging/")
-DEVICE_PACKAGING = "Packaging/veyrune-device-"
+DEVICE_PACKAGING = "Packaging/Devices/"
 DEVICE_NAMES = re.compile(
     r"xiaomi|redmi|rosemary|mediatek|devices/|(?<![a-z])mt\d{4}|(?<![a-z])mali(?![a-z])"
     r"|(?<![a-z])mali-?g\d|panfrost", re.IGNORECASE)

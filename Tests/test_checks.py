@@ -42,7 +42,7 @@ class BoundaryTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(checks.check_boundary("System/UI/Home/Home.cpp", text))
         self.assertTrue(checks.check_boundary("Base/Packages/rosemary.list", b""))
-        self.assertTrue(checks.check_boundary("Packaging/veyrune/debian/rules", b"xiaomi\n"))
+        self.assertTrue(checks.check_boundary("Packaging/System/debian/rules", b"xiaomi\n"))
 
     def test_ordinary_words_pass(self):
         text = b"normalize abnormality malicious format1234 devices\n"
@@ -50,7 +50,7 @@ class BoundaryTest(unittest.TestCase):
 
     def test_device_owned_files_may_name_the_device(self):
         for path in ["Devices/Xiaomi/Rosemary/Device.toml", "Build/common.sh",
-                     "Packaging/veyrune-device-rosemary/debian/control"]:
+                     "Packaging/Devices/Rosemary/debian/control"]:
             self.assertEqual(checks.check_boundary(path, b"xiaomi rosemary\n"), [])
 
 

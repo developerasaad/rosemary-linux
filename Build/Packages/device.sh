@@ -10,7 +10,7 @@ S=${1:?source directory}
 NAME=veyrune-device-$DEVICE_CODENAME
 "$ROOT/Build/fetch.sh" sources
 mkdir -p "$S/audio-ucm"
-cp -a "$ROOT/Packaging/$NAME/debian" "$S/debian"
+cp -a "$DEVICE_PACKAGING/debian" "$S/debian"
 cp -a "$DEVICE_DIR/Configuration" "$S/configuration"
 cp -a "$KSRC/tools/audio-ucm/." "$S/audio-ucm/"
 mkdir -p "$S/configuration/etc/veyrune"

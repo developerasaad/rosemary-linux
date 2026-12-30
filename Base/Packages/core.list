@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Packages of the Debian base system, one per line.
+# Packages of the Debian base system, one per line. Recommended packages are not
+# installed: every runtime dependency is named here or in the Veyrune packages.
+# Diagnostic tools (evtest, libdrm-tests, kmscube) are installed with APT when needed.
 systemd-sysv
 udev
 dbus
@@ -24,9 +26,6 @@ less
 bluez
 alsa-ucm-conf
 alsa-utils
-evtest
-libdrm-tests
-kmscube
 locales
 sudo
 tzdata

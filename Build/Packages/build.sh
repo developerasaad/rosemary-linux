@@ -16,9 +16,9 @@ device=${DEVICE_DIR#"$ROOT"/}
 USERSPACE=(CMakeLists.txt Toolchain System Build/Dependencies/Skia LICENSE)
 # name, the script that stages its source tree, and the paths it is built from.
 PACKAGES=(
-  "veyrune-device-$DEVICE_CODENAME device.sh Packaging/veyrune-device-$DEVICE_CODENAME $device/Configuration $device/Device.toml $KERNEL_SOURCE"
-  "veyrune-vetrio vetrio.sh Packaging/veyrune-vetrio Resources/Icons/Vetrio.lock"
-  "veyrune userspace.sh Packaging/veyrune ${USERSPACE[*]}"
+  "veyrune-device-$DEVICE_CODENAME device.sh ${DEVICE_PACKAGING#"$ROOT"/} $device/Configuration $device/Device.toml $KERNEL_SOURCE"
+  "veyrune-vetrio vetrio.sh ${VETRIO_PACKAGING#"$ROOT"/} Resources/Icons/Vetrio.lock"
+  "veyrune userspace.sh ${SYSTEM_PACKAGING#"$ROOT"/} ${USERSPACE[*]}"
 )
 # Inputs of every package: the builder and the build root. The snapshot timestamp
 # in Toolchain/Sysroots fixes all dependency versions.

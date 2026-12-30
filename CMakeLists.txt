@@ -10,7 +10,7 @@ project(Veyrune LANGUAGES C CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 # The project uses headers only, so there are no C++20 modules to scan for.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
-# Where the package installs its programs; the files of Packaging/veyrune name
+# Where the package installs its programs; the files of Packaging/System name
 # the same path.
 set(VEYRUNE_LIBEXEC_DIR "/usr/libexec/veyrune")
 

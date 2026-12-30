@@ -111,7 +111,7 @@ phone "cd $R && mkdir -p root && while IFS= read -r p; do
 plan() {
   local args="" file
   for file in "$@"; do args="$args ./$file"; done
-  phone "cd $R && LC_ALL=C apt-get -s install$args" >"$W/plan" || die "APT cannot plan the installation"
+  phone "cd $R && LC_ALL=C apt-get -s install --no-install-recommends$args" >"$W/plan" || die "APT cannot plan the installation"
   cat "$W/plan"
   guard removals "${declared[@]}" <"$W/plan" || die "refusing: nothing was installed by this step"
 }
@@ -147,7 +147,7 @@ install_packages() {
   [[ $installed == ii* ]] || conf=--force-confnew
   # If the plan removes nothing, APT must not remove anything either.
   ! grep -Eq '^(Remv|Purg) ' "$W/plan" || options=
-  phone "cd $R && DEBIAN_FRONTEND=noninteractive apt-get install -y $options -o Dpkg::Options::=$conf$args" ||
+  phone "cd $R && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $options -o Dpkg::Options::=$conf$args" ||
     die "installation failed; do not reboot before reading the output. Snapshot: $snapshot"
 }
 # The device package first: its boot scripts and command line build the image.

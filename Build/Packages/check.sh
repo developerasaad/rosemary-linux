@@ -76,5 +76,9 @@ if [ "$name" = veyrune ]; then
     grep -qxF "$package" <<<"$depends" || fail "does not depend on $package"
   done
   ! grep -qE '^(phoc|squeekboard|cutefish.*|glacier.*)$' <<<"$depends" || fail "depends on a removed environment"
+  # Recommended packages are not installed, so none of them may be declared or required.
+  [ -z "$(dpkg-deb -f "$deb" Recommends)" ] || fail "declares recommended packages"
+  ! grep -qxE 'chromium(-common|-sandbox)?|qt6-wayland|xdg-desktop-portal(-gtk)?|evtest|libdrm-tests|kmscube' \
+    <<<"$depends" || fail "depends on a package that is not part of the default system"
 fi
 echo "OK: ${deb##*/}"

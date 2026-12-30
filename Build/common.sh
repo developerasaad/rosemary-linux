@@ -9,6 +9,10 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$ROOT/.temporary
 OUT=$ROOT/out
 DEVICE_DIR=$ROOT/Devices/Xiaomi/Rosemary
+# Debian packaging: the system's, the device's and the Vetrio resources'.
+SYSTEM_PACKAGING=$ROOT/Packaging/System
+DEVICE_PACKAGING=$ROOT/Packaging/Devices/Rosemary
+VETRIO_PACKAGING=$ROOT/Packaging/Resources/Vetrio
 # Package versions grow with the commit time, so APT upgrades earlier builds.
 VERSION_STAMP=$(git -C "$ROOT" log -1 --format=%ct)
 # A separate assignment, so that a bad profile stops the script.

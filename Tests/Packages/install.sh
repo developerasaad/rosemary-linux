@@ -9,15 +9,19 @@ set -euo pipefail
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ours="veyrune veyrune-vetrio"
 apt-get -qq update
-# What APT would pull in on a phone, which installs recommended packages too.
-apt-get -s -o APT::Install-Recommends=true install /build/deb/*.deb >/tmp/plan
+# What APT installs on a phone: recommended packages are not part of the plan.
+apt-get -s -o APT::Install-Recommends=false install /build/deb/*.deb >/tmp/plan
 awk '$1 == "Inst" {print $2}' /tmp/plan | sort >/tmp/planned
 [ -s /tmp/planned ] || fail "empty plan"
+if grep -xE 'chromium(-common|-sandbox)?|qt6-wayland|xdg-desktop-portal(-gtk)?|evtest|libdrm-tests|kmscube' \
+  /tmp/planned; then
+  fail "the packages bring a tool or browser that the default system leaves out"
+fi
 if grep -xE 'phoc|phosh.*|squeekboard|gdm3|sddm|lightdm|lxdm|xdm|nodm|slim|cutefish.*|glacier.*|gnome-shell|gnome-session|plasma-.*' \
   /tmp/planned; then
   fail "the packages bring another login manager or graphical environment"
 fi
-echo "with recommended packages: $(wc -l </tmp/planned) packages"
+echo "planned: $(wc -l </tmp/planned) packages"
 # The device package replaces configuration that initramfs-tools generates, as the
 # image build and a first deployment also tell dpkg.
 if ! apt-get -y --no-install-recommends -o Dpkg::Options::=--force-confnew install /build/deb/*.deb \

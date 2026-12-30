@@ -31,8 +31,15 @@ class ManifestTest(unittest.TestCase):
         profile = manifest.load(DEVICE / "Device.toml")
         self.assertTrue((ROOT / profile["KERNEL_SOURCE"] / "Source.lock").is_file())
         self.assertTrue((DEVICE / profile["KERNEL_FRAGMENT"]).is_file())
+        # Packaging is grouped by owner, so a package is found by its declared source name.
+        sources = {
+            line.split(":", 1)[1].strip()
+            for control in ROOT.glob("Packaging/**/debian/control")
+            for line in control.read_text().splitlines()
+            if line.startswith("Source:")
+        }
         for package in profile["SYSTEM_PACKAGES"].split():
-            self.assertTrue((ROOT / "Packaging" / package / "debian/control").is_file())
+            self.assertIn(package, sources)
         self.assertEqual(profile["BOOT_WRITABLE"], "boot_a userdata")
 
     def test_invalid_profiles_are_rejected(self):

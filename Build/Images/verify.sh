@@ -46,6 +46,12 @@ if dpkg-query --admindir="$W/userdata/var/lib/dpkg" -W -f '${Package}\n' |
   grep -E '^(phoc|phosh.*|squeekboard|cutefish.*|glacier.*|lipstick.*|sddm|lightdm|gdm3)$'; then
   fail "another graphical environment is installed"
 fi
+# The default system leaves out browsers, portals and diagnostic tools: APT installs them on request.
+# shellcheck disable=SC2016
+if dpkg-query --admindir="$W/userdata/var/lib/dpkg" -W -f '${Package}\n' |
+  grep -xE 'chromium(-common|-sandbox)?|qt6-wayland|xdg-desktop-portal(-gtk)?|evtest|libdrm-tests|kmscube'; then
+  fail "a package of the default system that is not part of it is installed"
+fi
 [ -L "$W/userdata/etc/systemd/system/multi-user.target.wants/rosemary-provision.socket" ] ||
   fail "key provisioning is not enabled"
 echo "OK: userdata.img"
