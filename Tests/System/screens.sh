@@ -112,8 +112,14 @@ tell open lock
 # it on again.
 tell open lock
 shot lock
-tell open unlock-entry
+# A tap leaves the lock screen; a swipe up brings the password screen.
+tell tap 196 400
+shot lock-tapped
+tell swipe 196 750 196 300
 shot lock-entry
+tell swipe 196 300 196 750
+shot lock-returned
+tell swipe 196 750 196 300
 tell "type not-$password"
 tell return
 sleep 4

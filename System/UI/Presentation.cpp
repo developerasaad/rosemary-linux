@@ -907,7 +907,7 @@ void Presentation::runLock(const auth::LockMachine::Commands& commands) {
         break;
       }
       case auth::CommandType::ShowRejected:
-        lock_->showMessage("Wrong password");
+        lock_->showMessage("Wrong password. Try again.");
         break;
       case auth::CommandType::ShowError:
         lock_->showMessage("Could not check the password");
@@ -941,7 +941,7 @@ void Presentation::hideLock() {
   compositor_->setLocked(false);
   screenLayer_->layer().setVisible(true);
   barsLayer_->layer().setVisible(true);
-  lock_->conceal();
+  overlayLayer_->scene().focus(nullptr);
   overlay_->lock().hide();
   updateKeyboard();
   refreshPrompts();
@@ -1092,6 +1092,22 @@ void Presentation::control(const std::string& line) {
         std::chrono::steady_clock::now().time_since_epoch());
     compositor_->injectTouch({graphics::TouchPhase::Down, 9, {x, y}, now});
     compositor_->injectTouch({graphics::TouchPhase::Up, 9, {x, y}, now});
+  } else if (command == "swipe") {
+    float x = 0;
+    float y = 0;
+    float endX = 0;
+    float endY = 0;
+    words >> x >> y >> endX >> endY;
+    auto time = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch());
+    compositor_->injectTouch({graphics::TouchPhase::Down, 9, {x, y}, time});
+    for (int step = 1; step <= 8; ++step) {
+      const float part = static_cast<float>(step) / 8;
+      time += 16ms;
+      compositor_->injectTouch(
+          {graphics::TouchPhase::Motion, 9, {x + (endX - x) * part, y + (endY - y) * part}, time});
+    }
+    compositor_->injectTouch({graphics::TouchPhase::Up, 9, {endX, endY}, time});
   } else if (command == "open") {
     std::string name;
     std::string detail;

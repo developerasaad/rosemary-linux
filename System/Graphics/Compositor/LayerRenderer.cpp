@@ -61,6 +61,14 @@ class Current {
 // wlroots draws from client memory and expects nothing else to be bound.
 void restoreDefaults() {
   glBindVertexArray(0);
+  // Skia draws instances with the default vertex array. A divisor that it leaves
+  // there collapses wlroots' triangles, so parts of the screen are not composed.
+  GLint attributes = 0;
+  glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &attributes);
+  for (GLuint i = 0; i < static_cast<GLuint>(attributes); ++i) {
+    glDisableVertexAttribArray(i);
+    glVertexAttribDivisor(i, 0);
+  }
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
