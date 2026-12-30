@@ -154,7 +154,7 @@ TEST_F(Interaction, GivesAHorizontalDragToTheSliderAndNotThePager) {
   const float width = kWidth - 40;
   swipe({20 + width * 0.9F, 40}, {20 + width * 0.25F, 40});
   settle();
-  EXPECT_NEAR(double{slider.value()}, 0.25, 0.01);
+  EXPECT_NEAR(slider.value(), 0.25F, 0.01F);
   EXPECT_EQ(reported, slider.value());
   EXPECT_EQ(pager.page(), 0);
   EXPECT_EQ(pager.children()[0]->offset().x(), 0);

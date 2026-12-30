@@ -28,7 +28,7 @@ TEST(Drag, ReportsTheTravelAndVelocityAlongItsAxis) {
   drag.handle(at(TouchPhase::Motion, 140, 103, 32));
   EXPECT_EQ(drag.translation(), -40);
   EXPECT_EQ(drag.handle(at(TouchPhase::Up, 100, 103, 48)), DragRecognizer::State::Finished);
-  EXPECT_NEAR(double{drag.velocity()}, -2083.3, 5);
+  EXPECT_NEAR(drag.velocity(), -2083, 5);
 }
 
 TEST(Drag, LeavesTheOtherAxisAndDirectionAlone) {

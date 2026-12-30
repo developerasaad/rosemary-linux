@@ -74,7 +74,7 @@ TEST(Animator, FinishesATimedCurveOnTime) {
   const Time start{std::chrono::seconds(1)};
   animator.advance(start);
   EXPECT_TRUE(animator.advance(start + std::chrono::milliseconds(100)));
-  EXPECT_NEAR(double{animator.value()}, 0.5, 0.01);
+  EXPECT_NEAR(animator.value(), 0.5F, 0.01F);
   EXPECT_FALSE(animator.advance(start + std::chrono::milliseconds(200)));
   EXPECT_EQ(animator.value(), 1);
 }
