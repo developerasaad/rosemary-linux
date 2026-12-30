@@ -7,7 +7,7 @@
 name: veyrune
 on:
   push:
-    branches: [main, veyrune]
+    branches: [main]
   workflow_dispatch:
     inputs:
       release:
