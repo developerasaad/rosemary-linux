@@ -72,8 +72,10 @@ std::unique_ptr<View> controlCenter(const Appearance& appearance) {
   bluetooth.setIcon(sampleIcon(ink, 2));
   Slider& brightness = controls.emplace<Slider>("Brightness");
   brightness.setValue(0.65F);
+  brightness.setIcon(sampleIcon(appearance.color(ColorRole::OnAccent), 0));
   Slider& volume = controls.emplace<Slider>("Volume");
   volume.setValue(0.35F);
+  volume.setIcon(sampleIcon(appearance.color(ColorRole::OnAccent), 2));
   controls.emplace<Label>("Networks", TextRole::Label, ColorRole::TextSecondary);
   List& list = controls.emplace<List>();
   list.setFlex(1);

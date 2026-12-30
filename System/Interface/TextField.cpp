@@ -242,7 +242,10 @@ void TextField::paint(SkCanvas& canvas, const Appearance& appearance) const {
     canvas.translate(shift, 0);
   }
   if (focused) {
-    fillRect(canvas, SkRect::MakeXYWH(caret - shift, bounds.height() / 2 - 11, kCaretWidth, 22), 0,
+    // In an empty field it stands just before the placeholder.
+    const bool empty = text_.empty() && preedit_.empty();
+    const float x = empty ? caret - 2 * kCaretWidth : caret - shift;
+    fillRect(canvas, SkRect::MakeXYWH(x, bounds.height() / 2 - 11, kCaretWidth, 22), 0,
              appearance.color(ColorRole::Accent));
   }
   canvas.restoreToCount(saved);

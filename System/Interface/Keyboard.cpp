@@ -150,8 +150,9 @@ void Keyboard::rebuild() {
       // The outer keys of a short row can be touched up to the sides.
       const float left = i == 0 ? 0 : x;
       const float right = i + 1 == row.size() ? size().width() : x + width;
-      keys_.push_back(
-          {row[i].action, row[i].label, SkRect::MakeLTRB(left, y, right, y + keyHeight_)});
+      keys_.push_back({row[i].action, row[i].label,
+                       SkRect::MakeLTRB(left, y, right, y + keyHeight_),
+                       SkRect::MakeXYWH(x, y, width, keyHeight_).makeInset(3, 4)});
       x += width;
     }
     y += keyHeight_;
@@ -328,7 +329,7 @@ void Keyboard::paint(SkCanvas& canvas, const Appearance& appearance) const {
     if (canvas.quickReject(key.area)) {
       continue;
     }
-    const SkRect cap = key.area.makeInset(3, 4);
+    const SkRect& cap = key.cap;
     const bool held = std::any_of(presses_.begin(), presses_.end(), [i](const Press& press) {
       return press.key == static_cast<int>(i);
     });
