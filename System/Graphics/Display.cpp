@@ -121,7 +121,8 @@ void Display::bindGlobal(std::uint32_t name, const char* interface, std::uint32_
   } else if (offered == wp_fractional_scale_manager_v1_interface.name) {
     connection.fractionalScale.reset(static_cast<wp_fractional_scale_manager_v1*>(
         bind(wp_fractional_scale_manager_v1_interface, 1)));
-  } else if (offered == zwlr_layer_shell_v1_interface.name && version >= 4) {
+  } else if (offered == zwlr_layer_shell_v1_interface.name && version >= 3) {
+    // Phoc offers version 3, which lacks only on-demand keyboard focus.
     connection.layerShell.reset(
         static_cast<zwlr_layer_shell_v1*>(bind(zwlr_layer_shell_v1_interface, 4)));
   } else if (offered == ext_session_lock_manager_v1_interface.name) {

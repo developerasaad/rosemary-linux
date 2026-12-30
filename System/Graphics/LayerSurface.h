@@ -12,6 +12,7 @@ namespace veyrune::graphics {
 
 // The values of zwlr_layer_shell_v1.
 enum class Layer : std::uint32_t { Background = 0, Bottom = 1, Top = 2, Overlay = 3 };
+// OnDemand needs layer-shell 4; before it, as on phoc, it is Exclusive.
 enum class KeyboardInteractivity : std::uint32_t { None = 0, Exclusive = 1, OnDemand = 2 };
 
 // Edges a layer surface is anchored to, combined with |.
