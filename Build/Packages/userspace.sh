@@ -10,7 +10,7 @@ S=${1:?source directory} NAME=${2:?package name}
 # shellcheck source=Build/Dependencies/Skia/Source.lock
 . "$ROOT/Build/Dependencies/Skia/Source.lock"
 mkdir -p "$S"
-git -C "$ROOT" archive HEAD CMakeLists.txt Toolchain System Build/Dependencies/Skia/Skia.cmake |
+git -C "$ROOT" archive HEAD CMakeLists.txt Toolchain System Applications Build/Dependencies/Skia/Skia.cmake |
   tar -x -C "$S"
 cp -a "$SYSTEM_PACKAGING/debian" "$S/debian"
 cp -a "$SYSTEM_PACKAGING/files" "$S/files"

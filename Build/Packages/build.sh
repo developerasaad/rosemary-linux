@@ -13,7 +13,7 @@ CACHE=$TMP/cache/packages
 device=${DEVICE_DIR#"$ROOT"/}
 
 # What the C++ package is built from, besides its own packaging.
-USERSPACE=(CMakeLists.txt Toolchain System Build/Dependencies/Skia LICENSE)
+USERSPACE=(CMakeLists.txt Toolchain System Applications Build/Dependencies/Skia LICENSE)
 # name, the script that stages its source tree, and the paths it is built from.
 PACKAGES=(
   "veyrune-device-$DEVICE_CODENAME device.sh ${DEVICE_PACKAGING#"$ROOT"/} $device/Configuration $device/Device.toml $KERNEL_SOURCE"
