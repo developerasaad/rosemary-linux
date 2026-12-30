@@ -117,6 +117,9 @@ int run(bool greeter) {
   }
   // Applications and services connect to this compositor.
   g_setenv("WAYLAND_DISPLAY", presentation.value()->socket().c_str(), TRUE);
+  if (const std::string x11 = presentation.value()->x11Display(); !x11.empty()) {
+    g_setenv("DISPLAY", x11.c_str(), TRUE);
+  }
   if (auto started = presentation.value()->start(); !started) {
     g_critical("%s", started.error().describe().c_str());
     return 1;

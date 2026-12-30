@@ -8,8 +8,8 @@ Build-Depends: debhelper-compat (= 13), clang-19, cmake, lld-19, ninja-build, pk
  libcrypt-dev, libdrm-dev, libegl-dev, libfontconfig-dev, libfreetype-dev, libgles-dev,
  libglib2.0-dev, libharfbuzz-dev, libicu-dev, libjpeg62-turbo-dev, libjson-glib-dev,
  libnm-dev, libpam0g-dev, libpixman-1-dev, libpng-dev, libpolkit-agent-1-dev, libpulse-dev,
- librsvg2-dev, libvterm-dev, libwayland-dev, libwlroots-0.18-dev, libxkbcommon-dev,
- wayland-protocols, zlib1g-dev
+ librsvg2-dev, libvterm-dev, libwayland-dev, libwlroots-0.18-dev, libxcb-ewmh-dev,
+ libxcb-icccm4-dev, libxkbcommon-dev, wayland-protocols, zlib1g-dev
 Rules-Requires-Root: no
 Standards-Version: 4.7.2
 
@@ -22,7 +22,7 @@ Depends: ${shlibs:Depends}, ${misc:Depends}, accountsservice, dbus-user-session,
  fonts-dejavu-core, fonts-inter, greetd, gsettings-desktop-schemas, libegl-mesa0,
  libgl1-mesa-dri, libpam-runtime, libpam-systemd, locales, network-manager,
  pipewire-pulse, polkitd, sudo, systemd, tzdata, upower, veyrune-device, veyrune-vetrio,
- wireplumber, xkb-data
+ wireplumber, xkb-data, xwayland
 Recommends: bluez, chromium, fonts-noto-core, qt6-wayland, xdg-desktop-portal,
  xdg-desktop-portal-gtk
 Replaces: veyrune-shell, veyrune-session

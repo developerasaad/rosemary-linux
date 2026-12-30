@@ -161,7 +161,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options options) {
   }
   layerRenderer = std::move(painting).value();
 
-  wlr_compositor_create(display, 6, renderer);
+  waylandCompositor = wlr_compositor_create(display, 6, renderer);
   wlr_subcompositor_create(display);
   wlr_data_device_manager_create(display);
   wlr_viewporter_create(display);
@@ -189,6 +189,9 @@ foundation::Result<void> Compositor::Impl::initialize(Options options) {
                               [this](void* data) { addOutput(static_cast<wlr_output*>(data)); });
   initializeWindows();
   initializeSeat();
+  if (options.x11) {
+    initializeX11();
+  }
 
   const char* name = wl_display_add_socket_auto(display);
   if (!name) {
@@ -343,6 +346,10 @@ Compositor::Impl::~Impl() {
     g_source_destroy(source);
     g_source_unref(source);
   }
+  listeners.newX11Surface.disconnect();
+  if (xwayland) {
+    wlr_xwayland_destroy(xwayland);
+  }
   if (display) {
     wl_display_destroy_clients(display);
   }
@@ -406,6 +413,10 @@ foundation::Result<std::unique_ptr<Compositor>> Compositor::create(foundation::M
 foundation::Result<void> Compositor::start() { return impl_->start(); }
 
 const std::string& Compositor::socket() const { return impl_->socket; }
+
+std::string Compositor::x11Display() const {
+  return impl_->xwayland && impl_->xwayland->display_name ? impl_->xwayland->display_name : "";
+}
 
 std::unique_ptr<Layer> Compositor::createLayer(Band band, Content& content) {
   return std::make_unique<SceneLayer>(*impl_, impl_->bands[static_cast<std::size_t>(band)],
@@ -530,10 +541,11 @@ std::vector<Window> Compositor::windows() const {
   std::vector<Window> result;
   const Toplevel* active = impl_->activeToplevel();
   for (const auto& toplevel : impl_->toplevels) {
-    if (toplevel->mapped) {
-      const wlr_xdg_toplevel* handle = toplevel->handle;
-      result.push_back({toplevel->id, handle->title ? handle->title : "",
-                        handle->app_id ? handle->app_id : "", toplevel.get() == active});
+    if (toplevel->mapped && !toplevel->unmanaged()) {
+      const char* title = toplevel->title();
+      const char* appId = toplevel->appId();
+      result.push_back(
+          {toplevel->id, title ? title : "", appId ? appId : "", toplevel.get() == active});
     }
   }
   return result;
@@ -547,7 +559,11 @@ void Compositor::activate(std::uint64_t id) {
 
 void Compositor::close(std::uint64_t id) {
   if (Toplevel* toplevel = impl_->find(id)) {
-    wlr_xdg_toplevel_send_close(toplevel->handle);
+    if (toplevel->x11) {
+      wlr_xwayland_surface_close(toplevel->x11);
+    } else {
+      wlr_xdg_toplevel_send_close(toplevel->handle);
+    }
   }
 }
 

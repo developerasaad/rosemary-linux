@@ -92,7 +92,8 @@ Presentation::~Presentation() {
 }
 
 foundation::Result<void> Presentation::initialize() {
-  auto compositor = graphics::Compositor::create(loop_, *this, {.scale = options_.scale});
+  auto compositor = graphics::Compositor::create(
+      loop_, *this, {.scale = options_.scale, .x11 = !options_.greeter});
   if (!compositor) {
     return compositor.error();
   }

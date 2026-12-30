@@ -66,6 +66,7 @@ class Presentation final : public graphics::CompositorDelegate {
 
   foundation::Result<void> start();
   const std::string& socket() const { return compositor_->socket(); }
+  std::string x11Display() const { return compositor_->x11Display(); }
   // One line of the test control: "tap X Y", "open NAME", "key NAME" and such.
   void control(const std::string& line);
 

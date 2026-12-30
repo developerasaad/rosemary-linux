@@ -5,7 +5,7 @@
 # screens.sh OUTPUT_DIR: run the installed veyrune on a headless compositor with
 # software rendering, drive it through its test control and capture its screens.
 # It fails if veyrune stops, or if a wrong password unlocks it or the right one
-# does not. Needs the veyrune packages, grim, foot and the test user of
+# does not. Needs the veyrune packages, grim, foot, xlogo and the test user of
 # Build/test.sh, as root in the build root.
 set -euo pipefail
 out=${1:?output directory}
@@ -94,6 +94,13 @@ tell return
 shot terminal
 tell open home
 
+# An X11 application through Xwayland, maximized like any other.
+as_user env DISPLAY=:0 xlogo >>"$log" 2>&1 &
+sleep 5
+pgrep -u "$user" -x xlogo >/dev/null || fail "the X11 application does not run"
+shot application-x11
+pkill -u "$user" -x xlogo || true
+sleep 2
 # An application: maximized below the status bar, with the close control there.
 as_user env WAYLAND_DISPLAY="$(socket)" foot >>"$log" 2>&1 &
 client=$!

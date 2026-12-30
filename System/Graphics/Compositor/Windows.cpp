@@ -3,6 +3,8 @@
 //
 // Application windows: maximized into the usable area, with dialogs centred over
 // it. No decorations are drawn; the status bar has the close control.
+#include <glib.h>
+
 #include <algorithm>
 
 #include "Graphics/Compositor/Server.h"
@@ -24,7 +26,7 @@ void Compositor::Impl::initializeWindows() {
   listeners.newDecoration.connect(decorations->events.new_toplevel_decoration, [this](void* data) {
     auto* decoration = static_cast<wlr_xdg_toplevel_decoration_v1*>(data);
     for (const auto& toplevel : toplevels) {
-      if (toplevel->handle != decoration->toplevel) {
+      if (toplevel->x11 || toplevel->handle != decoration->toplevel) {
         continue;
       }
       Toplevel* owner = toplevel.get();
@@ -49,7 +51,7 @@ void Compositor::Impl::initializeWindows() {
   listeners.activate.connect(activation->events.request_activate, [this](void* data) {
     const auto* event = static_cast<wlr_xdg_activation_v1_request_activate_event*>(data);
     for (const auto& toplevel : toplevels) {
-      if (toplevel->mapped && toplevel->handle->base->surface == event->surface) {
+      if (toplevel->mapped && toplevel->surface() == event->surface) {
         focusToplevel(toplevel.get());
         return;
       }
@@ -71,7 +73,7 @@ void Compositor::Impl::initializeWindows() {
 
 Toplevel* Compositor::Impl::activeToplevel() const {
   for (auto it = toplevels.rbegin(); it != toplevels.rend(); ++it) {
-    if ((*it)->mapped) {
+    if ((*it)->mapped && !(*it)->unmanaged()) {
       return it->get();
     }
   }
@@ -80,7 +82,7 @@ Toplevel* Compositor::Impl::activeToplevel() const {
 
 Toplevel* Compositor::Impl::find(std::uint64_t id) const {
   for (const auto& toplevel : toplevels) {
-    if (toplevel->id == id && toplevel->mapped) {
+    if (toplevel->id == id && toplevel->mapped && !toplevel->unmanaged()) {
       return toplevel.get();
     }
   }
@@ -99,11 +101,11 @@ void Compositor::Impl::updateWindowVisibility() {
   wlr_scene_node_set_enabled(&applications->node, shown);
   Toplevel* active = activeToplevel();
   for (const auto& toplevel : toplevels) {
-    bool visible = toplevel.get() == active;
-    for (const wlr_xdg_toplevel* parent = active ? active->handle->parent : nullptr; parent;
-         parent = parent->parent) {
-      visible = visible || toplevel->handle == parent;
+    if (!toplevel->tree) {
+      continue;
     }
+    const bool visible =
+        toplevel.get() == active || toplevel->unmanaged() || (active && active->childOf(*toplevel));
     wlr_scene_node_set_enabled(&toplevel->tree->node, visible);
   }
   if (!seat) {
@@ -111,7 +113,7 @@ void Compositor::Impl::updateWindowVisibility() {
   }
   if (shown && active) {
     wlr_keyboard* keyboard = wlr_seat_get_keyboard(seat);
-    wlr_surface* surface = active->handle->base->surface;
+    wlr_surface* surface = active->surface();
     if (seat->keyboard_state.focused_surface != surface) {
       wlr_seat_keyboard_notify_enter(seat, surface, keyboard ? keyboard->keycodes : nullptr,
                                      keyboard ? keyboard->num_keycodes : 0,
@@ -132,16 +134,53 @@ void Compositor::Impl::focusToplevel(Toplevel* toplevel) {
     return;
   }
   std::rotate(found, found + 1, toplevels.end());
+  const auto activate = [](Toplevel& window, bool active) {
+    if (window.x11) {
+      wlr_xwayland_surface_activate(window.x11, active);
+    } else {
+      wlr_xdg_toplevel_set_activated(window.handle, active);
+    }
+  };
   if (previous && previous != toplevel) {
-    wlr_xdg_toplevel_set_activated(previous->handle, false);
+    activate(*previous, false);
   }
-  wlr_xdg_toplevel_set_activated(toplevel->handle, true);
-  wlr_scene_node_raise_to_top(&toplevel->tree->node);
+  activate(*toplevel, true);
+  if (toplevel->tree) {
+    wlr_scene_node_raise_to_top(&toplevel->tree->node);
+  }
   changedWindows();
 }
 
 void Compositor::Impl::place(Toplevel& toplevel) {
-  if (windowArea.isEmpty() || !toplevel.handle->base->initialized) {
+  if (windowArea.isEmpty()) {
+    return;
+  }
+  if (toplevel.x11) {
+    wlr_xwayland_surface* window = toplevel.x11;
+    if (toplevel.unmanaged()) {
+      if (toplevel.tree) {
+        wlr_scene_node_set_position(&toplevel.tree->node, window->x, window->y);
+      }
+      return;
+    }
+    // A dialog keeps its size where it fits and is centred; others fill the area.
+    int width = windowArea.width();
+    int height = windowArea.height();
+    if (window->parent && window->width > 0 && window->height > 0) {
+      width = std::min<int>(window->width, width);
+      height = std::min<int>(window->height, height);
+    }
+    const int x = windowArea.x() + (windowArea.width() - width) / 2;
+    const int y = windowArea.y() + (windowArea.height() - height) / 2;
+    wlr_xwayland_surface_configure(window, static_cast<std::int16_t>(x),
+                                   static_cast<std::int16_t>(y), static_cast<std::uint16_t>(width),
+                                   static_cast<std::uint16_t>(height));
+    if (toplevel.tree) {
+      wlr_scene_node_set_position(&toplevel.tree->node, x, y);
+    }
+    return;
+  }
+  if (!toplevel.handle->base->initialized) {
     return;
   }
   wlr_box geometry{};
@@ -251,6 +290,90 @@ void Compositor::Impl::addPopup(wlr_xdg_popup* handle) {
     std::erase_if(popups, [popup](const auto& each) { return each.get() == popup; });
   });
   popups.push_back(std::move(owned));
+}
+
+void Compositor::Impl::initializeX11() {
+  // Xwayland starts when the first X11 client connects.
+  xwayland = wlr_xwayland_create(display, waylandCompositor, true);
+  if (!xwayland) {
+    g_warning("compositor: X11 applications are not available");
+    return;
+  }
+  wlr_xwayland_set_seat(xwayland, seat);
+  listeners.newX11Surface.connect(xwayland->events.new_surface, [this](void* data) {
+    addX11(static_cast<wlr_xwayland_surface*>(data));
+  });
+}
+
+void Compositor::Impl::addX11(wlr_xwayland_surface* window) {
+  auto owned = std::make_unique<Toplevel>();
+  Toplevel* toplevel = owned.get();
+  toplevel->id = ++lastWindow;
+  toplevel->x11 = window;
+
+  const auto unmapped = [this, toplevel] {
+    toplevel->mapped = false;
+    if (toplevel->tree) {
+      wlr_scene_node_destroy(&toplevel->tree->node);
+      toplevel->tree = nullptr;
+    }
+  };
+  // The Wayland surface of an X11 window arrives, and may leave, later.
+  toplevel->associate.connect(window->events.associate, [this, toplevel, unmapped](void*) {
+    wlr_surface* surface = toplevel->x11->surface;
+    toplevel->map.connect(surface->events.map, [this, toplevel](void*) {
+      toplevel->tree = wlr_scene_tree_create(applications);
+      wlr_scene_subsurface_tree_create(toplevel->tree, toplevel->x11->surface);
+      toplevel->mapped = true;
+      place(*toplevel);
+      if (toplevel->unmanaged()) {
+        updateWindowVisibility();
+      } else {
+        focusToplevel(toplevel);
+      }
+    });
+    toplevel->unmap.connect(surface->events.unmap, [this, toplevel, unmapped](void*) {
+      unmapped();
+      if (Toplevel* next = activeToplevel(); next && !toplevel->unmanaged()) {
+        focusToplevel(next);
+      } else {
+        changedWindows();
+      }
+    });
+  });
+  toplevel->dissociate.connect(window->events.dissociate, [toplevel](void*) {
+    toplevel->map.disconnect();
+    toplevel->unmap.disconnect();
+  });
+  toplevel->requestConfigure.connect(
+      window->events.request_configure, [this, toplevel](void* data) {
+        const auto* event = static_cast<wlr_xwayland_surface_configure_event*>(data);
+        if (toplevel->unmanaged() || !toplevel->mapped) {
+          wlr_xwayland_surface_configure(toplevel->x11, event->x, event->y, event->width,
+                                         event->height);
+        } else {
+          place(*toplevel);
+        }
+      });
+  toplevel->setGeometry.connect(window->events.set_geometry, [this, toplevel](void*) {
+    if (toplevel->unmanaged()) {
+      place(*toplevel);
+    }
+  });
+  toplevel->requestActivate.connect(window->events.request_activate, [this, toplevel](void*) {
+    if (toplevel->mapped && !toplevel->unmanaged()) {
+      focusToplevel(toplevel);
+    }
+  });
+  const auto renamed = [this](void*) { delegate.windowsChanged(); };
+  toplevel->setTitle.connect(window->events.set_title, renamed);
+  toplevel->setAppId.connect(window->events.set_class, renamed);
+  toplevel->destroy.connect(window->events.destroy, [this, toplevel, unmapped](void*) {
+    unmapped();
+    std::erase_if(toplevels, [toplevel](const auto& each) { return each.get() == toplevel; });
+    changedWindows();
+  });
+  toplevels.insert(toplevels.begin(), std::move(owned));
 }
 
 }  // namespace veyrune::graphics

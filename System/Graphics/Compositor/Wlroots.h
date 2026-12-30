@@ -26,6 +26,9 @@
 #include <unistd.h>
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
+#include <xcb/xcb.h>
+#include <xcb/xcb_ewmh.h>
+#include <xcb/xcb_icccm.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include "xdg-shell-protocol.h"
@@ -69,5 +72,9 @@ extern "C" {
 #include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
+// A member of its surfaces is named "class".
+#define class class_
+#include <wlr/xwayland.h>
+#undef class
 #undef static
 }

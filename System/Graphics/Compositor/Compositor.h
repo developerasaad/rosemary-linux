@@ -68,7 +68,8 @@ class CompositorDelegate {
 class Compositor {
  public:
   struct Options {
-    float scale = 1;  // buffer pixels for each logical pixel
+    float scale = 1;   // buffer pixels for each logical pixel
+    bool x11 = false;  // also run X11 applications, through Xwayland
   };
 
   // Creates the backend and the renderer and opens the Wayland socket. The
@@ -83,6 +84,8 @@ class Compositor {
   // Starts the backend, which reports the output to the delegate.
   foundation::Result<void> start();
   const std::string& socket() const;
+  // The X11 display for applications; empty without Xwayland.
+  std::string x11Display() const;
 
   // content must outlive the layer, and the layer the compositor.
   std::unique_ptr<Layer> createLayer(Band band, Content& content);

@@ -5,7 +5,7 @@
 # the layers of the built-in interface.
 pkg_check_modules(Wlroots REQUIRED IMPORTED_TARGET wlroots-0.18)
 pkg_check_modules(CompositorSystem REQUIRED IMPORTED_TARGET
-  egl glesv2 glib-2.0 gio-2.0 libdrm pixman-1 wayland-server xkbcommon)
+  egl glesv2 glib-2.0 gio-2.0 libdrm pixman-1 wayland-server xcb xcb-ewmh xcb-icccm xkbcommon)
 pkg_get_variable(wayland_scanner wayland-scanner wayland_scanner)
 pkg_get_variable(wayland_protocols wayland-protocols pkgdatadir)
 

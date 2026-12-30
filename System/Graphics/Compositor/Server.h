@@ -55,6 +55,8 @@ struct Compositor::Impl {
   void initializeWindows();
   void addToplevel(wlr_xdg_toplevel* toplevel);
   void addPopup(wlr_xdg_popup* popup);
+  void initializeX11();
+  void addX11(wlr_xwayland_surface* window);
   void place(Toplevel& toplevel);
   void placeAll();
   void focusToplevel(Toplevel* toplevel);
@@ -101,6 +103,8 @@ struct Compositor::Impl {
   bool locked = false;
   foundation::Source animationTimer;
 
+  wlr_compositor* waylandCompositor = nullptr;
+  wlr_xwayland* xwayland = nullptr;
   wlr_xdg_shell* xdgShell = nullptr;
   wlr_xdg_decoration_manager_v1* decorations = nullptr;
   wlr_xdg_activation_v1* activation = nullptr;
@@ -146,6 +150,7 @@ struct Compositor::Impl {
     Listener setSelection;
     Listener keyboardFocus;
     Listener newTextInput;
+    Listener newX11Surface;
   } listeners;
   std::map<wlr_idle_inhibitor_v1*, std::unique_ptr<Listener>> inhibitorEnds;
 };
