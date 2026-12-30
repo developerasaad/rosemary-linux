@@ -63,12 +63,15 @@ in_overlay "$w" "echo 'deb-src $SNAPSHOT/debian/$DEBIAN_SNAPSHOT $DEBIAN_SUITE m
     -DVEYRUNE_GALLERY_DIR=/build/reference -DVEYRUNE_VETRIO_DIR=/build/vetrio/usr/share/veyrune-vetrio
   cmake --build /build/cmake
   ctest --test-dir /build/cmake --output-on-failure --no-tests=error
+  # Both run, so that a failure of the first does not hide the second.
+  compositor=0
   bash Tests/Session/compositor.sh /build/cmake/Tests/session_compositor_tests \
-    /build/device/etc/veyrune/phoc.ini
+    /build/device/etc/veyrune/phoc.ini || compositor=1
   bash Tests/Session/compositor.sh /build/cmake/Tests/shell_compositor_tests \
-    /build/device/etc/veyrune/phoc.ini
+    /build/device/etc/veyrune/phoc.ini || compositor=1
   grep -E '^== |rendering |repainted |frames in |\[ +(OK|FAILED|SKIPPED) +\] (Graphics|InterfaceSmoke)' \
-    /build/cmake/Testing/Temporary/LastTest.log"
+    /build/cmake/Testing/Temporary/LastTest.log
+  exit \$compositor"
 # Reference images of the interface, for review.
 rm -rf -- "${OUT:?}/reference"
 mkdir -p "$OUT/reference"
