@@ -38,8 +38,8 @@ LayerSurface::LayerSurface(Display& display, const LayerOptions& options, Surfac
   const std::uint32_t exclusive = static_cast<std::uint32_t>(KeyboardInteractivity::Exclusive);
   const auto keyboard = static_cast<std::uint32_t>(options.keyboard);
   zwlr_layer_surface_v1_set_keyboard_interactivity(
-      layer, zwlr_layer_surface_v1_get_version(layer) < 4 ? std::min(keyboard, exclusive)
-                                                          : keyboard);
+      layer,
+      zwlr_layer_surface_v1_get_version(layer) < 4 ? std::min(keyboard, exclusive) : keyboard);
   if (options.opaque) {
     wl_region* region = wl_compositor_create_region(connection.compositor.get());
     constexpr auto everything = std::numeric_limits<std::int32_t>::max();
