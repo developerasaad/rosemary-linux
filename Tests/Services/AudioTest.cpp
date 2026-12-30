@@ -3,7 +3,7 @@
 //
 // Against a real PulseAudio server with a null sink, which speaks the protocol
 // that pipewire-pulse serves on the device.
-#include "Services/Audio.h"
+#include "Services/Audio/Audio.h"
 
 #include <gtest/gtest.h>
 #include <unistd.h>

@@ -6,9 +6,9 @@
 #include <functional>
 #include <string>
 
-#include "Interface/Components/Gestures.h"
-#include "Interface/Components/View.h"
-#include "Interface/Typography/Text.h"
+#include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/View.h"
+#include "Interface/Toolkit/Typography/Text.h"
 
 namespace veyrune::ui {
 

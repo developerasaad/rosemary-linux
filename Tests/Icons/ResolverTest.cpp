@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Icons/Resolver.h"
+#include "Interface/Toolkit/Icons/Resolver.h"
 
 #include <gtest/gtest.h>
 #include <rapidcheck.h>
@@ -14,8 +14,8 @@
 
 #include "Files.h"
 #include "Foundation/MainLoop.h"
-#include "Interface/Icons/Loader.h"
-#include "Interface/Icons/Raster.h"
+#include "Interface/Toolkit/Icons/Loader.h"
+#include "Interface/Toolkit/Icons/Raster.h"
 
 namespace veyrune::icons {
 namespace {

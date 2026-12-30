@@ -6,8 +6,8 @@
 
 #include "Interface/Components/Controls.h"
 #include "Interface/Components/Keyboard.h"
-#include "Interface/Components/Shapes.h"
-#include "Interface/Layout/Layouts.h"
+#include "Interface/Toolkit/Shapes.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkSurface.h"

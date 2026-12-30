@@ -8,8 +8,8 @@
 #include <cmath>
 #include <string>
 
-#include "Services/Signal.h"
-#include "Services/Text.h"
+#include "Foundation/Signal.h"
+#include "Foundation/Text.h"
 
 namespace veyrune::services {
 namespace {

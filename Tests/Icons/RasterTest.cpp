@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Icons/Raster.h"
+#include "Interface/Toolkit/Icons/Raster.h"
 
 #include <gtest/gtest.h>
 #include <sys/stat.h>

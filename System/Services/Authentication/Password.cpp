@@ -12,7 +12,7 @@
 #include <utility>
 
 #include "Services/Authentication/Pam.h"
-#include "Services/Gio.h"
+#include "Foundation/Gio.h"
 
 namespace veyrune::auth {
 namespace {

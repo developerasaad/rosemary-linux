@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Services/Applications.h"
+#include "Services/Applications/Applications.h"
 
 #include <gtest/gtest.h>
 #include <unistd.h>

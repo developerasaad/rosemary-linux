@@ -1,0 +1,56 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// What the root hands to every screen: the system services, which are the one
+// source of truth, the shared dialogs and the icons.
+#pragma once
+
+#include <functional>
+#include <string>
+
+#include "Foundation/MainLoop.h"
+#include "Interface/Components/Dialogs.h"
+#include "Services/Applications/Applications.h"
+#include "Services/Audio/Audio.h"
+#include "Services/Authentication/Password.h"
+#include "Services/Network/Bluetooth.h"
+#include "Services/Display/Display.h"
+#include "Services/Power/Login.h"
+#include "Services/Network/Network.h"
+#include "Services/Notifications/Notifications.h"
+#include "Services/Power/Power.h"
+#include "Services/Configuration/Preferences.h"
+#include "Services/Configuration/SystemSettings.h"
+#include "Interface/Toolkit/Icons/Images.h"
+
+namespace veyrune::screens {
+
+struct Context {
+  foundation::MainLoop& loop;
+  services::Applications& applications;
+  services::Network& network;
+  services::Audio& audio;
+  services::Power& power;
+  services::Display& backlight;
+  services::Bluetooth& bluetooth;
+  services::Login& login;
+  services::Notifications& notifications;
+  services::SystemSettings& system;
+  services::Preferences& preferences;
+  auth::PasswordChange& password;
+  ui::Dialogs& dialogs;
+  Images& images;
+  // Shows a short message over whatever is in front.
+  std::function<void(std::string)> message;
+
+  // A completion that shows why an operation failed.
+  services::Completion report(std::string what) const {
+    return [show = message, what = std::move(what)](const foundation::Result<void>& result) {
+      if (!result && show) {
+        show(what + ": " + result.error().message);
+      }
+    };
+  }
+};
+
+}  // namespace veyrune::screens

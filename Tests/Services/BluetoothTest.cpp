@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Services/Bluetooth.h"
+#include "Services/Network/Bluetooth.h"
 
 #include <gtest/gtest.h>
 

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Services/Power.h"
+#include "Services/Power/Power.h"
 
 #include <gtest/gtest.h>
 

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Services/Display.h"
+#include "Services/Display/Display.h"
 
 #include <gtest/gtest.h>
 #include <unistd.h>

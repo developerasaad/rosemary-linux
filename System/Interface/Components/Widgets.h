@@ -10,9 +10,9 @@
 #include <utility>
 
 #include "Interface/Components/Controls.h"
-#include "Interface/Components/Glyphs.h"
+#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Components/Scrolling.h"
-#include "Interface/Layout/Layouts.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::ui {
 

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Services/Network.h"
+#include "Services/Network/Network.h"
 
 #include <gtest/gtest.h>
 

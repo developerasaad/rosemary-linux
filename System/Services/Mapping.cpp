@@ -8,7 +8,7 @@
 #include <cmath>
 #include <map>
 
-#include "Services/Text.h"
+#include "Foundation/Text.h"
 
 namespace veyrune::services {
 

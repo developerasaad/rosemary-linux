@@ -5,8 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "Interface/Components/Glyphs.h"
-#include "Interface/Components/Shapes.h"
+#include "Interface/Toolkit/Icons/Glyphs.h"
+#include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkSamplingOptions.h"

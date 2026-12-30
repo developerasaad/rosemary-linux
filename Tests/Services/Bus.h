@@ -14,7 +14,7 @@
 
 #include "Foundation/Handle.h"
 #include "Foundation/Result.h"
-#include "Services/Completion.h"
+#include "Foundation/Completion.h"
 
 namespace veyrune::services::test {
 

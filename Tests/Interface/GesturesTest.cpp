@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Components/Gestures.h"
+#include "Interface/Toolkit/Input.h"
 
 #include <gtest/gtest.h>
 #include <rapidcheck.h>

@@ -9,9 +9,9 @@
 #include <functional>
 #include <memory>
 
-#include "Interface/Animation/Animator.h"
-#include "Interface/Components/Gestures.h"
-#include "Interface/Components/View.h"
+#include "Interface/Toolkit/Animation/Animator.h"
+#include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::ui {
 

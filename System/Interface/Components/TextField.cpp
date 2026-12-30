@@ -9,7 +9,7 @@
 #include <cmath>
 #include <string_view>
 
-#include "Interface/Components/Shapes.h"
+#include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 
 namespace veyrune::ui {

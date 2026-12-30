@@ -3,7 +3,7 @@
 //
 // The agent against a fake polkit authority. The conversation with PAM is the
 // real one of polkit's helper, for root, which has no password here.
-#include "Services/Authorization.h"
+#include "Services/Authentication/Authorization.h"
 
 #include <gtest/gtest.h>
 #include <unistd.h>
