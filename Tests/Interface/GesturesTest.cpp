@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstddef>
+#include <iostream>
 #include <optional>
 #include <ostream>
 #include <vector>
@@ -133,6 +134,7 @@ class Trace {
   explicit Trace(EdgeSwipeRecognizer::Options options) : options_(options), edge_(options) {}
 
   void take(const Step& step) {
+    std::cerr << "take " << step << std::endl;
     now_ += Millis(step.elapsed * (step.pause ? 12 : 1));
     if (step.action == Action::Wait || step.action == Action::WaitForDeadline) {
       const std::optional<Millis> deadline = edge_.deadline();
@@ -158,7 +160,11 @@ class Trace {
       event.position.offset(static_cast<float>(step.dx / scale),
                             static_cast<float>(step.dy / scale));
     }
-    check(edge_.handle(event), step.finger, &event);
+    std::cerr << "handle" << std::endl;
+    const EdgeSwipe result = edge_.handle(event);
+    std::cerr << "check " << static_cast<int>(result) << std::endl;
+    check(result, step.finger, &event);
+    std::cerr << "record" << std::endl;
     finger.position = event.position;
     finger.samples.push_back({event.time, event.position});
     if (finger.start.y() < options_.edgeTop &&
@@ -256,13 +262,18 @@ TEST(EdgeSwipe, BottomEdgeGesturesAreUnambiguous) {
   int switcherRuns = 0;
   int sweptElsewhereRuns = 0;
   EXPECT_TRUE(rc::check([&] {
+    std::cerr << "run" << std::endl;
     Trace trace({.edgeTop = static_cast<float>(*within(760, 861)),
                  .threshold = static_cast<float>(*within(16, 81)),
                  .holdSlop = static_cast<float>(*within(0, 17)),
                  .hold = Millis(*within(50, 401))});
-    for (const Step& step : *steps()) {
+    std::cerr << "generate" << std::endl;
+    const std::vector<Step> events = *steps();
+    std::cerr << "generated " << events.size() << std::endl;
+    for (const Step& step : events) {
       trace.take(step);
     }
+    std::cerr << "ran" << std::endl;
     homeRuns += trace.homes() > 0 ? 1 : 0;
     switcherRuns += trace.switchers() > 0 ? 1 : 0;
     sweptElsewhereRuns += trace.sweptElsewhere() ? 1 : 0;
