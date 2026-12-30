@@ -58,7 +58,7 @@ add_executable(interface_tests
   Interface/ScreensTest.cpp
   Interface/TextEntryTest.cpp)
 target_link_libraries(interface_tests
-  PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Interface PkgConfig::Png)
+  PRIVATE veyrune_warnings GTest::gtest_main rapidcheck Veyrune::Interface PkgConfig::Png)
 gtest_discover_tests(interface_tests
   PROPERTIES TIMEOUT 60 ENVIRONMENT "VEYRUNE_GALLERY_DIR=${VEYRUNE_GALLERY_DIR}")
 
