@@ -36,10 +36,13 @@ debian/veyrune-phoc.pref etc/apt/preferences.d/
 debian/50_veyrune-phoc.gschema.override usr/share/glib-2.0/schemas/
 EOF
 # Debian's test rule is indented with spaces, so make runs nothing. Run Phoc's own
-# tests, which cover the patched compositor while it is not locked.
+# tests, which cover the patched compositor while it is not locked. They run in
+# parallel: without -noreset the X server resets when one test's connection is the
+# last to close, and refuses a test that connects at that moment.
 grep -qx 'override_dh_auto_test:' "$S/debian/rules" || { echo "debian/rules has changed" >&2; exit 1; }
 sed -i '/^override_dh_auto_test:$/,$d' "$S/debian/rules"
-printf 'override_dh_auto_test:\n\tLC_ALL=C.UTF-8 xvfb-run -a dh_auto_test\n' >>"$S/debian/rules"
+printf 'override_dh_auto_test:\n\tLC_ALL=C.UTF-8 xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" dh_auto_test\n' \
+  >>"$S/debian/rules"
 # Phoc recommends Phosh, a second graphical environment.
 grep -qx ' phosh,' "$S/debian/control" || { echo "debian/control has changed" >&2; exit 1; }
 sed -i '/^ phosh,$/d' "$S/debian/control"
