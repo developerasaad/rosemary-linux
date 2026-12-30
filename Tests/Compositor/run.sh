@@ -51,7 +51,7 @@ cmake --build /build/cmake
 sed 's/^\[output:.*\]$/[output:HEADLESS-1]\nmode = 1080x2400/' /build/device/etc/veyrune/phoc.ini \
   >/build/phoc.ini
 cat /build/phoc.ini
-mkdir -p -m 700 /build/run
+mkdir -m 700 /build/run
 cd /build
 # phoc's exit status does not show a crash of its session, hence the marker file.
 status=0
