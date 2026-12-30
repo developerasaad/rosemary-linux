@@ -25,9 +25,12 @@
 #include <vector>
 
 // wlr-layer-shell names a parameter `namespace`, a C++ keyword.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wkeyword-macro"
 #define namespace namespace_
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #undef namespace
+#pragma clang diagnostic pop
 // After the wlr headers above, whose interfaces it refers to.
 #include "phosh-private-client-protocol.h"
 
