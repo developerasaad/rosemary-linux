@@ -62,13 +62,23 @@ TEST(LockMachine, AsksAgainWhenTheCompositorRefusesTheLock) {
   EXPECT_EQ(machine.phase(), LockPhase::Locking);
 }
 
+TEST(LockMachine, IgnoresAPendingPasswordWhenTheCompositorEndsTheLock) {
+  LockMachine machine;
+  static_cast<void>(machine.start(true));
+  static_cast<void>(machine.lockConfirmed());
+  static_cast<void>(machine.submit());
+  EXPECT_EQ(machine.lockFinished(), Commands{{Type::RetryLater}});
+  EXPECT_EQ(machine.authenticated(1, Verdict::Success), Commands{});
+  EXPECT_EQ(machine.phase(), LockPhase::Locking);
+}
+
 // Everything that can happen to the lock screen of a session.
 enum class Event {
   LockSignal,
   Idle,
   Sleep,
   Confirm,  // the compositor confirms the lock
-  Finish,   // the compositor refuses the lock
+  Finish,   // the compositor refuses or ends the lock
   Retry,
   Submit,
   Success,
@@ -121,7 +131,8 @@ class Session {
         }
         break;
       case Event::Finish:
-        if (object_ == LockObject::Requested) {
+        // The compositor keeps the session locked.
+        if (object_ != LockObject::None) {
           object_ = LockObject::None;
           apply(machine_.lockFinished());
         }
