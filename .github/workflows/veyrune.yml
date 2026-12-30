@@ -80,8 +80,29 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  packages:
+  skia:
     needs: checks
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: Build/host-packages.sh image
+      - id: key
+        run: Build/Dependencies/Skia/build.sh key >> "$GITHUB_OUTPUT"
+      # Keyed on everything that goes into Skia, so other changes do not rebuild it.
+      - id: skia
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .temporary/cache/skia
+          key: ${{ steps.key.outputs.skia }}
+      - if: steps.skia.outputs.cache-hit != 'true'
+        run: Build/Dependencies/Skia/build.sh
+  packages:
+    needs: [checks, skia]
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     permissions:
@@ -99,6 +120,13 @@ jobs:
           path: .temporary/cache/packages
           key: ${{ steps.key.outputs.packages }}
           restore-keys: packages-arm64-
+      - id: skia-key
+        run: Build/Dependencies/Skia/build.sh key >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .temporary/cache/skia
+          key: ${{ steps.skia-key.outputs.skia }}
+          fail-on-cache-miss: true
       - run: Build/Packages/build.sh
       - name: Tests in the build root
         run: Build/test.sh

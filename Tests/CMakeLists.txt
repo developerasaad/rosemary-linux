@@ -26,3 +26,17 @@ veyrune_add_test(foundation_tests
   Foundation/SignalConnectionTest.cpp
   Foundation/UniqueFdTest.cpp
   LIBRARIES Veyrune::Foundation PkgConfig::GIO Threads::Threads)
+
+veyrune_add_test(graphics_tests
+  Graphics/DamageTest.cpp
+  Graphics/FrameSchedulerTest.cpp
+  Graphics/InputTest.cpp
+  Graphics/SkiaTest.cpp
+  LIBRARIES Veyrune::Graphics)
+
+# Under a headless compositor, so it is not discovered case by case.
+add_executable(graphics_smoke Graphics/Smoke.cpp)
+target_link_libraries(graphics_smoke PRIVATE veyrune_warnings GTest::gtest_main Veyrune::Graphics)
+add_test(NAME graphics_smoke
+  COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/Graphics/smoke.sh" $<TARGET_FILE:graphics_smoke>)
+set_tests_properties(graphics_smoke PROPERTIES TIMEOUT 300)

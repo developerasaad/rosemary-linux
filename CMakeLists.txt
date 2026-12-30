@@ -5,7 +5,8 @@
 # Toolchain/Userspace.cmake.
 
 cmake_minimum_required(VERSION 3.31)
-project(Veyrune LANGUAGES CXX)
+# C is for the generated Wayland protocol code only.
+project(Veyrune LANGUAGES C CXX)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 # The project uses headers only, so there are no C++20 modules to scan for.
@@ -32,6 +33,8 @@ target_compile_options(veyrune_warnings INTERFACE
   -Wformat=2)
 
 add_subdirectory(System/Foundation)
+include(Build/Dependencies/Skia/Skia.cmake)
+add_subdirectory(System/Graphics)
 
 include(CTest)
 if(BUILD_TESTING)

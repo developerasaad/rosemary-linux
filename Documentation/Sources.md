@@ -16,6 +16,8 @@ file in the last column holds the pin; change both together.
 | Kernel toolchain, [kernel.org LLVM and Rust](https://mirrors.edge.kernel.org/pub/tools/llvm/rust/files) | `llvm-23.1.7-rust-1.100.1-aarch64`, checked by SHA-256 | LLVM: Apache-2.0 WITH LLVM-exception; Rust: MIT OR Apache-2.0 | `Toolchain/Kernel.lock` |
 | [bindgen-cli](https://github.com/rust-lang/rust-bindgen) | 0.72.1 | BSD-3-Clause | `Toolchain/Kernel.lock` |
 | Debian 13 arm64 build roots, [snapshot.debian.org](https://snapshot.debian.org) | `20261229T000000Z` | per package, in `/usr/share/doc/PACKAGE/copyright` | `Toolchain/Sysroots/Trixie.lock` |
+| [Skia](https://skia.googlesource.com/skia), `chrome/m159` | `9512aca3e71f1f5b9d8148e3936b43e7213d3c91` | BSD-3-Clause | `Build/Dependencies/Skia/Source.lock` |
+| [wlr-protocols](https://gitlab.freedesktop.org/wlroots/wlr-protocols), for the layer-shell XML | `1106a4a1c57562ddd438c547da4c0d6dc150d624` | HPND-sell-variant, stated in each file | `Build/Dependencies/WlrProtocols/Source.lock` |
 | [actions/checkout](https://github.com/actions/checkout) | `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/cache](https://github.com/actions/cache) | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact) | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2) | MIT | `.github/workflows/veyrune.yml` |
@@ -31,6 +33,21 @@ The C++ code is built and tested with these packages of the Debian snapshot:
 | `libglib2.0-dev` | 2.84.4 | LGPL-2.1-or-later |
 | `libgtest-dev` ([GoogleTest](https://github.com/google/googletest)) | 1.16.0 | BSD-3-Clause |
 | `librapidcheck-dev` ([RapidCheck](https://github.com/emil-e/rapidcheck)) | 0~1048-a5724ea | BSD-2-Clause |
+| `generate-ninja` (GN, for Skia) | 0.0~git20250430.487f835 | BSD-3-Clause |
+| `libwayland-dev` | 1.23.1 | MIT |
+| `wayland-protocols` | 1.44 | MIT |
+| `libxkbcommon-dev` | 1.7.0 | MIT |
+| `libegl-dev`, `libgles-dev` (libglvnd) | 1.7.0 | MIT |
+| `libfontconfig-dev` | 2.15.0 | HPND-sell-variant |
+| `libfreetype-dev` | 2.13.3 | FTL OR GPL-2.0-or-later |
+| `libharfbuzz-dev` | 10.2.0 | MIT |
+| `libicu-dev` | 76.1 | Unicode-3.0 |
+| `libjpeg62-turbo-dev` | 2.1.5 | IJG AND BSD-3-Clause AND Zlib |
+| `libpng-dev` | 1.6.48 | libpng-2.0 |
+| `zlib1g-dev` | 1.3.1 | Zlib |
+
+The graphics smoke test also installs `sway` 1.10.1, `grim`, `wtype` 0.4,
+`fonts-inter` and Mesa 25.0.7 from the same snapshot.
 
 The images are assembled from the current Debian 13 archive, which is not pinned.
 Each image artifact lists its packages and versions in `rootfs-core.manifest`.
@@ -39,5 +56,6 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 
 | Source | Used as | Licence |
 |---|---|---|
+| [cutefish-toolkit](https://github.com/cutefishos/cutefish-toolkit) at `6c8e76b97a6916f22db1ad47e849cb8795d8ec56`: `cmake/Skia.cmake`, `scripts/fetch-skia.sh`, `src/gpu/egl_context.cpp` | adapted in `Build/Dependencies/Skia/` and `System/Graphics/EglRenderer.cpp`, whose headers keep the author's notice | BSD-3-Clause, Copyright 2026 Reion Wong |
 | Files of the pinned kernel tree | changed by the patches in `Kernel/Mt6785/Patches/` | stated in each file and patch header |
 | `tools/audio-ucm/` of the pinned kernel tree | the ALSA use-case profile in `veyrune-device-rosemary`, changed by patch `0003` | GPL-2.0-only WITH Linux-syscall-note, from the tree's `COPYING`; the files carry no notice |

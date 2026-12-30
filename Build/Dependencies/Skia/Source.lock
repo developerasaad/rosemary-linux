@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Skia, chrome/m159, sourced by Build/Dependencies/Skia/build.sh.
+SKIA_URL=https://skia.googlesource.com/skia
+SKIA_BRANCH=chrome/m159
+SKIA_COMMIT=9512aca3e71f1f5b9d8148e3936b43e7213d3c91
