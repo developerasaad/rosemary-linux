@@ -75,7 +75,7 @@ if [ "$name" = veyrune-vetrio ]; then
 fi
 if [ "$name" = veyrune-shell ] || [ "$name" = veyrune-session ]; then
   [ -n "$(awk -v p="./usr/libexec/veyrune/$name" '$6 == p' <<<"$list")" ] || fail "$name is missing"
-  [ -s <(dpkg-deb --fsys-tarfile "$deb" | tar -xO "./usr/share/doc/$name/copyright") ] ||
+  [ -n "$(awk -v p="./usr/share/doc/$name/copyright" '$6 == p && $3 > 0' <<<"$list")" ] ||
     fail "copyright is missing"
   # What the binary links, as shlibs found it, and what it needs at run time only.
   needs="libc6 libegl-mesa0 libgl1-mesa-dri fonts-inter"
