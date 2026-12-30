@@ -17,6 +17,7 @@
 #include <string>
 #include <utility>
 
+#include "../Graphics/CpuTime.h"
 #include "../Graphics/Screenshot.h"
 #include "../Services/Bus.h"
 #include "Foundation/MainLoop.h"
@@ -202,6 +203,14 @@ class CompositorTest : public testing::Test {
   std::unique_ptr<Shell> shell;
   foundation::GObjectPtr<GSubprocess> window;
 };
+
+// Nothing happens, so the main loop has to sleep (Requirement 21.1).
+TEST_F(CompositorTest, UsesAlmostNoProcessorTimeWhileIdle) {
+  start();
+  ASSERT_TRUE(waitFor([] { return showsHome(); }));
+  runFor(seconds(2));  // the icons are decoded and drawn
+  EXPECT_LT(testing_support::cpuMilliseconds([&] { runFor(seconds(3)); }), 300);
+}
 
 TEST_F(CompositorTest, LaunchesFromHomeAndFitsTheWindowBetweenTheBars) {
   start();

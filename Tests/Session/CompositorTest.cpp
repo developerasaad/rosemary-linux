@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "../Graphics/CpuTime.h"
 #include "FakeGreetd.h"
 #include "Foundation/MainLoop.h"
 #include "Graphics/Display.h"
@@ -222,6 +223,26 @@ TEST_F(CompositorTest, UnlocksOnlyWithThePassword) {
   EXPECT_FALSE(std::filesystem::exists(marker));
 }
 
+// Nothing happens, so the main loop has to sleep (Requirement 21.1).
+TEST_F(CompositorTest, TheLockerUsesAlmostNoProcessorTimeWhileIdle) {
+  const std::unique_ptr<LockService> service = lockService();
+  ASSERT_TRUE(service);
+  const auto idle = [&] {
+    runFor(seconds(1));  // what was asked for is drawn
+    return testing_support::cpuMilliseconds([&] { runFor(seconds(3)); });
+  };
+  EXPECT_LT(idle(), 300) << "unlocked";
+
+  service->lockSignal();
+  ASSERT_TRUE(
+      waitFor([&] { return service->phase() == LockPhase::Locked && !service->surface().lit(); }));
+  EXPECT_LT(idle(), 300) << "locked, display off";
+
+  service->lockSignal();
+  ASSERT_TRUE(waitFor([&] { return service->surface().lit() && showsLockScreen(); }));
+  EXPECT_LT(idle(), 300) << "locked, display on";
+}
+
 TEST_F(CompositorTest, LocksAndBlanksWhenIdle) {
   const std::unique_ptr<LockService> service = lockService(seconds(2));
   ASSERT_TRUE(service);
@@ -305,6 +326,7 @@ TEST_F(CompositorTest, TheGreeterHandsThePasswordToGreetd) {
   ASSERT_TRUE(created) << created.error().describe();
   Greeter& greeter = *created.value();
   ASSERT_TRUE(waitFor([&] { return showsLockScreen(); }));
+  EXPECT_LT(testing_support::cpuMilliseconds([&] { runFor(seconds(3)); }), 300) << "idle";
 
   // The power key turns the display off and on again.
   ui::KeyEvent power;
