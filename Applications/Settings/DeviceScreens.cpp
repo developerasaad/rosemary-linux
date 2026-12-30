@@ -9,12 +9,12 @@
 #include <string>
 #include <utility>
 
-#include "Interface/Components/Controls.h"
-#include "Interface/Toolkit/Theme/Wallpaper.h"
-#include "Services/Mapping.h"
-#include "Services/Configuration/SystemInfo.h"
-#include "Interface/Components/Notifications/NotificationList.h"
 #include "Applications/Settings/Settings.h"
+#include "Interface/Components/Controls.h"
+#include "Interface/Components/Notifications/NotificationList.h"
+#include "Interface/Toolkit/Theme/Wallpaper.h"
+#include "Services/Configuration/SystemInfo.h"
+#include "Services/Mapping.h"
 
 namespace veyrune::screens {
 namespace {

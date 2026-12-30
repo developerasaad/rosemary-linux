@@ -4,19 +4,20 @@
 
 #include <array>
 #include <functional>
-#include <optional>
 #include <string>
 
-#include "Interface/Toolkit/View.h"
-#include "Interface/Components/Widgets.h"
-#include "Interface/Toolkit/Typography/Text.h"
 #include "Interface/Presentation/Context.h"
-#include "Interface/Components/Indicators.h"
+#include "Interface/Toolkit/Icons/Images.h"
+#include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/Typography/Text.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::screens {
 
-// The time and the state of Wi-Fi, Bluetooth, sound and the battery. With an
-// application or screen in front it also has its title and the close control.
+// The status of the device, the same on every screen. The left side holds the time
+// and a mark for pending notifications; the right side holds connectivity, sound and
+// the battery. A tap on the bar opens QuickSettings. It holds no application state:
+// titles and application controls belong to the application header.
 class StatusBar final : public ui::View {
  public:
   static constexpr float kHeight = 44;
@@ -24,22 +25,18 @@ class StatusBar final : public ui::View {
   explicit StatusBar(Context& context);
 
   void setTime(std::string time);
-  // A title shows the close control; empty leaves the time at the start.
-  void setForeground(std::string title, bool keyboardControl);
-  void setSolid(bool solid);
+  void setNotifications(bool pending);
+  // The part of the display that the bar leaves free, in logical pixels: a camera
+  // opening, for example. Empty when the display has none.
+  void setOpening(SkIRect opening);
   // A tap on the bar, to open QuickSettings.
   void setOnOpen(std::function<void()> callback) { opened_ = std::move(callback); }
-  void setOnClose(std::function<void()> callback) { closed_ = std::move(callback); }
-  void setOnKeyboard(std::function<void()> callback) { keyboard_ = std::move(callback); }
   // Redraws the indicators from the services.
   void refresh();
 
   void paint(SkCanvas& canvas, const ui::Appearance& appearance) const override;
   ui::EventResult handle(const ui::TouchEvent& event) override;
   ui::Semantics semantics() const override;
-
- protected:
-  void layoutChildren(const ui::Appearance& appearance) override;
 
  private:
   struct Shown {
@@ -49,21 +46,16 @@ class StatusBar final : public ui::View {
   };
 
   Context& context_;
-  ui::GlyphButton* close_ = nullptr;
-  ui::GlyphButton* keyboardButton_ = nullptr;
   std::string time_;
-  std::string title_;
+  bool notifications_ = false;
+  SkIRect opening_ = SkIRect::MakeEmpty();
   std::string battery_;
-  bool solid_ = false;
   std::array<Shown, 4> indicators_;
   std::array<bool, 4> present_{};
   std::function<void()> opened_;
-  std::function<void()> closed_;
-  std::function<void()> keyboard_;
   ui::TapRecognizer tap_;
   std::array<services::Subscription, 4> subscriptions_;
   mutable ui::TextBlock timeBlock_;
-  mutable ui::TextBlock titleBlock_;
   mutable ui::TextBlock batteryBlock_;
 };
 

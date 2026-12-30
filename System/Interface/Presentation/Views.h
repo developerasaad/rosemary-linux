@@ -10,11 +10,11 @@
 #include <string>
 
 #include "Interface/Components/Controls.h"
-#include "Interface/Components/Keyboard.h"
-#include "Interface/Toolkit/View.h"
 #include "Interface/Components/Dialogs.h"
+#include "Interface/Components/Keyboard.h"
 #include "Interface/Toolkit/ScreenStack.h"
 #include "Interface/Toolkit/Transient.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::screens {
 

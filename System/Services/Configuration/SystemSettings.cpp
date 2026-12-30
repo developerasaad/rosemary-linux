@@ -6,8 +6,8 @@
 #include <fstream>
 #include <sstream>
 
-#include "Foundation/SignalConnection.h"
 #include "Foundation/Gio.h"
+#include "Foundation/SignalConnection.h"
 
 namespace veyrune::services {
 namespace {

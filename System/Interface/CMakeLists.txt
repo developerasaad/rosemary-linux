@@ -6,6 +6,7 @@ pkg_check_modules(Xkbcommon REQUIRED IMPORTED_TARGET xkbcommon)
 add_subdirectory(Toolkit)
 add_subdirectory(Components)
 add_library(veyrune_interface STATIC
+  Components/ApplicationHeader.cpp
   Components/Indicators.cpp
   Components/Network/NetworkList.cpp
   Components/Notifications/Banner.cpp

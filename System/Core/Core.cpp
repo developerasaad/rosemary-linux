@@ -20,13 +20,16 @@ constexpr std::int64_t kTouchInterval = 1000000;  // microseconds
 }  // namespace
 
 Services::Services(foundation::MainLoop& loop)
-    : network(loop), audio(loop), notifications(loop), preferences(services::Preferences::userFile()) {}
+    : network(loop),
+      audio(loop),
+      notifications(loop),
+      preferences(services::Preferences::userFile()) {}
 
 Core::Core(foundation::MainLoop& loop, Options options)
     : loop_(loop), options_(std::move(options)), services_(loop) {
   if (options_.greeter) {
-    auto greetd = std::make_unique<auth::GreetdAuthenticator>(loop_, options_.greetdSocket,
-                                                              options_.session);
+    auto greetd =
+        std::make_unique<auth::GreetdAuthenticator>(loop_, options_.greetdSocket, options_.session);
     greetd_ = greetd.get();
     authenticator_ = std::move(greetd);
   } else {
@@ -39,8 +42,8 @@ Core::Core(foundation::MainLoop& loop, Options options)
     // The polkit agent of the session, once logind names it.
     if (!options_.greeter && !authorization_ && state && !state->session.empty()) {
       authorization_ = std::make_unique<services::Authorization>(loop_, state->session);
-      subscriptions_.push_back(authorization_->changed().connect(
-          [this] { authorizationChanged_.emit(); }));
+      subscriptions_.push_back(
+          authorization_->changed().connect([this] { authorizationChanged_.emit(); }));
       authorizationChanged_.emit();
     }
   }));
@@ -193,17 +196,17 @@ void Core::execute(const auth::LockMachine::Commands& commands) {
         auth::Secret secret = std::move(*entered_);
         entered_.reset();
         shell_->setLockBusy(true);
-        authenticator_->authenticate(
-            std::move(secret), [this, attempt = command.attempt](auth::Verdict verdict) {
-              shell_->setLockBusy(false);
-              // greetd accepted the session and starts it once this process ends, even if
-              // the attempt was dropped meanwhile.
-              if (greetd_ && verdict == auth::Verdict::Success) {
-                loop_.quit();
-                return;
-              }
-              execute(machine_.authenticated(attempt, verdict));
-            });
+        authenticator_->authenticate(std::move(secret),
+                                     [this, attempt = command.attempt](auth::Verdict verdict) {
+                                       shell_->setLockBusy(false);
+                                       // greetd accepted the session and starts it once this
+                                       // process ends, even if the attempt was dropped meanwhile.
+                                       if (greetd_ && verdict == auth::Verdict::Success) {
+                                         loop_.quit();
+                                         return;
+                                       }
+                                       execute(machine_.authenticated(attempt, verdict));
+                                     });
         break;
       }
       case auth::CommandType::ShowRejected:

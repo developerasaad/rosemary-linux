@@ -10,12 +10,12 @@
 #include <optional>
 #include <string>
 
+#include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Animation/Animator.h"
 #include "Interface/Toolkit/Input.h"
-#include "Interface/Components/Scrolling.h"
-#include "Interface/Toolkit/View.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Typography/Text.h"
+#include "Interface/Toolkit/View.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 

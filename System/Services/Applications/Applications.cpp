@@ -9,10 +9,10 @@
 #include <tuple>
 #include <utility>
 
-#include "Foundation/SignalConnection.h"
 #include "Foundation/Gio.h"
-#include "Services/Mapping.h"
+#include "Foundation/SignalConnection.h"
 #include "Foundation/Text.h"
+#include "Services/Mapping.h"
 
 namespace veyrune::services {
 namespace {

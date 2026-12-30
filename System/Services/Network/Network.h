@@ -9,11 +9,11 @@
 #include <string_view>
 #include <vector>
 
+#include "Foundation/Completion.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
-#include "Foundation/Completion.h"
-#include "Services/Mapping.h"
 #include "Foundation/Signal.h"
+#include "Services/Mapping.h"
 
 namespace veyrune::services {
 

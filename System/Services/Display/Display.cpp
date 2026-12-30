@@ -9,8 +9,8 @@
 #include <system_error>
 #include <vector>
 
-#include "Foundation/SignalConnection.h"
 #include "Foundation/Gio.h"
+#include "Foundation/SignalConnection.h"
 #include "Services/Mapping.h"
 
 namespace veyrune::services {

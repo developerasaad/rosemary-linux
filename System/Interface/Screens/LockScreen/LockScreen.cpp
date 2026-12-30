@@ -7,8 +7,8 @@
 #include <algorithm>
 #include <utility>
 
-#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Components/Widgets.h"
+#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "include/core/SkCanvas.h"

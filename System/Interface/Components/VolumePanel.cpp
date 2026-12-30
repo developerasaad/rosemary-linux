@@ -6,8 +6,8 @@
 #include <string>
 #include <utility>
 
-#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Components/Indicators.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::screens {
 

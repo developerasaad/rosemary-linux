@@ -15,10 +15,10 @@
 #include <utility>
 #include <vector>
 
+#include "Applications/Terminal/Pty.h"
 #include "Interface/Components/Controls.h"
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
-#include "Applications/Terminal/Pty.h"
 #include "include/core/SkFont.h"
 
 namespace veyrune::screens {

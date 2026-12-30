@@ -6,8 +6,8 @@
 #include <string>
 #include <vector>
 
-#include "Interface/Toolkit/View.h"
 #include "Interface/Toolkit/Typography/Text.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::ui {
 

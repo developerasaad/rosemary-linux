@@ -10,8 +10,8 @@
 #include <cstring>
 #include <set>
 
-#include "Foundation/SignalConnection.h"
 #include "Foundation/Gio.h"
+#include "Foundation/SignalConnection.h"
 #include "Foundation/Text.h"
 
 namespace veyrune::services {

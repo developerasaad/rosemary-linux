@@ -3,9 +3,11 @@
 #include "Interface/Components/StatusBar.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include "Interface/Components/Controls.h"
+#include "Interface/Components/Indicators.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
@@ -13,24 +15,14 @@ namespace veyrune::screens {
 namespace {
 
 constexpr float kIcon = 18;
+// The margin at each end of the bar, and between content and an opening.
+constexpr float kEdge = 16;
+constexpr float kGap = 8;
+constexpr float kDot = 3;
 
 }  // namespace
 
 StatusBar::StatusBar(Context& context) : context_(context) {
-  close_ = &emplace<ui::GlyphButton>(ui::Glyph::Close, "Close");
-  close_->setOnClick([this] {
-    if (closed_) {
-      closed_();
-    }
-  });
-  close_->setVisible(false);
-  keyboardButton_ = &emplace<ui::GlyphButton>(ui::Glyph::Keyboard, "Keyboard");
-  keyboardButton_->setOnClick([this] {
-    if (keyboard_) {
-      keyboard_();
-    }
-  });
-  keyboardButton_->setVisible(false);
   const auto changed = [this] { refresh(); };
   subscriptions_ = {
       context_.network.changed().connect(changed), context_.bluetooth.changed().connect(changed),
@@ -44,20 +36,16 @@ void StatusBar::setTime(std::string time) {
   }
 }
 
-void StatusBar::setForeground(std::string title, bool keyboardControl) {
-  if (title == title_ && keyboardControl == keyboardButton_->visible()) {
-    return;
+void StatusBar::setNotifications(bool pending) {
+  if (pending != notifications_) {
+    notifications_ = pending;
+    invalidate();
   }
-  title_ = std::move(title);
-  close_->setVisible(!title_.empty());
-  keyboardButton_->setVisible(keyboardControl);
-  invalidate();
-  requestLayout();
 }
 
-void StatusBar::setSolid(bool solid) {
-  if (solid != solid_) {
-    solid_ = solid;
+void StatusBar::setOpening(SkIRect opening) {
+  if (opening != opening_) {
+    opening_ = opening;
     invalidate();
   }
 }
@@ -90,44 +78,46 @@ void StatusBar::refresh() {
 }
 
 void StatusBar::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
-  if (solid_) {
-    SkPaint paint;
-    paint.setColor(appearance.color(ui::ColorRole::Background));
-    canvas.drawRect(localBounds(), paint);
-  }
   const float height = size().height();
+  const float width = size().width();
   const ui::TextStyle small =
       ui::textStyle(appearance, ui::TextRole::Label, ui::ColorRole::TextPrimary);
-  float right = size().width() - 16;
-  if (present_[3] && !battery_.empty()) {
-    batteryBlock_.set(battery_, small);
-    const float width = batteryBlock_.measure(100).width();
-    batteryBlock_.paint(canvas, SkRect::MakeXYWH(right - width, 0, width + 1, height));
-    right -= width + 4;
-  }
-  for (std::size_t i = indicators_.size(); i-- > 0;) {
-    if (present_[i] && indicators_[i].image) {
-      right -= kIcon;
-      ui::drawImage(canvas, indicators_[i].image,
-                    SkRect::MakeXYWH(right, (height - kIcon) / 2, kIcon, kIcon));
-      right -= 6;
-    }
-  }
-  if (keyboardButton_->visible()) {
-    right -= ui::GlyphButton::kSide;
-  }
+  // The content lies in the parts of the bar on either side of an opening.
+  const float leftLimit =
+      opening_.isEmpty() ? width - kEdge : static_cast<float>(opening_.left()) - kGap;
+  const float rightLimit = opening_.isEmpty() ? kEdge : static_cast<float>(opening_.right()) + kGap;
+
   timeBlock_.set(time_, small);
   const float timeWidth = timeBlock_.measure(100).width();
-  if (title_.empty()) {
-    timeBlock_.paint(canvas, SkRect::MakeXYWH(20, 0, timeWidth + 1, height));
-    return;
+  timeBlock_.paint(canvas, SkRect::MakeXYWH(kEdge, 0, timeWidth + 1, height));
+  float cursor = kEdge + timeWidth + kGap;
+  if (notifications_ && cursor + 2 * kDot <= leftLimit) {
+    SkPaint dot;
+    dot.setAntiAlias(true);
+    dot.setColor(appearance.color(ui::ColorRole::Accent));
+    canvas.drawCircle(cursor + kDot, height / 2, kDot, dot);
   }
-  const float left = ui::GlyphButton::kSide + 8;
-  titleBlock_.set(title_,
-                  ui::textStyle(appearance, ui::TextRole::Headline, ui::ColorRole::TextPrimary));
-  titleBlock_.paint(canvas,
-                    SkRect::MakeLTRB(left, 0, std::max(left, right - timeWidth - 12), height));
-  timeBlock_.paint(canvas, SkRect::MakeXYWH(right - timeWidth - 4, 0, timeWidth + 1, height));
+
+  // The right side is laid out from its end inwards.
+  cursor = width - kEdge;
+  if (present_[3] && !battery_.empty()) {
+    batteryBlock_.set(battery_, small);
+    const float batteryWidth = batteryBlock_.measure(100).width();
+    if (cursor - batteryWidth >= rightLimit) {
+      batteryBlock_.paint(canvas,
+                          SkRect::MakeXYWH(cursor - batteryWidth, 0, batteryWidth + 1, height));
+      cursor -= batteryWidth + 4;
+    }
+  }
+  for (std::size_t i = indicators_.size(); i-- > 0;) {
+    if (!present_[i] || !indicators_[i].image || cursor - kIcon < rightLimit) {
+      continue;
+    }
+    cursor -= kIcon;
+    ui::drawImage(canvas, indicators_[i].image,
+                  SkRect::MakeXYWH(cursor, (height - kIcon) / 2, kIcon, kIcon));
+    cursor -= 6;
+  }
 }
 
 ui::EventResult StatusBar::handle(const ui::TouchEvent& event) {
@@ -147,17 +137,6 @@ ui::Semantics StatusBar::semantics() const {
     }
   }
   return {.role = ui::Role::Button, .label = label};
-}
-
-void StatusBar::layoutChildren(const ui::Appearance& appearance) {
-  close_->arrange(SkRect::MakeXYWH(4, (size().height() - ui::GlyphButton::kSide) / 2,
-                                   ui::GlyphButton::kSide, ui::GlyphButton::kSide),
-                  appearance);
-  // Left of the indicators, which take at most this much of the end.
-  keyboardButton_->arrange(
-      SkRect::MakeXYWH(size().width() - 150, (size().height() - ui::GlyphButton::kSide) / 2,
-                       ui::GlyphButton::kSide, ui::GlyphButton::kSide),
-      appearance);
 }
 
 }  // namespace veyrune::screens

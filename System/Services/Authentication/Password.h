@@ -4,8 +4,8 @@
 
 #include <memory>
 
-#include "Services/Authentication/Secret.h"
 #include "Foundation/Completion.h"
+#include "Services/Authentication/Secret.h"
 
 namespace veyrune::auth {
 

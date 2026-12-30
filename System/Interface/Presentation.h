@@ -18,6 +18,7 @@
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
 #include "Graphics/Compositor/Compositor.h"
+#include "Interface/Components/ApplicationHeader.h"
 #include "Interface/Presentation/Applications.h"
 #include "Interface/Presentation/Clock.h"
 #include "Interface/Presentation/Context.h"
@@ -40,6 +41,9 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
     float scale = 1;
     // The applications the root opens; the composition root provides them.
     Applications applications = {};
+    // The part of the display that the status bar leaves free, such as a camera
+    // opening, in logical pixels. Empty when the display has none.
+    SkIRect opening = SkIRect::MakeEmpty();
   };
 
   static foundation::Result<std::unique_ptr<Presentation>> create(foundation::MainLoop& loop,
@@ -135,7 +139,9 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   std::unique_ptr<ui::LayerHost> barsLayer_;
   std::unique_ptr<ui::LayerHost> overlayLayer_;
   std::unique_ptr<ui::LayerHost> keyboardLayer_;
+  std::unique_ptr<ui::LayerHost> headerLayer_;
   ScreenRoot* screenRoot_ = nullptr;
+  ApplicationHeader* header_ = nullptr;
   OverlayRoot* overlay_ = nullptr;
   StatusBar* status_ = nullptr;
   StatusBar* lockStatus_ = nullptr;

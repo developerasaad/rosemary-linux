@@ -11,9 +11,9 @@
 #include <string>
 #include <utility>
 
+#include "Foundation/Completion.h"
 #include "Foundation/Handle.h"
 #include "Foundation/Result.h"
-#include "Foundation/Completion.h"
 
 namespace veyrune::services {
 

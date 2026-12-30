@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <csignal>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -23,8 +24,8 @@
 #include "Foundation/Handle.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/UniqueFd.h"
-#include "Services/Configuration/Setup/Setup.h"
 #include "Interface/Presentation.h"
+#include "Services/Configuration/Setup/Setup.h"
 
 namespace veyrune::screens {
 namespace {
@@ -42,6 +43,29 @@ float displayScale() {
   }
   const double scale = g_key_file_get_double(file.get(), "display", "scale", nullptr);
   return scale > 0 ? std::clamp(static_cast<float>(scale), 1.0F, 4.0F) : 1.0F;
+}
+
+// Of the device: the opening of the display, such as a camera, in logical pixels.
+// Written as "x,y,width,height" under [display] cutout. A device whose opening is not
+// measured names none, and the bar leaves the whole display free.
+SkIRect displayCutout() {
+  SkIRect opening = SkIRect::MakeEmpty();
+  GKeyFile* file = g_key_file_new();
+  if (g_key_file_load_from_file(file, kDeviceConfig, G_KEY_FILE_NONE, nullptr)) {
+    if (gchar* text = g_key_file_get_string(file, "display", "cutout", nullptr)) {
+      int x = 0;
+      int y = 0;
+      int width = 0;
+      int height = 0;
+      if (std::sscanf(text, "%d,%d,%d,%d", &x, &y, &width, &height) == 4 && width > 0 &&
+          height > 0) {
+        opening = SkIRect::MakeXYWH(x, y, width, height);
+      }
+      g_free(text);
+    }
+  }
+  g_key_file_unref(file);
+  return opening;
 }
 
 // The test control: lines written to the named pipe of VEYRUNE_CONTROL drive the
@@ -95,21 +119,18 @@ class Control {
 // links them.
 Applications bundledApplications() {
   return Applications{
-      .settings =
-          [](Context& context, float top,
-             const std::string& screen) -> std::unique_ptr<ui::View> {
-            auto settings = std::make_unique<Settings>(context, top);
-            settings->open(screen);
-            return settings;
-          },
-      .terminal =
-          [](ApplicationHost host) -> std::unique_ptr<ui::View> {
-            return std::make_unique<TerminalView>(
-                host.loop,
-                TerminalView::Clipboard{.copy = std::move(host.copy),
-                                        .paste = std::move(host.paste)},
-                std::move(host.close), host.top);
-          }};
+      .settings = [](Context& context, float top,
+                     const std::string& screen) -> std::unique_ptr<ui::View> {
+        auto settings = std::make_unique<Settings>(context, top);
+        settings->open(screen);
+        return settings;
+      },
+      .terminal = [](ApplicationHost host) -> std::unique_ptr<ui::View> {
+        return std::make_unique<TerminalView>(
+            host.loop,
+            TerminalView::Clipboard{.copy = std::move(host.copy), .paste = std::move(host.paste)},
+            std::move(host.close), host.top);
+      }};
 }
 
 int run(bool greeter) {
@@ -121,6 +142,7 @@ int run(bool greeter) {
   Presentation::Options options;
   options.scale = displayScale();
   options.applications = bundledApplications();
+  options.opening = displayCutout();
   if (greeter) {
     const char* socket = g_getenv("GREETD_SOCK");
     if (!socket) {
@@ -129,9 +151,10 @@ int run(bool greeter) {
     }
     coreOptions.setup = setup::needed();
     coreOptions.greetdSocket = socket;
-    coreOptions.session = {.command = {VEYRUNE_LIBEXEC_DIR "/veyrune-session"},
-                       .environment = {"XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=veyrune",
-                                       "XDG_CURRENT_DESKTOP=Veyrune"}};
+    coreOptions.session = {
+        .command = {VEYRUNE_LIBEXEC_DIR "/veyrune-session"},
+        .environment = {"XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=veyrune",
+                        "XDG_CURRENT_DESKTOP=Veyrune"}};
   }
 
   foundation::MainLoop loop;

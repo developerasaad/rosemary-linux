@@ -5,8 +5,8 @@
 #include <memory>
 #include <optional>
 
-#include "Services/Mapping.h"
 #include "Foundation/Signal.h"
+#include "Services/Mapping.h"
 
 namespace veyrune::services {
 

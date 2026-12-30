@@ -1,7 +1,5 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Toolkit/Input.h"
-
 #include <gtest/gtest.h>
 #include <rapidcheck.h>
 
@@ -10,6 +8,8 @@
 #include <optional>
 #include <ostream>
 #include <vector>
+
+#include "Interface/Toolkit/Input.h"
 
 namespace veyrune::ui {
 namespace {

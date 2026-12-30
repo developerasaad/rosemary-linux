@@ -14,18 +14,18 @@
 #include <sstream>
 #include <utility>
 
-#include "Interface/Toolkit/Theme/Appearance.h"
-#include "Services/Mapping.h"
-#include "Services/Configuration/Setup/Setup.h"
-#include "Interface/Screens/Home/Home.h"
-#include "Interface/Screens/LockScreen/LockScreen.h"
-#include "Interface/Components/Notifications/NotificationList.h"
 #include "Interface/Components/Notifications/Banner.h"
+#include "Interface/Components/Notifications/NotificationList.h"
 #include "Interface/Components/PowerMenu.h"
 #include "Interface/Components/QuickSettings/QuickSettings.h"
-#include "Interface/Screens/SetupAssistant/SetupAssistant.h"
 #include "Interface/Components/StatusBar.h"
 #include "Interface/Components/VolumePanel.h"
+#include "Interface/Screens/Home/Home.h"
+#include "Interface/Screens/LockScreen/LockScreen.h"
+#include "Interface/Screens/SetupAssistant/SetupAssistant.h"
+#include "Interface/Toolkit/Theme/Appearance.h"
+#include "Services/Configuration/Setup/Setup.h"
+#include "Services/Mapping.h"
 
 namespace veyrune::screens {
 namespace {
@@ -59,8 +59,9 @@ std::string lowercase(std::string text) {
 
 }  // namespace
 
-foundation::Result<std::unique_ptr<Presentation>> Presentation::create(
-    foundation::MainLoop& loop, Options options, core::Core& systemCore) {
+foundation::Result<std::unique_ptr<Presentation>> Presentation::create(foundation::MainLoop& loop,
+                                                                       Options options,
+                                                                       core::Core& systemCore) {
   std::unique_ptr<Presentation> presentation(
       new Presentation(loop, std::move(options), systemCore));
   if (auto ready = presentation->initialize(); !ready) {
@@ -181,20 +182,29 @@ void Presentation::createViews() {
   auto status = std::make_unique<StatusBar>(*context_);
   status_ = status.get();
   status_->setOnOpen([this] { openQuickSettings(); });
-  status_->setOnClose([this] { closeFront(); });
-  status_->setOnKeyboard([this] {
+  status_->setOpening(options_.opening);
+  barsLayer_ = std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
+                                               appearance, std::move(status));
+
+  // The frame of an application or screen in front, below the status bar.
+  auto header = std::make_unique<ApplicationHeader>();
+  header_ = header.get();
+  header_->setOnClose([this] { closeFront(); });
+  header_->setOnKeyboard([this] {
     keyboardManual_ = !keyboardShown_;
     keyboardDismissed_ = keyboardShown_;
     updateKeyboard();
   });
-  barsLayer_ = std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
-                                               appearance, std::move(status));
+  headerLayer_ = std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
+                                                 appearance, std::move(header));
 
   // Overlays.
   auto lock = std::make_unique<LockScreen>();
   lock_ = lock.get();
   auto lockStatus = std::make_unique<StatusBar>(*context_);
   lockStatus_ = lockStatus.get();
+  lockStatus_->setOnOpen([this] { openQuickSettings(); });
+  lockStatus_->setOpening(options_.opening);
   lock_->setStatus(std::move(lockStatus));
   lock_->setOnSubmit([this](auth::Secret secret) { unlockRequested(std::move(secret)); });
   lock_->setOnRevealed([this] { updateKeyboard(); });
@@ -284,13 +294,16 @@ void Presentation::arrange() {
   const int height = size_.height();
   const int keyboard = keyboardShown_ ? static_cast<int>(KeyboardPanel::kHeight) : 0;
   const auto status = static_cast<int>(kStatusHeight);
+  const auto header = static_cast<int>(ApplicationHeader::kHeight);
   screenLayer_->layer().setBounds(SkIRect::MakeXYWH(0, 0, width, height - keyboard));
   barsLayer_->layer().setBounds(SkIRect::MakeXYWH(0, 0, width, status));
+  headerLayer_->layer().setBounds(SkIRect::MakeXYWH(0, status, width, header));
   overlayLayer_->layer().setBounds(SkIRect::MakeXYWH(0, 0, width, height - keyboard));
   keyboardLayer_->layer().setBounds(
       SkIRect::MakeXYWH(0, height - static_cast<int>(KeyboardPanel::kHeight), width,
                         static_cast<int>(KeyboardPanel::kHeight)));
-  compositor_->setWindowArea(SkIRect::MakeXYWH(0, status, width, height - status - keyboard));
+  compositor_->setWindowArea(
+      SkIRect::MakeXYWH(0, status + header, width, height - status - header - keyboard));
 }
 
 void Presentation::updateKeyboard() {
@@ -371,8 +384,9 @@ void Presentation::updateStatus() {
     }
     keyboard = true;
   }
-  status_->setForeground(title, keyboard);
-  status_->setSolid(front_ == Front::Application);
+  header_->setTitle(title);
+  header_->setKeyboardControl(keyboard);
+  headerLayer_->layer().setVisible(!title.empty() && !core_.locked());
 }
 
 // Navigation.
@@ -564,11 +578,11 @@ void Presentation::textInputChanged() {
 // Overlays.
 
 void Presentation::openQuickSettings() {
-  if (core_.locked() || front_ == Front::Setup) {
+  if (front_ == Front::Setup) {
     return;
   }
   overlay_->banner().hide(false);
-  quickSettings_->reset();
+  quickSettings_->reset(core_.locked());
   overlay_->quickSettings().show();
   updateOverlay();
 }
@@ -657,8 +671,10 @@ void Presentation::showMessage(const std::string& message) {
 
 void Presentation::refreshBanner() {
   const auto& list = notifications_.list();
-  const bool allowed = !core_.locked() && front_ != Front::Setup &&
-                       !overlay_->quickSettings().shown();
+  status_->setNotifications(list && !list->empty());
+  lockStatus_->setNotifications(list && !list->empty());
+  const bool allowed =
+      !core_.locked() && front_ != Front::Setup && !overlay_->quickSettings().shown();
   if (!list || list->empty()) {
     overlay_->banner().hide();
     return;
@@ -819,7 +835,6 @@ void Presentation::tell(const std::tm& time) {
 
 // Locking and power.
 
-
 void Presentation::showLock() {
   compositor_->setLocked(true);
   overlay_->dialogs().reject();
@@ -838,6 +853,7 @@ void Presentation::showLock() {
   // Nothing private stays behind the lock screen.
   screenLayer_->layer().setVisible(core_.greeter());
   barsLayer_->layer().setVisible(false);
+  headerLayer_->layer().setVisible(false);
   updateOverlay();
 }
 
@@ -845,6 +861,7 @@ void Presentation::hideLock() {
   compositor_->setLocked(false);
   screenLayer_->layer().setVisible(true);
   barsLayer_->layer().setVisible(true);
+  updateStatus();
   overlayLayer_->scene().focus(nullptr);
   overlay_->lock().hide();
   updateKeyboard();
@@ -886,7 +903,6 @@ void Presentation::showLockMessage(const std::string& message) { lock_->showMess
 
 bool Presentation::idleInhibited() const { return compositor_->idleInhibited(); }
 
-
 bool Presentation::userInput() {
   // A touch does not wake the display; the power key does.
   if (!core_.displayOn()) {
@@ -895,7 +911,6 @@ bool Presentation::userInput() {
   core_.touchActivity();
   return true;
 }
-
 
 bool Presentation::key(const graphics::KeyEvent& event) {
   if (event.keysym == XKB_KEY_XF86PowerOff) {
@@ -1005,8 +1020,7 @@ void Presentation::control(const std::string& line) {
     event.keysym = XKB_KEY_Return;
     type(event);
   } else if (command == "state") {
-    g_message("lock state: %s",
-              !core_.locked() ? "unlocked" : "locked");
+    g_message("lock state: %s", !core_.locked() ? "unlocked" : "locked");
   } else if (command == "quit") {
     loop_.quit();
   }

@@ -10,18 +10,18 @@
 
 #include "Foundation/MainLoop.h"
 #include "Interface/Components/Dialogs.h"
+#include "Interface/Toolkit/Icons/Images.h"
 #include "Services/Applications/Applications.h"
 #include "Services/Audio/Audio.h"
 #include "Services/Authentication/Password.h"
-#include "Services/Network/Bluetooth.h"
-#include "Services/Display/Display.h"
-#include "Services/Power/Login.h"
-#include "Services/Network/Network.h"
-#include "Services/Notifications/Notifications.h"
-#include "Services/Power/Power.h"
 #include "Services/Configuration/Preferences.h"
 #include "Services/Configuration/SystemSettings.h"
-#include "Interface/Toolkit/Icons/Images.h"
+#include "Services/Display/Display.h"
+#include "Services/Network/Bluetooth.h"
+#include "Services/Network/Network.h"
+#include "Services/Notifications/Notifications.h"
+#include "Services/Power/Login.h"
+#include "Services/Power/Power.h"
 
 namespace veyrune::screens {
 

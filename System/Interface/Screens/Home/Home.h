@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "Interface/Components/Controls.h"
-#include "Interface/Toolkit/View.h"
 #include "Interface/Components/Widgets.h"
 #include "Interface/Presentation/Context.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::screens {
 

@@ -5,9 +5,9 @@
 #include <utility>
 
 #include "Interface/Components/Controls.h"
+#include "Interface/Components/Network/NetworkList.h"
 #include "Interface/Components/TextField.h"
 #include "Services/Configuration/SystemSettings.h"
-#include "Interface/Components/Network/NetworkList.h"
 
 namespace veyrune::screens {
 namespace {

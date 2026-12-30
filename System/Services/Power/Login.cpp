@@ -7,8 +7,8 @@
 
 #include <cstdlib>
 
-#include "Foundation/UniqueFd.h"
 #include "Foundation/Gio.h"
+#include "Foundation/UniqueFd.h"
 
 namespace veyrune::services {
 namespace {

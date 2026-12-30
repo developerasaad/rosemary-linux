@@ -11,8 +11,8 @@
 #include <string>
 #include <utility>
 
-#include "Services/Authentication/Pam.h"
 #include "Foundation/Gio.h"
+#include "Services/Authentication/Pam.h"
 
 namespace veyrune::auth {
 namespace {

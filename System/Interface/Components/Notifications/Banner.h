@@ -8,9 +8,9 @@
 #include <utility>
 
 #include "Interface/Components/Controls.h"
+#include "Interface/Components/Notifications/NotificationList.h"
 #include "Interface/Toolkit/View.h"
 #include "Services/Notifications/Notifications.h"
-#include "Interface/Components/Notifications/NotificationList.h"
 
 namespace veyrune::screens {
 

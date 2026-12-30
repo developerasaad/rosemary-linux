@@ -6,18 +6,21 @@
 #include <cmath>
 #include <utility>
 
+#include "Interface/Components/Indicators.h"
+#include "Interface/Components/Network/NetworkList.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Services/Mapping.h"
-#include "Interface/Components/Indicators.h"
-#include "Interface/Components/Network/NetworkList.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
 namespace veyrune::screens {
 namespace {
 
-constexpr float kMargin = 8;
+// The drawer's corners lie above the top edge of the display, out of sight.
+constexpr float kCorner = 24;
+// The most of the display the drawer covers; the rest dismisses it on a tap.
+constexpr float kMaxFraction = 0.9F;
 
 std::unique_ptr<ui::Button> wide(const std::string& title, std::function<void()> click) {
   auto button = std::make_unique<ui::Button>(title, ui::ButtonStyle::Tonal);
@@ -30,18 +33,21 @@ std::unique_ptr<ui::Button> wide(const std::string& title, std::function<void()>
 QuickSettings::QuickSettings(Context& context, Actions actions,
                              std::unique_ptr<ui::View> notifications)
     : context_(context), actions_(std::move(actions)) {
-  sheet_ = &emplace<ui::Panel>(ui::ColorRole::Surface, 32.0F, ui::Insets::all(12));
+  sheet_ =
+      &emplace<ui::Panel>(ui::ColorRole::Surface, kCorner, ui::Insets{12, kCorner + 12, 12, 12});
   auto& column = sheet_->emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
 
   auto& header = column.emplace<ui::Linear>(ui::Axis::Horizontal, 4.0F, ui::Insets{8, 0, 0, 0});
   date_ = &header.emplace<ui::Label>("", ui::TextRole::Headline);
   date_->setFlex(1);
   date_->setAlign(ui::Align::Stretch, ui::Align::Center);
-  header.emplace<ui::GlyphButton>(ui::Glyph::Settings, "Settings").setOnClick([this] {
+  settingsButton_ = &header.emplace<ui::GlyphButton>(ui::Glyph::Settings, "Settings");
+  settingsButton_->setOnClick([this] {
     const auto open = actions_.settings;
     open("");
   });
-  header.emplace<ui::GlyphButton>(ui::Glyph::Lock, "Lock").setOnClick([this] {
+  lockButton_ = &header.emplace<ui::GlyphButton>(ui::Glyph::Lock, "Lock");
+  lockButton_->setOnClick([this] {
     const auto lock = actions_.lock;
     lock();
   });
@@ -92,6 +98,7 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
   });
   volume_->setOnRelease([this] { refresh(); });
 
+  notifications_ = notifications.get();
   content_->add(std::move(notifications));
 
   const auto changed = [this] { refresh(); };
@@ -105,7 +112,11 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
   subscriptions_.push_back(context_.preferences.changed().connect(changed));
 }
 
-void QuickSettings::reset() {
+void QuickSettings::reset(bool locked) {
+  restricted_ = locked;
+  settingsButton_->setVisible(!locked);
+  lockButton_->setVisible(!locked);
+  notifications_->setVisible(!locked);
   showDetail(Detail::None);
   refresh();
 }
@@ -113,6 +124,9 @@ void QuickSettings::reset() {
 void QuickSettings::setDate(std::string date) { date_->setText(std::move(date)); }
 
 void QuickSettings::showDetail(Detail detail) {
+  if (restricted_ && detail != Detail::None) {
+    return;
+  }
   shown_ = detail;
   detail_->clearChildren();
   devices_ = nullptr;
@@ -258,11 +272,12 @@ ui::EventResult QuickSettings::handle(const ui::TouchEvent& event) {
 }
 
 void QuickSettings::layoutChildren(const ui::Appearance& appearance) {
-  const float width = std::min(size().width() - 2 * kMargin, 480.0F);
-  const float height = std::max(size().height() - 2 * kMargin - 24, 0.0F);
-  sheet_->measure({width, height}, appearance);
-  sheet_->arrange(SkRect::MakeXYWH((size().width() - width) / 2, kMargin, width, height),
-                  appearance);
+  // The drawer spans the display's width and hangs from its top edge. It is as tall as
+  // its content, up to most of the display.
+  const float width = size().width();
+  const SkSize wanted = sheet_->measure({width, size().height() + kCorner}, appearance);
+  const float height = std::min(wanted.height(), size().height() * kMaxFraction);
+  sheet_->arrange(SkRect::MakeXYWH(0, -kCorner, width, height + kCorner), appearance);
 }
 
 }  // namespace veyrune::screens

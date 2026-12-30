@@ -7,11 +7,11 @@
 #include <utility>
 #include <vector>
 
+#include "Applications/Settings/Settings.h"
 #include "Interface/Components/Controls.h"
 #include "Services/Authentication/Secret.h"
 #include "Services/Configuration/Setup/Setup.h"
 #include "Services/Configuration/SystemInfo.h"
-#include "Applications/Settings/Settings.h"
 
 namespace veyrune::screens {
 namespace {

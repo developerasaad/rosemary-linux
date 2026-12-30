@@ -27,8 +27,9 @@ class QuickSettings final : public ui::View {
 
   QuickSettings(Context& context, Actions actions, std::unique_ptr<ui::View> notifications);
 
-  // Back to the main controls, as when the panel opens.
-  void reset();
+  // Back to the main controls, as when the drawer opens. While the device is
+  // locked, only the controls that need no unlock are shown.
+  void reset(bool locked);
   void setDate(std::string date);
 
   void paint(SkCanvas& canvas, const ui::Appearance& appearance) const override;
@@ -52,6 +53,10 @@ class QuickSettings final : public ui::View {
   ui::Linear* main_ = nullptr;
   ui::Linear* detail_ = nullptr;
   ui::Linear* devices_ = nullptr;
+  ui::GlyphButton* settingsButton_ = nullptr;
+  ui::GlyphButton* lockButton_ = nullptr;
+  ui::View* notifications_ = nullptr;
+  bool restricted_ = false;
   ui::ToggleTile* wifi_ = nullptr;
   ui::ToggleTile* bluetooth_ = nullptr;
   ui::ToggleTile* silent_ = nullptr;

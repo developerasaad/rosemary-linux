@@ -6,8 +6,8 @@
 #include <memory>
 #include <utility>
 
-#include "Interface/Components/Widgets.h"
 #include "Interface/Components/Indicators.h"
+#include "Interface/Components/Widgets.h"
 
 namespace veyrune::screens {
 namespace {

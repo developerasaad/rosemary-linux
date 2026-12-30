@@ -6,8 +6,8 @@
 #include <cstdio>
 #include <utility>
 
-#include "Foundation/SignalConnection.h"
 #include "Foundation/Gio.h"
+#include "Foundation/SignalConnection.h"
 #include "Foundation/Text.h"
 
 namespace veyrune::services {

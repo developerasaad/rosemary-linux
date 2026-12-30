@@ -16,6 +16,7 @@
 
 #include "Foundation/Completion.h"
 #include "Foundation/MainLoop.h"
+#include "Foundation/Signal.h"
 #include "Services/Applications/Applications.h"
 #include "Services/Audio/Audio.h"
 #include "Services/Authentication/Authorization.h"
@@ -31,7 +32,6 @@
 #include "Services/Notifications/Notifications.h"
 #include "Services/Power/Login.h"
 #include "Services/Power/Power.h"
-#include "Foundation/Signal.h"
 
 namespace veyrune::core {
 

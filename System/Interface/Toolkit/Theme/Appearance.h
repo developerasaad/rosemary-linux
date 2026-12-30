@@ -59,15 +59,15 @@ struct Metrics {
   float grid = 8;
   float radiusSmall = 12;
   float radiusMedium = 20;
-  float radiusLarge = 32;
+  float radiusLarge = 24;
   float minTouch = 44;  // the smallest side of a touch target
-  float controlHeight = 52;
-  float rowHeight = 64;
-  float tileHeight = 72;
+  float controlHeight = 46;
+  float rowHeight = 52;
+  float tileHeight = 60;
   float iconSmall = 24;
-  float iconMedium = 32;
-  float iconApplication = 60;
-  float keyHeight = 52;
+  float iconMedium = 24;
+  float iconApplication = 48;
+  float keyHeight = 46;
 };
 
 struct Motion {

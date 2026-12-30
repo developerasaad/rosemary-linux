@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "Foundation/MainLoop.h"
 #include "Foundation/Completion.h"
+#include "Foundation/MainLoop.h"
 #include "Foundation/Signal.h"
 
 namespace veyrune::services {
