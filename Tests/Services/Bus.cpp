@@ -78,8 +78,8 @@ void usePrivateBus() {
   g_test_dbus_up(environment->daemon);
   g_setenv("DBUS_SYSTEM_BUS_ADDRESS", g_test_dbus_get_bus_address(environment->daemon), TRUE);
   // Held for the process, so that everything shares these connections.
-  static const auto system = connection(G_BUS_TYPE_SYSTEM);
-  static const auto session = connection(G_BUS_TYPE_SESSION);
+  [[maybe_unused]] static const auto system = connection(G_BUS_TYPE_SYSTEM);
+  [[maybe_unused]] static const auto session = connection(G_BUS_TYPE_SESSION);
 }
 
 bool waitFor(const std::function<bool()>& done, std::chrono::milliseconds limit) {

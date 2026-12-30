@@ -139,7 +139,7 @@ struct Applications::Impl {
                       g_variant_new("(ssa(sv)a(sa(sv)))", scopeName(id, pid).c_str(), "fail",
                                     &properties, &units)},
                      cancellable.get(),
-                     [this, id, done](const foundation::Result<foundation::GVariantPtr>& reply) {
+                     [id, done](const foundation::Result<foundation::GVariantPtr>& reply) {
                        if (!reply) {
                          unenclosed(id, reply.error(), done);
                        } else if (done) {

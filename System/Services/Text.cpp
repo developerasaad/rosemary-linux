@@ -19,6 +19,9 @@ bool isDirectionControl(gunichar c) {
 }  // namespace
 
 std::string displayText(std::string_view raw, std::size_t maxBytes, Newlines newlines) {
+  if (raw.empty()) {
+    return {};
+  }
   // Nothing past this can contribute to the result, however long the input is.
   raw = raw.substr(0, std::min(raw.size(), maxBytes + 4));
   const foundation::GCharPtr valid(g_utf8_make_valid(raw.data(), static_cast<gssize>(raw.size())));

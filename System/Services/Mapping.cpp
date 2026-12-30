@@ -159,7 +159,7 @@ std::string scopeName(std::string_view applicationId, int pid) {
       // systemd's escaping. "-" separates the parts of the name.
       constexpr std::string_view kHex = "0123456789abcdef";
       const auto byte = static_cast<unsigned char>(c);
-      next = {'\\', 'x', kHex[byte >> 4U], kHex[byte & 0x0FU]};
+      next = {'\\', 'x', kHex[byte / 16U], kHex[byte % 16U]};
     }
     // Unit names are at most 255 characters.
     if (escaped.size() + next.size() > 200) {

@@ -18,7 +18,7 @@ constexpr const char* kSession = "org.freedesktop.login1.Session";
 // logind resolves this to the caller's session, or the user's graphical one.
 constexpr const char* kOwnSession = "/org/freedesktop/login1/session/auto";
 
-using Reply = foundation::Result<foundation::GVariantPtr>;
+using Answer = foundation::Result<foundation::GVariantPtr>;
 
 }  // namespace
 
@@ -81,7 +81,7 @@ struct Login::Impl {
 
   void can(const char* method, bool LoginState::* field) {
     callMethod(bus.get(), {kName, kPath, kManager, method}, queries->get(),
-               [this, field](const Reply& reply) {
+               [this, field](const Answer& reply) {
                  if (reply && g_variant_is_of_type(reply.value().get(), G_VARIANT_TYPE("(s)"))) {
                    const char* answer = nullptr;
                    g_variant_get(reply.value().get(), "(&s)", &answer);
@@ -94,7 +94,7 @@ struct Login::Impl {
 
   void findDisplaySession() {
     callMethod(bus.get(), {kName, kPath, kManager, "GetUser", g_variant_new("(u)", getuid())},
-               queries->get(), [this](const Reply& user) {
+               queries->get(), [this](const Answer& user) {
                  if (!user || !g_variant_is_of_type(user.value().get(), G_VARIANT_TYPE("(o)"))) {
                    answered();
                    return;
@@ -104,7 +104,7 @@ struct Login::Impl {
                  callMethod(bus.get(),
                             {kName, object, "org.freedesktop.DBus.Properties", "Get",
                              g_variant_new("(ss)", "org.freedesktop.login1.User", "Display")},
-                            queries->get(), [this](const Reply& display) {
+                            queries->get(), [this](const Answer& display) {
                               if (display && g_variant_is_of_type(display.value().get(),
                                                                   G_VARIANT_TYPE("(v)"))) {
                                 GVariant* raw = nullptr;
@@ -126,7 +126,7 @@ struct Login::Impl {
 
   void findSession(const std::string& id) {
     callMethod(bus.get(), {kName, kPath, kManager, "GetSession", g_variant_new("(s)", id.c_str())},
-               queries->get(), [this, id](const Reply& reply) {
+               queries->get(), [this, id](const Answer& reply) {
                  if (reply && g_variant_is_of_type(reply.value().get(), G_VARIANT_TYPE("(o)"))) {
                    const char* session = nullptr;
                    g_variant_get(reply.value().get(), "(&o)", &session);
@@ -163,7 +163,7 @@ struct Login::Impl {
         bus.get(),
         {kName, object, interface, method, parameters,
          G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION},
-        cancellable.get(), [this, done = std::move(done)](const Reply& reply) {
+        cancellable.get(), [this, done = std::move(done)](const Answer& reply) {
           if (!reply) {
             changed.emit();
           }
