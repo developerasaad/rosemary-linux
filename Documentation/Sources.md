@@ -70,7 +70,7 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 | [cutefish-toolkit](https://github.com/cutefishos/cutefish-toolkit) at `6c8e76b97a6916f22db1ad47e849cb8795d8ec56`: `cmake/Skia.cmake`, `scripts/fetch-skia.sh`, `src/gpu/egl_context.cpp` | adapted in `Build/Dependencies/Skia/` and `System/Graphics/EglRenderer.cpp`, whose headers keep the author's notice | BSD-3-Clause, Copyright 2026 Reion Wong |
 | Files of the pinned kernel tree | changed by the patches in `Kernel/Mt6785/Patches/` | stated in each file and patch header |
 | `tools/audio-ucm/` of the pinned kernel tree | the ALSA use-case profile in `veyrune-device-rosemary`, changed by patch `0003` | GPL-2.0-only WITH Linux-syscall-note, from the tree's `COPYING`; the files carry no notice |
-| Phoc `0.46.0` | the `phoc` package, changed by `Build/Dependencies/Phoc/session-lock.patch` | GPL-3.0-or-later |
+| Phoc `0.46.0` | the `phoc` package, changed by `session-lock.patch` and `full-output.patch` in `Build/Dependencies/Phoc/` | GPL-3.0-or-later |
 
 `veyrune-shell` and `veyrune-session` link Skia statically and hold code generated
 from `wlr-protocols`; their `copyright` files carry the notices.
@@ -85,11 +85,13 @@ not under the licence of Veyrune, and its licence does not permit commercial use
 ## Patched compositor
 
 `phoc` is Debian's source with `session-lock.patch`, which adds
-`ext-session-lock-v1` using wlroots' `wlr_session_lock_v1`. It is version
-`0.46.0-1+veyrune1`, ships an APT preference that keeps a newer Debian version
+`ext-session-lock-v1` using wlroots' `wlr_session_lock_v1`, and with
+`full-output.patch`, which sizes what fills the screen by the output's logical size
+rounded up, so that a fractional scale leaves no pixel undrawn. It is version
+`0.46.0-1+veyrune2`, ships an APT preference that keeps a newer Debian version
 from replacing it, turns `sm.puri.phoc` `auto-maximize` on and `scale-to-fit`
 off, and doesn't recommend Phosh. A security update of Debian's `phoc` is therefore not
-installed by itself: rebase the patch and raise the version.
+installed by itself: rebase the patches and raise the version.
 
 While locked, only the lock client's surfaces are drawn and receive input. A
 client that may capture the screen can still capture the lock screen itself, and

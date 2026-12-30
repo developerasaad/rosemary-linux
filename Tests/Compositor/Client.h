@@ -59,6 +59,8 @@ struct Picture {
   std::size_t green = 0;
   std::size_t blue = 0;
   std::size_t yellow = 0;
+  // Black pixels in the last two columns and rows, which no surface drew.
+  std::size_t uncovered = 0;
 
   // Whether anything in an application's colours is visible.
   [[nodiscard]] bool showsApplications() const { return red + green + yellow > 0; }

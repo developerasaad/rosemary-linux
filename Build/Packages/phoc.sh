@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Asaad Khan
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# phoc.sh SOURCE_DIR: stage Debian's phoc source with the session lock patch,
+# phoc.sh SOURCE_DIR: stage Debian's phoc source with the project's patches,
 # the APT pin that keeps the patched build and the Veyrune window settings.
 # shellcheck source=Build/common.sh
 . "$(dirname "$0")/../common.sh"
@@ -25,9 +25,11 @@ done
 dpkg-source --no-check -x "$downloads/phoc_$PHOC_VERSION.dsc" "$S"
 
 mkdir -p "$S/debian/patches"
-cp "$D/session-lock.patch" "$S/debian/patches/"
-echo session-lock.patch >>"$S/debian/patches/series"
-# Fails here if the patch no longer applies.
+for patch in session-lock.patch full-output.patch; do
+  cp "$D/$patch" "$S/debian/patches/"
+  echo "$patch" >>"$S/debian/patches/series"
+done
+# Fails here if a patch no longer applies.
 dpkg-source --before-build "$S"
 
 cp "$D/veyrune-phoc.pref" "$D/50_veyrune-phoc.gschema.override" "$S/debian/"
@@ -52,6 +54,7 @@ sed -i '/^ phosh,$/d' "$S/debian/control"
 phoc ($PHOC_LOCAL_VERSION) $DEBIAN_SUITE; urgency=medium
 
   * Add ext-session-lock-v1 (session-lock.patch).
+  * Draw to the last pixel column and row (full-output.patch).
   * Pin this build and set the Veyrune window management defaults.
   * Don't recommend phosh.
 

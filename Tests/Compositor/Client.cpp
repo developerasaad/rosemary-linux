@@ -314,6 +314,7 @@ Picture Client::capture() {
       const int green = row[4 * x + 1];
       const int blue = row[4 * x + (bgr ? 2 : 0)];
       const int highest = std::max({red, green, blue});
+      if (highest == 0 && (x >= frame.width - 2 || y >= frame.height - 2)) ++picture.uncovered;
       if (highest - std::min({red, green, blue}) <= 32) continue;  // black, grey or white
       if (red > 32 && green > 32 && 2 * blue < highest) {
         ++picture.yellow;

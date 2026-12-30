@@ -37,9 +37,9 @@ using testing_support::outputUncoveredPixels;
 constexpr const char* kAppId = "org.veyrune.TestWindow";
 constexpr const char* kDesktopId = "org.veyrune.TestWindow.desktop";
 // The logical size of the phone's screen, as the compositor computes it from
-// 1080x2400 at scale 2.75.
-constexpr int kWidth = 392;
-constexpr int kHeight = 872;
+// 1080x2400 at scale 2.75, rounding up.
+constexpr int kWidth = 393;
+constexpr int kHeight = 873;
 
 class CompositorTest : public testing::Test {
  protected:

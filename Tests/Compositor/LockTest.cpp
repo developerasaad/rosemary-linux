@@ -19,9 +19,10 @@
 namespace veyrune::test {
 namespace {
 
-// The logical size of a 1080x2400 output at a scale of 2.75, and the bottom bar.
-constexpr int kWidth = 392;
-constexpr int kHeight = 872;
+// The logical size of a 1080x2400 output at a scale of 2.75, rounded up, and the
+// bottom bar.
+constexpr int kWidth = 393;
+constexpr int kHeight = 873;
 constexpr int kBar = 24;
 
 // Shows `toplevel` and waits until the output does too.
@@ -137,6 +138,27 @@ TEST_F(SessionLockTest, ShowsAndHearsOnlyTheLockScreen) {
   EXPECT_GT(app.input.buttons, 0);
   EXPECT_GT(app.input.keys, 0);
   EXPECT_EQ(app.input.keyboardFocus, window.surface);
+}
+
+// The output is not a whole number of logical pixels wide or high. A column or
+// row that no surface draws would show as a line at the edge.
+TEST_F(SessionLockTest, DrawsToTheLastColumnAndRow) {
+  Client app;
+  LayerSurface bar(app, ZWLR_LAYER_SHELL_V1_LAYER_TOP, kGreen, kBar, false);
+  Toplevel window(app, kRed);
+  ASSERT_TRUE(waitFor([&] {
+    app.roundtrip();
+    const Picture picture = app.capture();
+    return picture.red > 0 && picture.green > 0;
+  }));
+  EXPECT_EQ(app.capture().uncovered, 0U) << "maximized window and bar";
+  Client locker;
+  Lock lock(locker);
+  lockAndShow(locker, lock);
+  EXPECT_EQ(locker.capture().uncovered, 0U) << "lock screen";
+  lock.unlock();
+  expectVisible(app);
+  EXPECT_EQ(app.capture().uncovered, 0U) << "after unlocking";
 }
 
 TEST_F(SessionLockTest, StaysLockedWithoutALockClient) {
