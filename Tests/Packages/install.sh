@@ -27,7 +27,10 @@ if grep -xE 'phosh.*|gdm3|sddm|lightdm|lxdm|xdm|nodm|slim|cutefish-dm|gnome-shel
 fi
 echo "with recommended packages: $(wc -l </tmp/planned) packages"
 
-apt-get -y -qq --no-install-recommends install /build/deb/*.deb >/dev/null
+if ! apt-get -y --no-install-recommends install /build/deb/*.deb >/tmp/install.log 2>&1; then
+  tail -n 60 /tmp/install.log >&2
+  fail "installation"
+fi
 audit=$(dpkg --audit)
 [ -z "$audit" ] || fail "dpkg reports problems: $audit"
 for package in $ours; do
