@@ -39,20 +39,15 @@ class QuickSettings final : public ui::View {
   void layoutChildren(const ui::Appearance& appearance) override;
 
  private:
-  enum class Detail { None, Wifi, Bluetooth };
+  enum class Detail { Wifi, Bluetooth };
 
   void showDetail(Detail detail);
   void refresh();
-  void refreshDevices();
 
   Context& context_;
   Actions actions_;
   ui::Panel* sheet_ = nullptr;
   ui::Label* date_ = nullptr;
-  ui::Linear* content_ = nullptr;
-  ui::Linear* main_ = nullptr;
-  ui::Linear* detail_ = nullptr;
-  ui::Linear* devices_ = nullptr;
   ui::GlyphButton* settingsButton_ = nullptr;
   ui::GlyphButton* lockButton_ = nullptr;
   ui::View* notifications_ = nullptr;
@@ -63,7 +58,6 @@ class QuickSettings final : public ui::View {
   ui::ToggleTile* dark_ = nullptr;
   ui::Slider* brightness_ = nullptr;
   ui::Slider* volume_ = nullptr;
-  Detail shown_ = Detail::None;
   ImageSlot wifiIcon_;
   ImageSlot bluetoothIcon_;
   ImageSlot silentIcon_;

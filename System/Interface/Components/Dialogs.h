@@ -30,6 +30,8 @@ struct DialogRequest {
   // Rows to choose one of; choosing accepts with the row's index.
   std::vector<std::string> choices = {};
   std::optional<std::size_t> selected = {};
+  // What the dialog shows below its message, in a scrolling area of its own.
+  std::function<std::unique_ptr<View>()> content = {};
   std::string accept = {};  // empty to have no accept button
   std::string reject = "Cancel";
   // The texts of the fields, or the index of the choice as text. The dialog is

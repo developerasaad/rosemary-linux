@@ -66,6 +66,11 @@ std::uint64_t Dialogs::show(DialogRequest request) {
       list.addRow(std::move(row));
     }
   }
+  if (request_.content) {
+    ScrollView& scroll = column.emplace<ScrollView>();
+    scroll.setFlex(1);
+    scroll.setContent(request_.content());
+  }
   Linear& buttons = column.emplace<Linear>(Axis::Horizontal, 12.0F);
   if (!request_.reject.empty()) {
     Button& button = buttons.emplace<Button>(request_.reject, ButtonStyle::Tonal);
@@ -145,7 +150,7 @@ void Dialogs::layoutChildren(const Appearance& appearance) {
   const float width = std::min(size().width() - 2 * kMargin, 420.0F);
   const float limit = std::max(size().height() - 2 * kMargin, 0.0F);
   for (const auto& child : children()) {
-    const bool list = !request_.choices.empty();
+    const bool list = !request_.choices.empty() || request_.content;
     const SkSize wanted = child->measure({width, limit}, appearance);
     const float height = list ? limit * 0.8F : std::min(wanted.height(), limit);
     child->arrange(SkRect::MakeXYWH((size().width() - width) / 2, (size().height() - height) / 2,

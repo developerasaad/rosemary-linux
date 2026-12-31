@@ -12,6 +12,7 @@ add_library(veyrune_interface STATIC
   Components/Notifications/Banner.cpp
   Components/Notifications/NotificationList.cpp
   Components/PowerMenu.cpp
+  Components/QuickSettings/NetworkContent.cpp
   Components/QuickSettings/QuickSettings.cpp
   Components/StatusBar.cpp
   Components/VolumePanel.cpp

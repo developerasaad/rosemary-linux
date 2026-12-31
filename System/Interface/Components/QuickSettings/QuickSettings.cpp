@@ -7,7 +7,7 @@
 #include <utility>
 
 #include "Interface/Components/Indicators.h"
-#include "Interface/Components/Network/NetworkList.h"
+#include "Interface/Components/QuickSettings/NetworkContent.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Services/Mapping.h"
@@ -22,12 +22,6 @@ constexpr float kCorner = 24;
 // The part of the display the drawer covers: the controls, and the notifications below
 // them. The rest dismisses it on a tap.
 constexpr float kCoverage = 0.9F;
-
-std::unique_ptr<ui::Button> wide(const std::string& title, std::function<void()> click) {
-  auto button = std::make_unique<ui::Button>(title, ui::ButtonStyle::Tonal);
-  button->setOnClick(std::move(click));
-  return button;
-}
 
 }  // namespace
 
@@ -63,12 +57,9 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
 
   auto& scroll = column.emplace<ui::ScrollView>();
   scroll.setFlex(1);
-  content_ = &scroll.setContent(std::make_unique<ui::Linear>(ui::Axis::Vertical, 10.0F));
-  main_ = &content_->emplace<ui::Linear>(ui::Axis::Vertical, 10.0F);
-  detail_ = &content_->emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
-  detail_->setVisible(false);
+  auto& content = scroll.setContent(std::make_unique<ui::Linear>(ui::Axis::Vertical, 10.0F));
 
-  auto& tiles = main_->emplace<ui::Grid>(2, ui::Metrics{}.tileHeight, 8.0F);
+  auto& tiles = content.emplace<ui::Grid>(2, ui::Metrics{}.tileHeight, 8.0F);
   wifi_ = &tiles.emplace<ui::ToggleTile>("Wi-Fi");
   wifi_->setOnToggle(
       [this](bool on) { context_.network.setWifiEnabled(on, context_.report("Wi-Fi")); });
@@ -86,28 +77,25 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
     context_.preferences.set(state);
   });
 
-  brightness_ = &main_->emplace<ui::Slider>("Brightness");
+  brightness_ = &content.emplace<ui::Slider>("Brightness");
   brightness_->setOnChange([this](float value) {
     const int percent =
         std::max(services::kMinimumBrightnessPercent, static_cast<int>(std::lround(value * 100)));
     context_.backlight.setBrightness(percent, context_.report("Brightness"));
   });
   brightness_->setOnRelease([this] { refresh(); });
-  volume_ = &main_->emplace<ui::Slider>("Volume");
+  volume_ = &content.emplace<ui::Slider>("Volume");
   volume_->setOnChange([this](float value) {
     context_.audio.setVolume(static_cast<double>(value), context_.report("Volume"));
   });
   volume_->setOnRelease([this] { refresh(); });
 
   notifications_ = notifications.get();
-  content_->add(std::move(notifications));
+  content.add(std::move(notifications));
 
   const auto changed = [this] { refresh(); };
   subscriptions_.push_back(context_.network.changed().connect(changed));
-  subscriptions_.push_back(context_.bluetooth.changed().connect([this] {
-    refresh();
-    refreshDevices();
-  }));
+  subscriptions_.push_back(context_.bluetooth.changed().connect(changed));
   subscriptions_.push_back(context_.audio.changed().connect(changed));
   subscriptions_.push_back(context_.backlight.changed().connect(changed));
   subscriptions_.push_back(context_.preferences.changed().connect(changed));
@@ -118,78 +106,24 @@ void QuickSettings::reset(bool locked) {
   settingsButton_->setVisible(!locked);
   lockButton_->setVisible(!locked);
   notifications_->setVisible(!locked);
-  showDetail(Detail::None);
   refresh();
 }
 
 void QuickSettings::setDate(std::string date) { date_->setText(std::move(date)); }
 
 void QuickSettings::showDetail(Detail detail) {
-  if (restricted_ && detail != Detail::None) {
+  if (restricted_) {
     return;
   }
-  shown_ = detail;
-  detail_->clearChildren();
-  devices_ = nullptr;
-  main_->setVisible(detail == Detail::None);
-  detail_->setVisible(detail != Detail::None);
-  if (detail == Detail::None) {
-    requestLayout();
-    return;
-  }
-  auto& title = detail_->emplace<ui::Linear>(ui::Axis::Horizontal, 4.0F);
-  title.emplace<ui::GlyphButton>(ui::Glyph::Back, "Back").setOnClick([this] {
-    showDetail(Detail::None);
-  });
-  auto& name = title.emplace<ui::Label>(detail == Detail::Wifi ? "Wi-Fi" : "Bluetooth",
-                                        ui::TextRole::Headline);
-  name.setFlex(1);
-  name.setAlign(ui::Align::Stretch, ui::Align::Center);
-  if (detail == Detail::Wifi) {
-    detail_->emplace<NetworkList>(context_, NetworkList::Actions{});
-    context_.network.scan({});
-  } else {
-    devices_ = &detail_->emplace<ui::Linear>(ui::Axis::Vertical);
-    refreshDevices();
-  }
-  detail_->add(
-      wide(detail == Detail::Wifi ? "Wi-Fi settings" : "Bluetooth settings", [this, detail] {
-        const auto open = actions_.settings;
-        open(detail == Detail::Wifi ? "wifi" : "bluetooth");
-      }));
-  requestLayout();
-}
-
-void QuickSettings::refreshDevices() {
-  if (!devices_) {
-    return;
-  }
-  devices_->clearChildren();
-  const auto& state = context_.bluetooth.state();
-  bool any = false;
-  if (state && state->powered) {
-    for (const services::BluetoothDevice& device : state->devices) {
-      if (!device.paired) {
-        continue;
-      }
-      any = true;
-      auto& row = devices_->emplace<ui::ListRow>(device.name);
-      row.setSubtitle(device.connected ? "Connected" : "Paired");
-      row.setSelected(device.connected);
-      row.setOnClick([this, path = device.path, connected = device.connected] {
-        if (connected) {
-          context_.bluetooth.disconnect(path, context_.report("Bluetooth"));
-        } else {
-          context_.bluetooth.connect(path, context_.report("Could not connect"));
-        }
-      });
-    }
-  }
-  if (!any) {
-    devices_->emplace<ui::Label>(
-        state && !state->powered ? "Bluetooth is off" : "No paired devices", ui::TextRole::Label,
-        ui::ColorRole::TextSecondary);
-  }
+  const bool wifi = detail == Detail::Wifi;
+  context_.dialogs.show(
+      {.title = wifi ? "Wi-Fi" : "Bluetooth",
+       .content = [&context = context_,
+                   wifi] { return wifi ? wifiContent(context) : bluetoothContent(context); },
+       .accept = "Settings",
+       .reject = "Done",
+       .accepted = [open = actions_.settings,
+                    wifi](const auto&) { open(wifi ? "wifi" : "bluetooth"); }});
 }
 
 void QuickSettings::refresh() {
