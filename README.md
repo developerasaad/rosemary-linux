@@ -85,8 +85,10 @@ is complete. A system that already has an account is not set up again.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in
   English.
 - Bluetooth pairing, brightness control and audio routing are unverified on the
-  device (`Documentation/Hardware.md`). There is no control for the flashlight,
-  vibration or screen rotation.
+  device (`Documentation/Hardware.md`). There is no control for vibration or
+  screen rotation.
+- That the flashlight lights has not been seen on the phone
+  (`Documentation/Hardware.md`).
 
 ## Build
 

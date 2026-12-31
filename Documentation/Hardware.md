@@ -54,6 +54,7 @@ A capability is Verified only when it was observed on the phone.
 | USB host | not tested |
 | Backlight brightness control | no recorded test |
 | Camera, NFC, FM radio | not attempted |
+| Flashlight | the kernel tree declares both MT6360 flash channels (`white:flash-1`, `white:flash-2`), each limited to 37.5 mA in torch mode. At that brightness `white:flash-1` draws about 38 mA more from the battery (median of 27 on/off pairs, 31 December 2026, input current limited to 100 mA); `white:flash-2` and no LED draw nothing measurable. Whether the LED lights has not been seen |
 | CI-built `testboot.img` and `userdata` image | built, never booted |
 | Key provisioning, flashing and rollback | run in CI against the image's file system. On the phone, `Snapshot.sh` and `Deploy.sh --boot --apply` have run; `Provision.sh`, `Flash.sh` writes and a restore from a snapshot have not |
 
