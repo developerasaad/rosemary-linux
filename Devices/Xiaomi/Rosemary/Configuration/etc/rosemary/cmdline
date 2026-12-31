@@ -1,1 +1,1 @@
-bootopt=64S3,32N2,64N2 panic=10 clk_ignore_unused pd_ignore_unused watchdog.stop_on_reboot=0 module_blacklist=rosemary_ccci mem_sleep_default=s2idle fbcon=font:TER16x32 loglevel=4
+bootopt=64S3,32N2,64N2 panic=10 clk_ignore_unused pd_ignore_unused watchdog.stop_on_reboot=0 module_blacklist=rosemary_ccci mem_sleep_default=s2idle fbcon=font:TER16x32 loglevel=4 quiet vt.global_cursor_default=0
