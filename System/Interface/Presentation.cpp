@@ -659,7 +659,7 @@ void Presentation::dismissSessionOverlays() {
   root.banner().hide(false);
   root.volume().hide(false);
   root.shade()->settle(QuickSettings::kClosed, false);
-  root.setMessage({});
+  root.toast().hide(false);
 }
 
 void Presentation::closeTop() {

@@ -292,7 +292,9 @@ void QuickSettings::showDetail(Detail detail) {
              .radius = appearance().metrics.radiusMedium,
              .color = appearance().color(tile->checked() ? toolkit::ColorRole::Accent
                                                          : toolkit::ColorRole::SurfaceRaised)};
-       }});
+       },
+       // Networks and devices arrive after it has opened.
+       .fill = true});
 }
 
 void QuickSettings::refresh() {
