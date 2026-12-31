@@ -22,6 +22,7 @@
 
 namespace veyrune::interface {
 
+class Drawer;
 class Reveal;
 
 // The notification shade and quick settings, pulled down from the status bar as on
@@ -54,7 +55,8 @@ class QuickSettings final : public toolkit::View {
   float backdrop() const { return std::clamp(progress_.value(), 0.0F, 1.0F); }
   // Shown, or on the way to being shown.
   bool open() const { return progress_.target() > kClosed; }
-  void settle(float stage, bool animated = true);
+  // velocity, in stages a second, is where the finger left off.
+  void settle(float stage, bool animated = true, float velocity = 0);
   // A finger pulls from the status bar: translation downwards since it began,
   // and its velocity as it lifts.
   void beginPull();
@@ -89,6 +91,7 @@ class QuickSettings final : public toolkit::View {
   Context& context_;
   services::Flashlight& flashlight_;
   Actions actions_;
+  Drawer* drawer_ = nullptr;
   toolkit::Panel* sheet_ = nullptr;
   toolkit::View* status_ = nullptr;
   toolkit::View* tiles_ = nullptr;

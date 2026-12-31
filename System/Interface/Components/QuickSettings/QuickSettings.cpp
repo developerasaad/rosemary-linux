@@ -19,12 +19,17 @@
 #include "Services/Mapping.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkRRect.h"
 
 namespace veyrune::interface {
 namespace {
 
 // The drawer's corners lie above the top edge of the display, out of sight.
 constexpr float kCorner = 24;
+constexpr float kSideInset = 12;
+constexpr float kParallax = 32;
+// Between the controls of the shade.
+constexpr float kSpacing = 10;
 // The part of the display the drawer covers: the controls, and the notifications below
 // them. The rest dismisses it on a tap.
 constexpr float kCoverage = 0.9F;
@@ -33,8 +38,9 @@ constexpr float kFling = 500;
 
 }  // namespace
 
-// Shows the top part of its one child: as much of it as the shade is pulled to
-// reveal.
+// Shows the top part of its one child: as much of it as the shade is expanded to
+// reveal. It keeps its full size while it shows any of it, so that expanding
+// lays nothing out again.
 class Reveal final : public toolkit::View {
  public:
   void setFraction(float fraction) {
@@ -42,32 +48,54 @@ class Reveal final : public toolkit::View {
     setOpacity(fraction);
     if (fraction != fraction_) {
       fraction_ = fraction;
-      requestLayout();
+      invalidate();
     }
   }
   bool clipsChildren() const override { return true; }
-
- protected:
-  SkSize onMeasure(const toolkit::Constraints& constraints,
-                   const toolkit::Appearance& appearance) override {
-    const SkSize full = children().front()->measure({constraints.maxWidth}, appearance);
-    height_ = full.height();
-    return {full.width(), height_ * fraction_};
+  void clip(SkCanvas& canvas) const override {
+    canvas.clipRect(SkRect::MakeWH(size().width(), size().height() * fraction_));
   }
-  void layoutChildren(const toolkit::Appearance& appearance) override {
-    children().front()->arrange(SkRect::MakeWH(size().width(), height_), appearance);
+  bool hits(SkPoint point) const override {
+    return View::hits(point) && point.y() < size().height() * fraction_;
   }
 
  private:
   float fraction_ = 0;
-  float height_ = 0;
+};
+
+// The sheet of the shade, shown from the top down to its edge, with its lower
+// corners rounded there. What it holds stays where it is.
+class Drawer final : public toolkit::View {
+ public:
+  void setEdge(float edge) {
+    if (edge != edge_) {
+      edge_ = edge;
+      invalidate();
+    }
+  }
+  float edge() const { return edge_; }
+  bool clipsChildren() const override { return true; }
+  void clip(SkCanvas& canvas) const override {
+    canvas.clipRRect(
+        SkRRect::MakeRectXY(SkRect::MakeLTRB(0, -kCorner, size().width(), edge_), kCorner, kCorner),
+        true);
+  }
+  bool hits(SkPoint point) const override { return View::hits(point) && point.y() < edge_; }
+
+ protected:
+  void layoutChildren(const toolkit::Appearance&) override {}
+
+ private:
+  float edge_ = 0;
 };
 
 QuickSettings::QuickSettings(Context& context, services::Flashlight& flashlight, Actions actions,
                              std::unique_ptr<toolkit::View> notifications)
     : context_(context), flashlight_(flashlight), actions_(std::move(actions)) {
-  sheet_ = &emplace<toolkit::Panel>(toolkit::ColorRole::Surface, kCorner,
-                                    toolkit::Insets{12, kCorner + StatusBar::kHeight, 12, 12});
+  drawer_ = &emplace<Drawer>();
+  sheet_ = &drawer_->emplace<toolkit::Panel>(
+      toolkit::ColorRole::Surface, kCorner,
+      toolkit::Insets{kSideInset, kCorner + StatusBar::kHeight, kSideInset, kSideInset});
   auto& column = sheet_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
 
   auto& header =
@@ -93,7 +121,7 @@ QuickSettings::QuickSettings(Context& context, services::Flashlight& flashlight,
   auto& scroll = column.emplace<toolkit::ScrollView>();
   scroll.setFlex(1);
   auto& content =
-      scroll.setContent(std::make_unique<toolkit::Linear>(toolkit::Axis::Vertical, 10.0F));
+      scroll.setContent(std::make_unique<toolkit::Linear>(toolkit::Axis::Vertical, kSpacing));
 
   auto& tiles = content.emplace<toolkit::Grid>(2, toolkit::Metrics{}.tileHeight, 8.0F);
   tiles_ = &tiles;
@@ -157,13 +185,20 @@ void QuickSettings::setLocked(bool locked) {
   refresh();
 }
 
-void QuickSettings::settle(float stage, bool animated) {
+void QuickSettings::settle(float stage, bool animated, float velocity) {
   const bool wasOpen = open();
   if (stage > kClosed) {
     appear();
   }
   if (animated) {
-    progress_.to(stage, appearance().motion.standard);
+    // Critically damped: the shade stops where it goes. Without a finger's
+    // velocity it keeps the one it has.
+    const toolkit::Curve curve = toolkit::Curve::spring(0.35F, 1.0F);
+    if (velocity != 0) {
+      progress_.release(stage, velocity, curve);
+    } else {
+      progress_.to(stage, curve);
+    }
     if (progress_.running()) {
       animate();
     }
@@ -218,9 +253,10 @@ void QuickSettings::pull(float translation) {
 }
 
 float QuickSettings::valueFor(float translation) const {
-  // The first stage follows the finger one to one; the second reveals the rest.
+  // Both stages follow the finger one to one: the edge first, then what the
+  // second stage reveals.
   const float first = std::max(size().height() * kCoverage, 1.0F);
-  const float second = std::max(slidersHeight_ * 2, 1.0F);
+  const float second = std::max(slidersHeight_, 1.0F);
   const float position =
       (pullStart_ <= kShade ? pullStart_ * first : first + (pullStart_ - kShade) * second) +
       translation;
@@ -231,12 +267,15 @@ float QuickSettings::valueFor(float translation) const {
 void QuickSettings::endPull(float velocity) {
   pulled_.reset();
   const float value = progress_.value();
+  // The finger's speed in the units of the stage it moves through.
+  const float height = value < kShade ? size().height() * kCoverage : slidersHeight_;
+  const float speed = velocity / std::max(height, 1.0F);
   if (velocity > kFling) {
-    settle(value < kShade ? kShade : kExpanded);
+    settle(value < kShade ? kShade : kExpanded, true, speed);
   } else if (velocity < -kFling) {
-    settle(kClosed);
+    settle(kClosed, true, speed);
   } else {
-    settle(std::round(std::clamp(value, kClosed, kExpanded)));
+    settle(std::round(std::clamp(value, kClosed, kExpanded)), true, speed);
   }
 }
 
@@ -252,12 +291,17 @@ bool QuickSettings::onFrame(toolkit::Time now) {
 
 void QuickSettings::apply() {
   const float value = progress_.value();
-  reveal_->setFraction(std::clamp(value - kShade, 0.0F, 1.0F));
-  const float height = size().height() * kCoverage + kCorner;
-  const SkPoint offset = {0, -(1 - std::clamp(value, 0.0F, 1.0F)) * height};
-  sheet_->setOffset(offset);
+  const float expanded = std::clamp(value - kShade, 0.0F, 1.0F);
+  reveal_->setFraction(expanded);
+  // What comes after the sliders sits right below what they show of themselves.
+  notifications_->setOffset({0, expanded > 0 ? -(1 - expanded) * (slidersHeight_ + kSpacing) : 0});
+  const float shown = std::clamp(value, 0.0F, 1.0F);
+  drawer_->setEdge(shown * size().height() * kCoverage);
+  // The controls follow the edge a little way, so that they move as it does.
+  sheet_->setOffset({0, -(1 - shown) * kParallax});
   if (status_) {
-    status_->setOffset(offset);
+    // It stays where it is, as the display's own status bar.
+    status_->setOpacity(std::min(shown * 4, 1.0F));
   }
   // The scrim follows the progress.
   invalidate();
@@ -381,7 +425,7 @@ void QuickSettings::paint(SkCanvas& canvas, const toolkit::Appearance& appearanc
 
 toolkit::EventResult QuickSettings::handle(const toolkit::TouchEvent& event) {
   const bool tap = tap_.handle(event);
-  if (tap && !sheet_->bounds().contains(event.position.x(), event.position.y())) {
+  if (tap && event.position.y() >= drawer_->edge()) {
     settle(kClosed);
     return toolkit::EventResult::Handled;
   }
@@ -434,7 +478,8 @@ void QuickSettings::layoutChildren(const toolkit::Appearance& appearance) {
   // The drawer spans the display's width and hangs from its top edge.
   const float width = size().width();
   const float height = size().height() * kCoverage;
-  slidersHeight_ = sliders_->measure({width}, appearance).height();
+  slidersHeight_ = sliders_->measure({width - 2 * kSideInset}, appearance).height();
+  drawer_->arrange(localBounds(), appearance);
   sheet_->measure({width, height + kCorner}, appearance);
   sheet_->arrange(SkRect::MakeXYWH(0, -kCorner, width, height + kCorner), appearance);
   if (status_) {
