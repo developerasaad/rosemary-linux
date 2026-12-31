@@ -10,7 +10,7 @@
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkSamplingOptions.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 void Icon::setImage(sk_sp<SkImage> image) {
   if (image != image_) {
     image_ = std::move(image);
@@ -43,4 +43,4 @@ void drawImage(SkCanvas& canvas, const sk_sp<SkImage>& image, const SkRect& box)
                        SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone));
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

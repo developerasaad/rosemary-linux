@@ -12,7 +12,7 @@
 #include "Graphics/Input.h"
 #include "include/core/SkPoint.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 using graphics::TouchEvent;
 using graphics::TouchPhase;
@@ -147,4 +147,4 @@ class EdgeSwipeRecognizer {
   float travel_ = 0;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

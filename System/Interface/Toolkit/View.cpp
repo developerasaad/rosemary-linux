@@ -6,7 +6,7 @@
 
 #include "include/core/SkCanvas.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 // Tells the host that a whole subtree is leaving it.
@@ -296,4 +296,4 @@ void View::collectSemantics(std::vector<SemanticNode>& nodes, SkPoint origin) co
   }
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

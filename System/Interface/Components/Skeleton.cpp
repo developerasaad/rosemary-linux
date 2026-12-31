@@ -4,7 +4,7 @@
 
 #include "Interface/Toolkit/Shapes.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 float widthOf(const Constraints& constraints) {
@@ -29,4 +29,4 @@ SkSize Skeleton::onMeasure(const Constraints& constraints, const Appearance& app
   return {widthOf(constraints), static_cast<float>(rows_) * appearance.metrics.rowHeight};
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

@@ -10,7 +10,7 @@
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 void drawGlyph(SkCanvas& canvas, Glyph glyph, const SkRect& box, SkColor color) {
   const float side = std::min(box.width(), box.height());
@@ -100,4 +100,4 @@ void drawSwitch(SkCanvas& canvas, const SkRect& box, bool on, const Appearance& 
            appearance.color(on ? ColorRole::OnAccent : ColorRole::TextSecondary));
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

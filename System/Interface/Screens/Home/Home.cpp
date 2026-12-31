@@ -14,25 +14,25 @@
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 constexpr float kPadding = 12;
 
-std::unique_ptr<ui::Grid> screenGrid() {
-  return std::make_unique<ui::Grid>(Home::kColumns, Home::kRowHeight, 0.0F,
-                                    ui::Insets::all(kPadding));
+std::unique_ptr<toolkit::Grid> screenGrid() {
+  return std::make_unique<toolkit::Grid>(Home::kColumns, Home::kRowHeight, 0.0F,
+                                         toolkit::Insets::all(kPadding));
 }
 
 }  // namespace
 
 Home::Home(Context& context, float topInset, std::function<void(const std::string&)> open)
     : context_(context), topInset_(topInset), open_(std::move(open)) {
-  carousel_ = &emplace<ui::Carousel>();
-  dots_ = &emplace<ui::ScreenIndicator>();
-  opening_ = &emplace<ui::Label>("", ui::TextRole::Label);
-  opening_->setAlignment(ui::TextAlignment::Center);
-  progress_ = &emplace<ui::ProgressBar>();
+  carousel_ = &emplace<toolkit::Carousel>();
+  dots_ = &emplace<toolkit::ScreenIndicator>();
+  opening_ = &emplace<toolkit::Label>("", toolkit::TextRole::Label);
+  opening_->setAlignment(toolkit::TextAlignment::Center);
+  progress_ = &emplace<toolkit::ProgressBar>();
   progress_->setActive(false);
   carousel_->setOnScreenChanged(
       [this](int shown) { dots_->setScreens(shown, carousel_->screenCount()); });
@@ -59,7 +59,7 @@ void Home::refresh() {
   requestLayout();
 }
 
-void Home::layoutChildren(const ui::Appearance& appearance) {
+void Home::layoutChildren(const toolkit::Appearance& appearance) {
   const float width = size().width();
   const float height = size().height();
   const SkRect area = SkRect::MakeLTRB(0, topInset_ + 8, width, std::max(height - 56, topInset_));
@@ -85,14 +85,15 @@ void Home::rebuild() {
   tiles_.clear();
   icons_.clear();
   carousel_->clearChildren();
-  ui::Grid* grid = nullptr;
+  toolkit::Grid* grid = nullptr;
   for (std::size_t i = 0; i < entries_.size(); ++i) {
     if (i % static_cast<std::size_t>(capacity_) == 0) {
       grid = &carousel_->addScreen(screenGrid());
     }
     const Entry& entry = entries_[i];
-    ui::Button& button = grid->emplace<ui::Button>(entry.name, ui::ButtonStyle::Tile);
-    button.setAlign(ui::Align::Stretch, ui::Align::Start);
+    toolkit::Button& button =
+        grid->emplace<toolkit::Button>(entry.name, toolkit::ButtonStyle::Tile);
+    button.setAlign(toolkit::Align::Stretch, toolkit::Align::Start);
     button.setOnClick([this, id = entry.id] {
       const auto open = open_;
       open(id);
@@ -110,4 +111,4 @@ void Home::rebuild() {
   dots_->setScreens(carousel_->screen(), carousel_->screenCount());
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

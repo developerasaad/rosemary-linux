@@ -17,7 +17,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr float kPadding = 16;
@@ -113,4 +113,4 @@ Semantics ToggleTile::semantics() const {
   return {.role = Role::Toggle, .label = title_, .value = subtitle_, .checked = checked_};
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

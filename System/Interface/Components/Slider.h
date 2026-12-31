@@ -14,7 +14,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // A value from 0 to 1, set by dragging along it or tapping it.
 class Slider : public View {
@@ -48,4 +48,4 @@ class Slider : public View {
   DragRecognizer drag_{Axis::Horizontal, 4};
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

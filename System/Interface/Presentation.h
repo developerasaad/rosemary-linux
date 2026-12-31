@@ -27,7 +27,7 @@
 #include "Interface/Toolkit/Icons/Loader.h"
 #include "Interface/Toolkit/LayerHost.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 class Home;
 class LockScreen;
@@ -82,7 +82,7 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   void connectServices();
 
   // Navigation.
-  void showHome(ui::Transition transition);
+  void showHome(toolkit::Transition transition);
   void openSettings(const std::string& screen);
   void launch(const std::string& id);
   void showApplication(bool opening);
@@ -95,7 +95,7 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   void updateKeyboard();
   void updateOverlay();
   void updateStatus();
-  void type(const ui::KeyEvent& event);
+  void type(const toolkit::KeyEvent& event);
   void hideKeyboard();
 
   // Overlays.
@@ -135,11 +135,11 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   std::unique_ptr<Images> images_;
   std::unique_ptr<Context> context_;
 
-  std::unique_ptr<ui::LayerHost> screenLayer_;
-  std::unique_ptr<ui::LayerHost> barsLayer_;
-  std::unique_ptr<ui::LayerHost> overlayLayer_;
-  std::unique_ptr<ui::LayerHost> keyboardLayer_;
-  std::unique_ptr<ui::LayerHost> headerLayer_;
+  std::unique_ptr<toolkit::LayerHost> screenLayer_;
+  std::unique_ptr<toolkit::LayerHost> barsLayer_;
+  std::unique_ptr<toolkit::LayerHost> overlayLayer_;
+  std::unique_ptr<toolkit::LayerHost> keyboardLayer_;
+  std::unique_ptr<toolkit::LayerHost> headerLayer_;
   ScreenRoot* screenRoot_ = nullptr;
   ApplicationHeader* header_ = nullptr;
   OverlayRoot* overlay_ = nullptr;
@@ -157,7 +157,7 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   bool keyboardManual_ = false;
   bool keyboardDismissed_ = false;
   std::set<std::uint64_t> knownWindows_;
-  ui::Animator windowOpening_{1, 0.002F};
+  toolkit::Animator windowOpening_{1, 0.002F};
   foundation::Source windowTimer_;
   foundation::Source openingTimer_;
   foundation::Source promptTimer_;
@@ -173,4 +173,4 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   bool closing_ = false;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

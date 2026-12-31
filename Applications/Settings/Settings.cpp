@@ -13,7 +13,7 @@
 #include "Interface/Components/ScreenHeader.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 class RootScreen final : public SettingsScreen {
@@ -42,7 +42,7 @@ class RootScreen final : public SettingsScreen {
     }
     link("Display",
          std::string(context_.preferences.state().dark ? "Dark" : "Light") + " theme, wallpaper " +
-             ui::kWallpaperNames.at(
+             toolkit::kWallpaperNames.at(
                  static_cast<std::size_t>(context_.preferences.state().wallpaper)),
          [this] { settings_.push(displayScreen()); });
     if (context_.audio.state()) {
@@ -64,7 +64,7 @@ class RootScreen final : public SettingsScreen {
 }  // namespace
 
 SettingsScreen::SettingsScreen(Settings& settings, const std::string& title, bool root)
-    : ui::ListScreen(
+    : toolkit::ListScreen(
           title, root ? std::function<void()>() : [&settings] { settings.pop(); },
           settings.topInset()),
       settings_(settings),
@@ -86,33 +86,38 @@ void SettingsScreen::repopulate() {
   populate();
 }
 
-ui::ListRow& SettingsScreen::row(const std::string& title, const std::string& subtitle) {
-  ui::ListRow& added = rows().emplace<ui::ListRow>(title);
+toolkit::ListRow& SettingsScreen::row(const std::string& title, const std::string& subtitle) {
+  toolkit::ListRow& added = rows().emplace<toolkit::ListRow>(title);
   added.setSubtitle(subtitle);
   return added;
 }
 
-ui::ListRow& SettingsScreen::link(const std::string& title, const std::string& subtitle,
-                                  std::function<void()> open) {
-  ui::ListRow& added = row(title, subtitle);
-  added.setTrailing(ui::Trailing::Chevron);
+toolkit::ListRow& SettingsScreen::link(const std::string& title, const std::string& subtitle,
+                                       std::function<void()> open) {
+  toolkit::ListRow& added = row(title, subtitle);
+  added.setTrailing(toolkit::Trailing::Chevron);
   added.setOnClick(std::move(open));
   return added;
 }
 
-ui::ListRow& SettingsScreen::toggle(const std::string& title, bool on,
-                                    std::function<void(bool)> change, const std::string& subtitle) {
-  ui::ListRow& added = row(title, subtitle);
-  added.setTrailing(on ? ui::Trailing::SwitchOn : ui::Trailing::SwitchOff);
+toolkit::ListRow& SettingsScreen::toggle(const std::string& title, bool on,
+                                         std::function<void(bool)> change,
+                                         const std::string& subtitle) {
+  toolkit::ListRow& added = row(title, subtitle);
+  added.setTrailing(on ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
   added.setOnClick([on, change = std::move(change)] { change(!on); });
   return added;
 }
 
-void SettingsScreen::section(const std::string& title) { rows().emplace<ui::SectionHeader>(title); }
+void SettingsScreen::section(const std::string& title) {
+  rows().emplace<toolkit::SectionHeader>(title);
+}
 
 void SettingsScreen::note(const std::string& text) {
-  auto& panel = rows().emplace<ui::Panel>(std::nullopt, 0.0F, ui::Insets::symmetric(16, 8));
-  auto& label = panel.emplace<ui::Label>(text, ui::TextRole::Label, ui::ColorRole::TextSecondary);
+  auto& panel =
+      rows().emplace<toolkit::Panel>(std::nullopt, 0.0F, toolkit::Insets::symmetric(16, 8));
+  auto& label = panel.emplace<toolkit::Label>(text, toolkit::TextRole::Label,
+                                              toolkit::ColorRole::TextSecondary);
   label.setMaxLines(4);
 }
 
@@ -127,7 +132,7 @@ void SettingsScreen::choose(const std::string& title, std::vector<std::string> o
 }
 
 Settings::Settings(Context& context, float topInset) : context_(context), topInset_(topInset) {
-  stack_ = &emplace<ui::ScreenStack>();
+  stack_ = &emplace<toolkit::ScreenStack>();
 }
 
 void Settings::open(const std::string& name) {
@@ -143,22 +148,22 @@ void Settings::open(const std::string& name) {
   } else if (name == "about") {
     history_.push_back(aboutScreen());
   }
-  show(ui::Transition::None);
+  show(toolkit::Transition::None);
 }
 
 void Settings::push(Factory factory) {
   history_.push_back(std::move(factory));
-  show(ui::Transition::Forward);
+  show(toolkit::Transition::Forward);
 }
 
 void Settings::pop() {
   if (history_.size() > 1) {
     history_.pop_back();
-    show(ui::Transition::Back);
+    show(toolkit::Transition::Back);
   }
 }
 
-void Settings::show(ui::Transition transition) {
+void Settings::show(toolkit::Transition transition) {
   if (auto* target = host()) {
     target->focus(nullptr);
   }
@@ -169,7 +174,7 @@ void Settings::show(ui::Transition transition) {
   stack_->show(std::move(screen), transition);
 }
 
-bool Settings::handleKey(const ui::KeyEvent& event) {
+bool Settings::handleKey(const toolkit::KeyEvent& event) {
   if (event.pressed && event.keysym == XKB_KEY_Escape) {
     pop();
     return true;
@@ -177,4 +182,4 @@ bool Settings::handleKey(const ui::KeyEvent& event) {
   return false;
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

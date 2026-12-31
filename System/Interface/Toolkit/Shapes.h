@@ -8,7 +8,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // A rectangle whose corners ease into the sides instead of meeting them as
 // circular arcs. A radius of half the shorter side or more gives a capsule.
@@ -20,4 +20,4 @@ void strokeRect(SkCanvas& canvas, const SkRect& rect, float radius, SkColor colo
 // colour with its opacity multiplied by alpha.
 SkColor withAlpha(SkColor color, float alpha);
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

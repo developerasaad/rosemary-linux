@@ -5,7 +5,7 @@
 #include <chrono>
 #include <optional>
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // The frame clock that animations advance on.
 using Time = std::chrono::steady_clock::time_point;
@@ -71,4 +71,4 @@ class Animator {
   std::optional<Time> last_;   // the frame that value_ belongs to
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

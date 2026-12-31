@@ -9,7 +9,7 @@
 #include "Interface/Toolkit/Typography/Text.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // The on-screen keyboard, for the built-in screens and for applications. It
 // types every printable ASCII character.
@@ -71,4 +71,4 @@ class Keyboard : public View {
   mutable TextBlock block_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

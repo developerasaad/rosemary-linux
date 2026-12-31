@@ -10,7 +10,7 @@
 #include "Interface/Toolkit/Typography/Text.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 enum class TextFieldKind { Plain, Password };
 
@@ -76,4 +76,4 @@ class TextField : public View {
   mutable TextBlock block_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

@@ -9,7 +9,7 @@
 #include "Interface/Toolkit/View.h"
 #include "include/core/SkCanvas.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // The opacity of an unavailable control.
 inline constexpr float kDisabled = 0.4F;
@@ -28,4 +28,4 @@ inline void press(SkCanvas& canvas, const View& view, const Appearance& appearan
   canvas.translate(-x, -y);
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

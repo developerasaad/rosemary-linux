@@ -12,11 +12,11 @@
 #include "Interface/Toolkit/View.h"
 #include "Services/Notifications/Notifications.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // A notification below the status bar: tapped to open it, swiped up to dismiss
 // it, with buttons for its other actions.
-class Banner final : public ui::View {
+class Banner final : public toolkit::View {
  public:
   static constexpr float kMargin = 8;
   static constexpr float kIconSize = 32;
@@ -34,14 +34,14 @@ class Banner final : public ui::View {
   }
 
  protected:
-  void layoutChildren(const ui::Appearance& appearance) override;
+  void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
-  ui::Icon* icon_ = nullptr;
+  toolkit::Icon* icon_ = nullptr;
   bool actions_ = false;
   std::function<void()> opened_;
   std::function<void()> dismissed_;
   std::function<void(const std::string&)> action_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

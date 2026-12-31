@@ -7,7 +7,7 @@
 
 #include "include/core/SkCanvas.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 // The event in the coordinates of view.
@@ -254,4 +254,4 @@ std::vector<SemanticNode> Scene::semantics() const {
   return nodes;
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

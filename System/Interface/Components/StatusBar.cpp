@@ -14,7 +14,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 constexpr float kIcon = 18;
@@ -55,7 +55,7 @@ void StatusBar::setOpening(SkIRect opening) {
 
 void StatusBar::refresh() {
   const auto& appearance = this->appearance();
-  const SkColor color = appearance.color(ui::ColorRole::TextPrimary);
+  const SkColor color = appearance.color(toolkit::ColorRole::TextPrimary);
   std::array<std::optional<Indicator>, 4> next;
   next[0] = wifiIndicator(context_.network.state());
   next[1] = bluetoothIndicator(context_.bluetooth.state());
@@ -80,11 +80,11 @@ void StatusBar::refresh() {
   invalidate();
 }
 
-void StatusBar::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
+void StatusBar::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   const float height = size().height();
   const float width = size().width();
-  const ui::TextStyle small =
-      ui::textStyle(appearance, ui::TextRole::Label, ui::ColorRole::TextPrimary);
+  const toolkit::TextStyle small =
+      toolkit::textStyle(appearance, toolkit::TextRole::Label, toolkit::ColorRole::TextPrimary);
   // The content lies in the parts of the bar on either side of an opening.
   const float leftLimit =
       opening_.isEmpty() ? width - kEdge : static_cast<float>(opening_.left()) - kGap;
@@ -97,7 +97,7 @@ void StatusBar::paint(SkCanvas& canvas, const ui::Appearance& appearance) const 
   if (notifications_ && cursor + 2 * kDot <= leftLimit) {
     SkPaint dot;
     dot.setAntiAlias(true);
-    dot.setColor(appearance.color(ui::ColorRole::Accent));
+    dot.setColor(appearance.color(toolkit::ColorRole::Accent));
     canvas.drawCircle(cursor + kDot, height / 2, kDot, dot);
   }
 
@@ -117,29 +117,29 @@ void StatusBar::paint(SkCanvas& canvas, const ui::Appearance& appearance) const 
       continue;
     }
     cursor -= kIcon;
-    ui::drawImage(canvas, indicators_[i].image,
-                  SkRect::MakeXYWH(cursor, (height - kIcon) / 2, kIcon, kIcon));
+    toolkit::drawImage(canvas, indicators_[i].image,
+                       SkRect::MakeXYWH(cursor, (height - kIcon) / 2, kIcon, kIcon));
     cursor -= 6;
   }
 }
 
-ui::EventResult StatusBar::handle(const ui::TouchEvent& event) {
+toolkit::EventResult StatusBar::handle(const toolkit::TouchEvent& event) {
   const bool tap = tap_.handle(event);
   if (tap && opened_) {
     const auto opened = opened_;
     opened();
   }
-  return ui::EventResult::Handled;
+  return toolkit::EventResult::Handled;
 }
 
-ui::Semantics StatusBar::semantics() const {
+toolkit::Semantics StatusBar::semantics() const {
   std::string label = time_;
   for (const Shown& indicator : indicators_) {
     if (!indicator.label.empty()) {
       label += ", " + indicator.label;
     }
   }
-  return {.role = ui::Role::Button, .label = label};
+  return {.role = toolkit::Role::Button, .label = label};
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

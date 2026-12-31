@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 Indicator wifi(const char* state, std::string label) {
@@ -142,4 +142,4 @@ std::string brightnessState(int percent) {
   return percent < 67 ? "medium" : "high";
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

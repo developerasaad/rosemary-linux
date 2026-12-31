@@ -30,28 +30,28 @@ int run() {
   services::Preferences preferences(services::Preferences::userFile());
   preferences.watch();
 
-  std::unique_ptr<ui::Window> window;
+  std::unique_ptr<toolkit::Window> window;
   auto root = std::make_unique<apps::Root>(loop);
   apps::Root* view = root.get();
-  view->setContent(std::make_unique<screens::TerminalView>(
+  view->setContent(std::make_unique<interface::TerminalView>(
       loop,
-      screens::TerminalView::Clipboard{.copy =
-                                           [&window](std::string text) {
-                                             if (window) {
-                                               window->copy(std::move(text));
-                                             }
-                                           },
-                                       .paste =
-                                           [&window](std::function<void(std::string)> done) {
-                                             if (window) {
-                                               window->paste(std::move(done));
-                                             }
-                                           }},
+      interface::TerminalView::Clipboard{.copy =
+                                             [&window](std::string text) {
+                                               if (window) {
+                                                 window->copy(std::move(text));
+                                               }
+                                             },
+                                         .paste =
+                                             [&window](std::function<void(std::string)> done) {
+                                               if (window) {
+                                                 window->paste(std::move(done));
+                                               }
+                                             }},
       [&loop] { loop.quit(); }, 0.0F));
 
   auto opened =
-      ui::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
-                       {.appId = "org.veyrune.Terminal", .title = "Terminal"});
+      toolkit::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
+                            {.appId = "org.veyrune.Terminal", .title = "Terminal"});
   if (!opened) {
     g_critical("%s", opened.error().describe().c_str());
     return 1;

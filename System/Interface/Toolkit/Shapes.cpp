@@ -10,7 +10,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 // The corner starts this much further out than its radius, and its control
@@ -70,4 +70,4 @@ SkColor withAlpha(SkColor color, float alpha) {
   return SkColorSetA(color, static_cast<U8CPU>(std::lround(scaled)));
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

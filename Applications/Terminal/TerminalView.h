@@ -22,9 +22,9 @@
 #include "Interface/Toolkit/View.h"
 #include "include/core/SkFont.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
-class TerminalView final : public ui::View {
+class TerminalView final : public toolkit::View {
  public:
   struct Clipboard {
     std::function<void(std::string)> copy;
@@ -37,14 +37,14 @@ class TerminalView final : public ui::View {
                float topInset);
   ~TerminalView() override;
 
-  void paint(SkCanvas& canvas, const ui::Appearance& appearance) const override;
-  ui::EventResult handle(const ui::TouchEvent& event) override;
-  bool handleKey(const ui::KeyEvent& event) override;
-  void handleTextInput(const ui::TextInputEvent& event) override;
-  std::optional<ui::TextInputState> textInput() const override;
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
+  toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
+  bool handleKey(const toolkit::KeyEvent& event) override;
+  void handleTextInput(const toolkit::TextInputEvent& event) override;
+  std::optional<toolkit::TextInputState> textInput() const override;
 
  protected:
-  void layoutChildren(const ui::Appearance& appearance) override;
+  void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
   using Line = std::vector<VTermScreenCell>;
@@ -83,14 +83,14 @@ class TerminalView final : public ui::View {
   bool cursorVisible_ = true;
   bool control_ = false;  // the sticky Ctrl key
 
-  ui::Linear* toolbar_ = nullptr;
-  ui::Linear* keys_ = nullptr;
-  ui::Button* controlKey_ = nullptr;
-  ui::Button* copy_ = nullptr;
+  toolkit::Linear* toolbar_ = nullptr;
+  toolkit::Linear* keys_ = nullptr;
+  toolkit::Button* controlKey_ = nullptr;
+  toolkit::Button* copy_ = nullptr;
 
-  ui::LongPressRecognizer longPress_;
+  toolkit::LongPressRecognizer longPress_;
   foundation::Source longPressTimer_;
-  ui::DragRecognizer drag_{ui::Axis::Vertical, 6};
+  toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 6};
   int dragStart_ = 0;
   bool selecting_ = false;
   std::optional<std::pair<Position, Position>> selection_;
@@ -98,4 +98,4 @@ class TerminalView final : public ui::View {
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

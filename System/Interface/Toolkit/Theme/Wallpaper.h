@@ -11,11 +11,11 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 inline constexpr std::array<const char*, 4> kWallpaperNames = {"Ember", "Dune", "Tide", "Graphite"};
 
 // Fills bounds with the wallpaper of this index, in its dark or light form.
 void paintWallpaper(SkCanvas& canvas, const SkRect& bounds, int wallpaper, bool dark);
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

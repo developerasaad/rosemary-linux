@@ -22,7 +22,7 @@
 namespace veyrune::apps {
 
 // The content of an application's window, with its dialogs and messages above it.
-class Root final : public ui::View {
+class Root final : public toolkit::View {
  public:
   explicit Root(foundation::MainLoop& loop);
 
@@ -30,18 +30,18 @@ class Root final : public ui::View {
   T& setContent(std::unique_ptr<T> content) {
     return static_cast<T&>(content_->add(std::move(content)));
   }
-  ui::Dialogs& dialogs() { return *dialogs_; }
+  toolkit::Dialogs& dialogs() { return *dialogs_; }
   void showMessage(const std::string& message);
 
  protected:
-  void layoutChildren(const ui::Appearance& appearance) override;
+  void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
   foundation::MainLoop& loop_;
-  ui::View* content_ = nullptr;
-  ui::Panel* message_ = nullptr;
-  ui::Label* messageText_ = nullptr;
-  ui::Dialogs* dialogs_ = nullptr;
+  toolkit::View* content_ = nullptr;
+  toolkit::Panel* message_ = nullptr;
+  toolkit::Label* messageText_ = nullptr;
+  toolkit::Dialogs* dialogs_ = nullptr;
   foundation::Source timer_;
 };
 
@@ -58,6 +58,6 @@ class Instance {
   foundation::GObjectPtr<GApplication> application_;
 };
 
-ui::Appearance appearanceFor(bool dark);
+toolkit::Appearance appearanceFor(bool dark);
 
 }  // namespace veyrune::apps

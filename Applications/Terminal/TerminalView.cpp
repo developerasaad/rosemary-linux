@@ -19,7 +19,7 @@
 #include "include/ports/SkFontMgr_fontconfig.h"
 #include "include/ports/SkFontScanner_FreeType.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 constexpr std::size_t kScrollback = 2000;
@@ -77,10 +77,11 @@ TerminalView::TerminalView(foundation::MainLoop& loop, Clipboard clipboard,
   baseline_ = std::ceil(-metrics.fAscent);
   cellWidth_ = std::max(font_.measureText("M", 1, SkTextEncoding::kUTF8), 4.0F);
 
-  toolbar_ = &emplace<ui::Linear>(ui::Axis::Horizontal, 8.0F, ui::Insets::symmetric(8, 2));
-  const auto tool = [](ui::Linear& row, const std::string& title,
-                       std::function<void()> click) -> ui::Button& {
-    ui::Button& button = row.emplace<ui::Button>(title, ui::ButtonStyle::Tonal);
+  toolbar_ =
+      &emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 8.0F, toolkit::Insets::symmetric(8, 2));
+  const auto tool = [](toolkit::Linear& row, const std::string& title,
+                       std::function<void()> click) -> toolkit::Button& {
+    toolkit::Button& button = row.emplace<toolkit::Button>(title, toolkit::ButtonStyle::Tonal);
     button.setFlex(1);
     button.setOnClick(std::move(click));
     return button;
@@ -111,7 +112,8 @@ TerminalView::TerminalView(foundation::MainLoop& loop, Clipboard clipboard,
     }
   });
 
-  keys_ = &emplace<ui::Linear>(ui::Axis::Horizontal, 4.0F, ui::Insets::symmetric(4, 2));
+  keys_ =
+      &emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 4.0F, toolkit::Insets::symmetric(4, 2));
   const auto key = [this, &tool](const std::string& title, VTermKey code) {
     tool(*keys_, title, [this, code] {
       vterm_keyboard_key(terminal_, code, control_ ? VTERM_MOD_CTRL : VTERM_MOD_NONE);
@@ -142,7 +144,7 @@ SkRect TerminalView::grid() const {
                           size().height() - kKeys);
 }
 
-void TerminalView::layoutChildren(const ui::Appearance& appearance) {
+void TerminalView::layoutChildren(const toolkit::Appearance& appearance) {
   toolbar_->measure({size().width(), kToolbar}, appearance);
   toolbar_->arrange(SkRect::MakeXYWH(0, topInset_, size().width(), kToolbar), appearance);
   keys_->measure({size().width(), kKeys}, appearance);
@@ -272,7 +274,7 @@ void TerminalView::send(const std::string& bytes) {
   }
 }
 
-bool TerminalView::handleKey(const ui::KeyEvent& event) {
+bool TerminalView::handleKey(const toolkit::KeyEvent& event) {
   if (!terminal_) {
     return false;
   }
@@ -350,13 +352,15 @@ bool TerminalView::handleKey(const ui::KeyEvent& event) {
   return true;
 }
 
-void TerminalView::handleTextInput(const ui::TextInputEvent& event) {
+void TerminalView::handleTextInput(const toolkit::TextInputEvent& event) {
   if (terminal_ && !event.commit.empty()) {
     send(event.commit);
   }
 }
 
-std::optional<ui::TextInputState> TerminalView::textInput() const { return ui::TextInputState{}; }
+std::optional<toolkit::TextInputState> TerminalView::textInput() const {
+  return toolkit::TextInputState{};
+}
 
 void TerminalView::pushLine(int count, const VTermScreenCell* cells) {
   scrollback_.emplace_back(cells, cells + count);
@@ -446,15 +450,15 @@ std::string TerminalView::selectedText() const {
   return text;
 }
 
-ui::EventResult TerminalView::handle(const ui::TouchEvent& event) {
-  const ui::DragRecognizer::State state = drag_.handle(event);
+toolkit::EventResult TerminalView::handle(const toolkit::TouchEvent& event) {
+  const toolkit::DragRecognizer::State state = drag_.handle(event);
   longPress_.handle(event);
-  if (event.phase == ui::TouchPhase::Down) {
+  if (event.phase == toolkit::TouchPhase::Down) {
     dragStart_ = scroll_;
     selecting_ = false;
     const SkPoint at = event.position;
     longPressTimer_ = after(std::chrono::milliseconds(500), [this, at] {
-      if (drag_.state() != ui::DragRecognizer::State::Dragging) {
+      if (drag_.state() != toolkit::DragRecognizer::State::Dragging) {
         selecting_ = true;
         const Position start = positionAt(at);
         selection_ = {start, start};
@@ -462,23 +466,23 @@ ui::EventResult TerminalView::handle(const ui::TouchEvent& event) {
         invalidate();
       }
     });
-    return ui::EventResult::Handled;
+    return toolkit::EventResult::Handled;
   }
-  if (event.phase == ui::TouchPhase::Motion) {
+  if (event.phase == toolkit::TouchPhase::Motion) {
     if (selecting_ && selection_) {
       selection_->second = positionAt(event.position);
       invalidate();
-    } else if (state == ui::DragRecognizer::State::Dragging) {
+    } else if (state == toolkit::DragRecognizer::State::Dragging) {
       longPressTimer_.reset();
       scroll_ = std::clamp(dragStart_ + static_cast<int>(drag_.translation() / cellHeight_), 0,
                            static_cast<int>(scrollback_.size()));
       invalidate();
     }
-    return ui::EventResult::Captured;
+    return toolkit::EventResult::Captured;
   }
   longPressTimer_.reset();
-  if (event.phase == ui::TouchPhase::Up && !selecting_ &&
-      state != ui::DragRecognizer::State::Finished) {
+  if (event.phase == toolkit::TouchPhase::Up && !selecting_ &&
+      state != toolkit::DragRecognizer::State::Finished) {
     selection_.reset();
     copy_->setEnabled(false);
     if (auto* target = host()) {
@@ -487,12 +491,12 @@ ui::EventResult TerminalView::handle(const ui::TouchEvent& event) {
     invalidate();
   }
   selecting_ = false;
-  return ui::EventResult::Handled;
+  return toolkit::EventResult::Handled;
 }
 
-void TerminalView::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
+void TerminalView::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   SkPaint paint;
-  paint.setColor(appearance.color(ui::ColorRole::Background));
+  paint.setColor(appearance.color(toolkit::ColorRole::Background));
   canvas.drawRect(localBounds(), paint);
   const SkRect area = grid();
   paint.setColor(kBackground);
@@ -569,4 +573,4 @@ void TerminalView::paint(SkCanvas& canvas, const ui::Appearance& appearance) con
   canvas.restore();
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

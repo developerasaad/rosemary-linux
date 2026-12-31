@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 // How much of a drag past the end the content follows.
@@ -291,4 +291,4 @@ void Swipeable::arrived() {
   }
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

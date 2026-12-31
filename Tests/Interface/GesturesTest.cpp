@@ -11,7 +11,7 @@
 
 #include "Interface/Toolkit/Input.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 TouchEvent at(TouchPhase phase, float x, float y, int milliseconds, int id = 0) {
@@ -279,4 +279,4 @@ TEST(EdgeSwipe, BottomEdgeGesturesAreUnambiguous) {
 }
 
 }  // namespace
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

@@ -6,7 +6,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // The dots below a carousel.
 class ScreenIndicator : public View {
@@ -24,4 +24,4 @@ class ScreenIndicator : public View {
   int count_ = 0;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

@@ -17,7 +17,7 @@ namespace skia::textlayout {
 class Paragraph;
 }
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 enum class TextAlignment { Start, Center, End };
 
@@ -58,4 +58,4 @@ class TextBlock {
   mutable float width_ = 0;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

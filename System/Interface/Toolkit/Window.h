@@ -14,7 +14,7 @@
 #include "Foundation/Result.h"
 #include "Interface/Toolkit/Scene.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 class Window {
  public:
@@ -46,4 +46,4 @@ class Window {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

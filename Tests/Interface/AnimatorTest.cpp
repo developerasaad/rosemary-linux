@@ -11,7 +11,7 @@
 #include <ostream>
 #include <vector>
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr auto kFrame = std::chrono::microseconds(16667);
@@ -224,4 +224,4 @@ TEST(Animator, StaysContinuousAndSettles) {
 }
 
 }  // namespace
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

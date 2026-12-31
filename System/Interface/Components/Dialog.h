@@ -14,7 +14,7 @@
 #include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 struct DialogField {
   std::string placeholder;
@@ -69,4 +69,4 @@ class Dialogs final : public View {
   std::function<void()> changed_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

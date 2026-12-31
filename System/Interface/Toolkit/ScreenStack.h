@@ -11,7 +11,7 @@
 #include "Interface/Toolkit/Animation/Animator.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 enum class Transition {
   None,
@@ -41,4 +41,4 @@ class ScreenStack final : public View {
   Animator progress_{0, 0.002F};
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

@@ -9,7 +9,7 @@
 
 #include "include/core/SkRect.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 enum class Role {
   None,
@@ -45,4 +45,4 @@ struct SemanticNode {
   SkRect bounds;  // the touch target, in surface coordinates
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

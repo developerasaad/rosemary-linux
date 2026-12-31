@@ -22,14 +22,14 @@
 #include "Interface/Toolkit/View.h"
 #include "Services/Authentication/Secret.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
-class LockScreen final : public ui::View {
+class LockScreen final : public toolkit::View {
  public:
   LockScreen();
 
   // The status indicators, which the root provides.
-  void setStatus(std::unique_ptr<ui::View> status);
+  void setStatus(std::unique_ptr<toolkit::View> status);
   void setWallpaper(int wallpaper);
   void setTime(std::string clock, std::string date);
   // Lines about notifications; empty for none.
@@ -54,14 +54,14 @@ class LockScreen final : public ui::View {
   // Called when the password screen opens or closes.
   void setOnRevealed(std::function<void()> callback) { revealedChanged_ = std::move(callback); }
 
-  void paint(SkCanvas& canvas, const ui::Appearance& appearance) const override;
-  ui::EventResult handle(const ui::TouchEvent& event) override;
-  bool intercept(const ui::TouchEvent& event) override;
-  bool handleKey(const ui::KeyEvent& event) override;
-  bool onFrame(ui::Time now) override;
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
+  toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
+  bool intercept(const toolkit::TouchEvent& event) override;
+  bool handleKey(const toolkit::KeyEvent& event) override;
+  bool onFrame(toolkit::Time now) override;
 
  protected:
-  void layoutChildren(const ui::Appearance& appearance) override;
+  void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
   void submit();
@@ -71,39 +71,39 @@ class LockScreen final : public ui::View {
   void apply();
   // The transition has ended.
   void settled();
-  void press(const ui::TouchEvent& event);
+  void press(const toolkit::TouchEvent& event);
   void follow();
   // How far a swipe travels from one screen to the other.
   float travel() const;
 
   int wallpaper_ = 0;
-  ui::View* status_ = nullptr;
+  toolkit::View* status_ = nullptr;
   // The lock screen.
-  ui::View* face_ = nullptr;
-  ui::Label* clock_ = nullptr;
-  ui::Label* date_ = nullptr;
-  ui::View* lines_ = nullptr;
-  ui::View* lockMark_ = nullptr;
-  ui::Label* hint_ = nullptr;
+  toolkit::View* face_ = nullptr;
+  toolkit::Label* clock_ = nullptr;
+  toolkit::Label* date_ = nullptr;
+  toolkit::View* lines_ = nullptr;
+  toolkit::View* lockMark_ = nullptr;
+  toolkit::Label* hint_ = nullptr;
   // The password screen.
-  ui::View* entry_ = nullptr;
-  ui::View* back_ = nullptr;
-  ui::Label* name_ = nullptr;
-  ui::TextField* user_ = nullptr;
-  ui::TextField* password_ = nullptr;
-  ui::Label* message_ = nullptr;
-  ui::Button* unlock_ = nullptr;
+  toolkit::View* entry_ = nullptr;
+  toolkit::View* back_ = nullptr;
+  toolkit::Label* name_ = nullptr;
+  toolkit::TextField* user_ = nullptr;
+  toolkit::TextField* password_ = nullptr;
+  toolkit::Label* message_ = nullptr;
+  toolkit::Button* unlock_ = nullptr;
 
   std::string userName_;
   bool editable_ = false;
   bool busy_ = false;
   bool open_ = false;
-  ui::Animator progress_{0, 0.002F};
-  ui::DragRecognizer drag_{ui::Axis::Vertical, 10};
+  toolkit::Animator progress_{0, 0.002F};
+  toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 10};
   float dragStart_ = 0;
   bool dragging_ = false;
   std::function<void(auth::Secret)> submitted_;
   std::function<void()> revealedChanged_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

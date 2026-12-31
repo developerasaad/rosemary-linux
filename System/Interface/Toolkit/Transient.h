@@ -9,7 +9,7 @@
 #include "Interface/Toolkit/Animation/Animator.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // Something that comes and goes over the screen, such as a panel or a banner:
 // it moves in from an offset while it fades, and leaves the same way. It is
@@ -41,4 +41,4 @@ class Transient final : public View {
   std::function<void()> hidden_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

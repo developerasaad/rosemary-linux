@@ -16,7 +16,7 @@
 #include "Interface/Toolkit/Scene.h"
 #include "include/core/SkRegion.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 class Recorder : public SceneOutput {
  public:
@@ -96,4 +96,4 @@ class SceneTest : public testing::Test {
   Time frameTime{std::chrono::seconds(1)};
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

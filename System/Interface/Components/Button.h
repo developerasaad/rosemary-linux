@@ -13,7 +13,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 enum class ButtonStyle {
   Filled,  // the main action, in the accent colour
@@ -65,4 +65,4 @@ class GlyphButton final : public Pressable {
   std::string name_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

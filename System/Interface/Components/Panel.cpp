@@ -4,7 +4,7 @@
 
 #include "Interface/Toolkit/Shapes.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 void Panel::paint(SkCanvas& canvas, const Appearance& appearance) const {
   if (background_) {
     fillRect(canvas, localBounds(), radius_, appearance.color(*background_));
@@ -24,4 +24,4 @@ EventResult Panel::handle(const TouchEvent& event) {
   return EventResult::Handled;
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

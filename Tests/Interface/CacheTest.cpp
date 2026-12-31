@@ -9,7 +9,7 @@
 #include "Screens.h"
 #include "include/core/SkImage.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 TEST(ByteCache, EvictsTheLeastRecentlyUsedToStayWithinItsBudget) {
@@ -49,4 +49,4 @@ TEST(ImageCache, CountsThePixelsOfItsImages) {
 }
 
 }  // namespace
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

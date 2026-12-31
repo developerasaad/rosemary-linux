@@ -10,7 +10,7 @@
 #include "include/core/SkShader.h"
 #include "include/effects/SkGradient.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 struct Field {
@@ -59,4 +59,4 @@ void paintWallpaper(SkCanvas& canvas, const SkRect& bounds, int wallpaper, bool 
        reach * 0.55F, field.lower);
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

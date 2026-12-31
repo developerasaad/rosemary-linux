@@ -5,7 +5,7 @@
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // Children in a row or a column. Children with a flex share the length the others
 // leave; each is aligned across the axis by its own hint.
@@ -61,4 +61,4 @@ class Grid : public View {
   Insets padding_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

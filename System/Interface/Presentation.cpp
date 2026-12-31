@@ -28,7 +28,7 @@
 #include "Services/Configuration/Setup/Setup.h"
 #include "Services/Mapping.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 using namespace std::chrono_literals;
@@ -41,8 +41,8 @@ constexpr auto kLaunchTime = 15s;
 constexpr auto kFrame = 16ms;
 constexpr double kVolumeStep = 0.05;
 
-ui::Appearance appearanceFor(bool dark) {
-  return dark ? ui::Appearance::darkGraphite() : ui::Appearance::light();
+toolkit::Appearance appearanceFor(bool dark) {
+  return dark ? toolkit::Appearance::darkGraphite() : toolkit::Appearance::light();
 }
 
 std::string format(const std::tm& time, const char* pattern) {
@@ -133,10 +133,10 @@ foundation::Result<void> Presentation::start() {
         *context_, kStatusHeight, [this](std::string user, auth::Secret password) {
           core_.completeSetup(std::move(user), std::move(password));
         });
-    screenRoot_->stack().show(std::move(assistant), ui::Transition::None);
+    screenRoot_->stack().show(std::move(assistant), toolkit::Transition::None);
     front_ = Front::Setup;
   } else if (!core_.greeter()) {
-    showHome(ui::Transition::None);
+    showHome(toolkit::Transition::None);
     // Unlocking continues into the session: the lock screen leaves over Home.
     overlay_->lock().show(false);
     updateOverlay();
@@ -150,14 +150,14 @@ foundation::Result<void> Presentation::start() {
 }
 
 void Presentation::createViews() {
-  const ui::Appearance appearance = appearanceFor(preferences_.state().dark);
+  const toolkit::Appearance appearance = appearanceFor(preferences_.state().dark);
 
   auto screenRoot = std::make_unique<ScreenRoot>();
   screenRoot_ = screenRoot.get();
   screenRoot_->setOnEscape([this] { closeFront(); });
   screenLayer_ =
-      std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Screen, appearance,
-                                      std::move(screenRoot), [this] { updateKeyboard(); });
+      std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Screen, appearance,
+                                           std::move(screenRoot), [this] { updateKeyboard(); });
 
   auto overlayRoot = std::make_unique<OverlayRoot>();
   overlay_ = overlayRoot.get();
@@ -184,8 +184,8 @@ void Presentation::createViews() {
   status_ = status.get();
   status_->setOnOpen([this] { openQuickSettings(); });
   status_->setOpening(graphics::DisplayGeometry::logicalOpening(options_.opening, options_.scale));
-  barsLayer_ = std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
-                                               appearance, std::move(status));
+  barsLayer_ = std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
+                                                    appearance, std::move(status));
 
   // The frame of an application or screen in front, below the status bar.
   auto header = std::make_unique<ApplicationHeader>();
@@ -196,8 +196,8 @@ void Presentation::createViews() {
     keyboardDismissed_ = keyboardShown_;
     updateKeyboard();
   });
-  headerLayer_ = std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
-                                                 appearance, std::move(header));
+  headerLayer_ = std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
+                                                      appearance, std::move(header));
 
   // Overlays.
   auto lock = std::make_unique<LockScreen>();
@@ -253,12 +253,12 @@ void Presentation::createViews() {
   });
 
   overlayLayer_ =
-      std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Overlay, appearance,
-                                      std::move(overlayRoot), [this] { updateKeyboard(); });
+      std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Overlay, appearance,
+                                           std::move(overlayRoot), [this] { updateKeyboard(); });
 
-  keyboardLayer_ = std::make_unique<ui::LayerHost>(
+  keyboardLayer_ = std::make_unique<toolkit::LayerHost>(
       loop_, *compositor_, graphics::Band::Keyboard, appearance,
-      std::make_unique<KeyboardPanel>([this](const ui::KeyEvent& event) { type(event); },
+      std::make_unique<KeyboardPanel>([this](const toolkit::KeyEvent& event) { type(event); },
                                       [this] { hideKeyboard(); }));
 }
 
@@ -332,7 +332,7 @@ void Presentation::updateKeyboard() {
   }
 }
 
-void Presentation::type(const ui::KeyEvent& event) {
+void Presentation::type(const toolkit::KeyEvent& event) {
   core_.userActivity();
   if (overlay_->modal()) {
     overlayLayer_->scene().key(event);
@@ -390,7 +390,7 @@ void Presentation::updateStatus() {
 
 // Navigation.
 
-void Presentation::showHome(ui::Transition transition) {
+void Presentation::showHome(toolkit::Transition transition) {
   compositor_->setWindowsVisible(false);
   if (front_ == Front::Home) {
     return;
@@ -473,7 +473,7 @@ void Presentation::showApplication(bool opening) {
   compositor_->setWindowsVisible(true);
   if (opening) {
     windowOpening_.set(0);
-    windowOpening_.to(1, ui::Motion{}.standard);
+    windowOpening_.to(1, toolkit::Motion{}.standard);
     animateWindow();
   }
   updateStatus();
@@ -518,7 +518,7 @@ void Presentation::windowsChanged() {
     showApplication(true);
   } else if (knownWindows_.empty()) {
     if (front_ == Front::Application) {
-      showHome(ui::Transition::Close);
+      showHome(toolkit::Transition::Close);
     }
   } else {
     updateStatus();
@@ -683,7 +683,7 @@ void Presentation::refreshPrompts() {
     return;
   }
   std::string key;
-  ui::DialogRequest dialog;
+  toolkit::DialogRequest dialog;
   services::Authorization* agent = core_.authorization();
   const auto& authorization =
       agent ? agent->state() : std::optional<services::AuthorizationState>();
@@ -758,13 +758,13 @@ void Presentation::refreshPrompts() {
 
 void Presentation::applyPreferences() {
   const services::PreferenceState& state = preferences_.state();
-  const ui::Appearance appearance = appearanceFor(state.dark);
+  const toolkit::Appearance appearance = appearanceFor(state.dark);
   const bool changed = screenLayer_->scene().appearance().dark != state.dark;
   screenRoot_->setWallpaper(state.wallpaper);
   lock_->setWallpaper(state.wallpaper);
   if (changed) {
-    for (ui::LayerHost* layer : {screenLayer_.get(), barsLayer_.get(), headerLayer_.get(),
-                                 overlayLayer_.get(), keyboardLayer_.get()}) {
+    for (toolkit::LayerHost* layer : {screenLayer_.get(), barsLayer_.get(), headerLayer_.get(),
+                                      overlayLayer_.get(), keyboardLayer_.get()}) {
       layer->scene().setAppearance(appearance);
     }
     if (home_) {
@@ -945,7 +945,7 @@ void Presentation::control(const std::string& line) {
     words >> name >> detail;
     closeOverlays();
     if (name == "home") {
-      showHome(ui::Transition::None);
+      showHome(toolkit::Transition::None);
     } else if (name == "settings") {
       openSettings(detail);
     } else if (name == "terminal") {
@@ -965,13 +965,13 @@ void Presentation::control(const std::string& line) {
     std::string text;
     std::getline(words >> std::ws, text);
     for (const char c : text) {
-      ui::KeyEvent event;
+      toolkit::KeyEvent event;
       event.pressed = true;
       event.text = std::string(1, c);
       type(event);
     }
   } else if (command == "return") {
-    ui::KeyEvent event;
+    toolkit::KeyEvent event;
     event.pressed = true;
     event.keysym = XKB_KEY_Return;
     type(event);
@@ -982,4 +982,4 @@ void Presentation::control(const std::string& line) {
   }
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

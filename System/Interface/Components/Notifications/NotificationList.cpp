@@ -14,10 +14,10 @@
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Typography/Text.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 NotificationList::NotificationList(Context& context)
-    : ui::Linear(ui::Axis::Vertical, 8.0F), context_(context) {
+    : toolkit::Linear(toolkit::Axis::Vertical, 8.0F), context_(context) {
   subscription_ = context_.notifications.changed().connect([this] { refresh(); });
   refresh();
 }
@@ -26,17 +26,18 @@ void NotificationList::refresh() {
   clearChildren();
   const auto& list = context_.notifications.list();
   if (!list || list->empty()) {
-    auto& empty =
-        emplace<ui::Label>("No notifications", ui::TextRole::Label, ui::ColorRole::TextSecondary);
-    empty.setAlignment(ui::TextAlignment::Center);
+    auto& empty = emplace<toolkit::Label>("No notifications", toolkit::TextRole::Label,
+                                          toolkit::ColorRole::TextSecondary);
+    empty.setAlignment(toolkit::TextAlignment::Center);
     empty.setPreferredSize({0, 40});
     return;
   }
   for (const services::Notification& notification : *list) {
-    auto& card = emplace<ui::Panel>(ui::ColorRole::SurfaceRaised, 20.0F, ui::Insets{4, 4, 4, 4});
-    auto& line = card.emplace<ui::Linear>(ui::Axis::Horizontal);
-    auto& row = line.emplace<ui::ListRow>(notification.summary.empty() ? notification.appName
-                                                                       : notification.summary);
+    auto& card = emplace<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
+                                         toolkit::Insets{4, 4, 4, 4});
+    auto& line = card.emplace<toolkit::Linear>(toolkit::Axis::Horizontal);
+    auto& row = line.emplace<toolkit::ListRow>(notification.summary.empty() ? notification.appName
+                                                                            : notification.summary);
     row.setFlex(1);
     row.setSubtitle(notification.body.empty() ? notification.appName : notification.body);
     row.setOnClick([this, id = notification.id, actions = notification.actions] {
@@ -47,11 +48,11 @@ void NotificationList::refresh() {
         context_.notifications.invoke(id, kDefaultAction);
       }
     });
-    auto& dismiss = line.emplace<ui::GlyphButton>(ui::Glyph::Close, "Dismiss");
-    dismiss.setAlign(ui::Align::Center, ui::Align::Center);
+    auto& dismiss = line.emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Dismiss");
+    dismiss.setAlign(toolkit::Align::Center, toolkit::Align::Center);
     dismiss.setOnClick([this, id = notification.id] { context_.notifications.dismiss(id); });
   }
-  auto& clear = emplace<ui::Button>("Clear all", ui::ButtonStyle::Plain);
+  auto& clear = emplace<toolkit::Button>("Clear all", toolkit::ButtonStyle::Plain);
   clear.setOnClick([this] {
     if (const auto& current = context_.notifications.list()) {
       const auto copy = *current;
@@ -62,4 +63,4 @@ void NotificationList::refresh() {
   });
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

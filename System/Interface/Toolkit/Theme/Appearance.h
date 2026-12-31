@@ -5,7 +5,7 @@
 #include "Interface/Toolkit/Animation/Animator.h"
 #include "include/core/SkColor.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 enum class ColorRole {
   Background,     // behind everything
@@ -94,4 +94,4 @@ struct Appearance {
   static Appearance darkGraphite();
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

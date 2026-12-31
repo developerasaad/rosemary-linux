@@ -11,7 +11,7 @@
 #include "Graphics/Compositor/Compositor.h"
 #include "Interface/Toolkit/Scene.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // A view tree in a compositor layer of its own.
 class LayerHost final : private SceneOutput {
@@ -52,4 +52,4 @@ class LayerHost final : private SceneOutput {
   bool text_ = false;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

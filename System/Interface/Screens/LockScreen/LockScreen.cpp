@@ -20,7 +20,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 constexpr float kMargin = 24;
@@ -31,22 +31,22 @@ constexpr float kFling = 600;
 constexpr const char* kPrompt = "Enter password";
 
 // Holds one of the two screens; the lock screen places its children.
-class Group final : public ui::View {
+class Group final : public toolkit::View {
  protected:
-  void layoutChildren(const ui::Appearance&) override {}
+  void layoutChildren(const toolkit::Appearance&) override {}
 };
 
-class LockMark final : public ui::View {
+class LockMark final : public toolkit::View {
  public:
-  void paint(SkCanvas& canvas, const ui::Appearance& appearance) const override {
-    ui::drawGlyph(canvas, ui::Glyph::Lock, localBounds(),
-                  appearance.color(ui::ColorRole::TextSecondary));
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override {
+    toolkit::drawGlyph(canvas, toolkit::Glyph::Lock, localBounds(),
+                       appearance.color(toolkit::ColorRole::TextSecondary));
   }
 };
 
-std::unique_ptr<ui::Label> centred(ui::TextRole role, ui::ColorRole color) {
-  auto label = std::make_unique<ui::Label>("", role, color);
-  label->setAlignment(ui::TextAlignment::Center);
+std::unique_ptr<toolkit::Label> centred(toolkit::TextRole role, toolkit::ColorRole color) {
+  auto label = std::make_unique<toolkit::Label>("", role, color);
+  label->setAlignment(toolkit::TextAlignment::Center);
   return label;
 }
 
@@ -54,32 +54,34 @@ std::unique_ptr<ui::Label> centred(ui::TextRole role, ui::ColorRole color) {
 
 LockScreen::LockScreen() {
   face_ = &emplace<Group>();
-  clock_ = &face_->add(centred(ui::TextRole::Display, ui::ColorRole::TextPrimary));
-  date_ = &face_->add(centred(ui::TextRole::Headline, ui::ColorRole::TextSecondary));
-  lines_ = &face_->emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
+  clock_ = &face_->add(centred(toolkit::TextRole::Display, toolkit::ColorRole::TextPrimary));
+  date_ = &face_->add(centred(toolkit::TextRole::Headline, toolkit::ColorRole::TextSecondary));
+  lines_ = &face_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
   lockMark_ = &face_->emplace<LockMark>();
-  hint_ = &face_->add(centred(ui::TextRole::Label, ui::ColorRole::TextSecondary));
+  hint_ = &face_->add(centred(toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary));
   hint_->setText("Swipe up to unlock");
 
   entry_ = &emplace<Group>();
-  auto& back = entry_->emplace<ui::GlyphButton>(ui::Glyph::Back, "Back");
+  auto& back = entry_->emplace<toolkit::GlyphButton>(toolkit::Glyph::Back, "Back");
   back.setOnClick([this] { setOpen(false, true); });
   back_ = &back;
-  name_ = &entry_->add(centred(ui::TextRole::Title, ui::ColorRole::TextPrimary));
-  user_ = &entry_->emplace<ui::TextField>("User name");
+  name_ = &entry_->add(centred(toolkit::TextRole::Title, toolkit::ColorRole::TextPrimary));
+  user_ = &entry_->emplace<toolkit::TextField>("User name");
   user_->setOnSubmit([this] { password_->focus(); });
   user_->setVisible(false);
-  password_ = &entry_->emplace<ui::TextField>("Password", ui::TextFieldKind::Password);
+  password_ = &entry_->emplace<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
   password_->setOnSubmit([this] { submit(); });
-  message_ = &entry_->add(centred(ui::TextRole::Label, ui::ColorRole::TextSecondary));
+  message_ = &entry_->add(centred(toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary));
   message_->setMaxLines(2);
   message_->setText(kPrompt);
-  unlock_ = &entry_->emplace<ui::Button>("Unlock", ui::ButtonStyle::Filled);
+  unlock_ = &entry_->emplace<toolkit::Button>("Unlock", toolkit::ButtonStyle::Filled);
   unlock_->setOnClick([this] { submit(); });
   apply();
 }
 
-void LockScreen::setStatus(std::unique_ptr<ui::View> status) { status_ = &add(std::move(status)); }
+void LockScreen::setStatus(std::unique_ptr<toolkit::View> status) {
+  status_ = &add(std::move(status));
+}
 
 void LockScreen::setWallpaper(int wallpaper) {
   if (wallpaper != wallpaper_) {
@@ -96,9 +98,9 @@ void LockScreen::setTime(std::string clock, std::string date) {
 void LockScreen::setNotifications(std::vector<std::string> lines) {
   lines_->clearChildren();
   for (std::string& line : lines) {
-    auto& card =
-        lines_->emplace<ui::Panel>(ui::ColorRole::Surface, 16.0F, ui::Insets::symmetric(16, 10));
-    card.emplace<ui::Label>(std::move(line), ui::TextRole::Label);
+    auto& card = lines_->emplace<toolkit::Panel>(toolkit::ColorRole::Surface, 16.0F,
+                                                 toolkit::Insets::symmetric(16, 10));
+    card.emplace<toolkit::Label>(std::move(line), toolkit::TextRole::Label);
   }
   requestLayout();
 }
@@ -152,7 +154,7 @@ void LockScreen::setOpen(bool open, bool animated, float velocity) {
   }
 }
 
-bool LockScreen::onFrame(ui::Time now) {
+bool LockScreen::onFrame(toolkit::Time now) {
   if (!progress_.running()) {
     return false;
   }
@@ -207,12 +209,12 @@ void LockScreen::submit() {
   submitted_(std::move(secret));
 }
 
-void LockScreen::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
-  ui::paintWallpaper(canvas, localBounds(), wallpaper_, appearance.dark);
+void LockScreen::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
+  toolkit::paintWallpaper(canvas, localBounds(), wallpaper_, appearance.dark);
   const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
   if (p > 0) {
     SkPaint scrim;
-    scrim.setColor(appearance.color(ui::ColorRole::Background));
+    scrim.setColor(appearance.color(toolkit::ColorRole::Background));
     scrim.setAlphaf(0.75F * p);
     canvas.drawRect(localBounds(), scrim);
   }
@@ -220,7 +222,7 @@ void LockScreen::paint(SkCanvas& canvas, const ui::Appearance& appearance) const
 
 float LockScreen::travel() const { return std::max(size().height() * 0.35F, 1.0F); }
 
-void LockScreen::press(const ui::TouchEvent& event) {
+void LockScreen::press(const toolkit::TouchEvent& event) {
   drag_.reset();
   drag_.handle(event);
   dragStart_ = progress_.value();
@@ -234,39 +236,39 @@ void LockScreen::follow() {
   apply();
 }
 
-bool LockScreen::intercept(const ui::TouchEvent& event) {
-  if (event.phase == ui::TouchPhase::Down) {
+bool LockScreen::intercept(const toolkit::TouchEvent& event) {
+  if (event.phase == toolkit::TouchPhase::Down) {
     press(event);
     return false;
   }
   if (!drag_.follows(event.id)) {
     return false;
   }
-  if (drag_.handle(event) == ui::DragRecognizer::State::Dragging &&
-      event.phase == ui::TouchPhase::Motion) {
+  if (drag_.handle(event) == toolkit::DragRecognizer::State::Dragging &&
+      event.phase == toolkit::TouchPhase::Motion) {
     follow();
     return true;
   }
   return false;
 }
 
-ui::EventResult LockScreen::handle(const ui::TouchEvent& event) {
-  if (event.phase == ui::TouchPhase::Down) {
+toolkit::EventResult LockScreen::handle(const toolkit::TouchEvent& event) {
+  if (event.phase == toolkit::TouchPhase::Down) {
     press(event);
-    return ui::EventResult::Handled;
+    return toolkit::EventResult::Handled;
   }
   if (!drag_.follows(event.id)) {
-    return ui::EventResult::Handled;
+    return toolkit::EventResult::Handled;
   }
-  const ui::DragRecognizer::State state = drag_.handle(event);
-  if (event.phase == ui::TouchPhase::Motion) {
-    if (state != ui::DragRecognizer::State::Dragging) {
-      return ui::EventResult::Handled;
+  const toolkit::DragRecognizer::State state = drag_.handle(event);
+  if (event.phase == toolkit::TouchPhase::Motion) {
+    if (state != toolkit::DragRecognizer::State::Dragging) {
+      return toolkit::EventResult::Handled;
     }
     follow();
-    return ui::EventResult::Captured;
+    return toolkit::EventResult::Captured;
   }
-  const float velocity = state == ui::DragRecognizer::State::Finished ? drag_.velocity() : 0;
+  const float velocity = state == toolkit::DragRecognizer::State::Finished ? drag_.velocity() : 0;
   drag_.reset();
   if (std::exchange(dragging_, false)) {
     const bool open = velocity < -kFling  ? true
@@ -274,10 +276,10 @@ ui::EventResult LockScreen::handle(const ui::TouchEvent& event) {
                                           : progress_.value() > (open_ ? 0.6F : 0.4F);
     setOpen(open, true, -velocity / travel());
   }
-  return ui::EventResult::Handled;
+  return toolkit::EventResult::Handled;
 }
 
-bool LockScreen::handleKey(const ui::KeyEvent& event) {
+bool LockScreen::handleKey(const toolkit::KeyEvent& event) {
   if (event.pressed && event.keysym == XKB_KEY_Escape) {
     setOpen(false, true);
     return true;
@@ -290,10 +292,10 @@ bool LockScreen::handleKey(const ui::KeyEvent& event) {
   return false;
 }
 
-void LockScreen::layoutChildren(const ui::Appearance& appearance) {
+void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
   const float width = size().width();
   const float height = size().height();
-  const auto place = [&appearance](ui::View& view, const SkRect& bounds) {
+  const auto place = [&appearance](toolkit::View& view, const SkRect& bounds) {
     view.measure({bounds.width(), bounds.height()}, appearance);
     view.arrange(bounds, appearance);
   };
@@ -324,4 +326,4 @@ void LockScreen::layoutChildren(const ui::Appearance& appearance) {
   place(*unlock_, SkRect::MakeXYWH(left, first + 160, column, 52));
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

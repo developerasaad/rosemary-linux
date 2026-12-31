@@ -9,11 +9,11 @@
 #include "Interface/Components/Context.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // The Wi-Fi networks in range; choosing one connects to it.
-std::unique_ptr<ui::View> wifiContent(Context& context);
+std::unique_ptr<toolkit::View> wifiContent(Context& context);
 // The paired Bluetooth devices; choosing one connects or disconnects it.
-std::unique_ptr<ui::View> bluetoothContent(Context& context);
+std::unique_ptr<toolkit::View> bluetoothContent(Context& context);
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

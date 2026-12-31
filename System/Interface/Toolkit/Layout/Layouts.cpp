@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 // The position and length of a child along one dimension of its cell.
@@ -163,4 +163,4 @@ void Grid::layoutChildren(const Appearance& appearance) {
   }
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

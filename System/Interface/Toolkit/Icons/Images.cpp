@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 template <typename Icon>
 void Images::load(ImageSlot& slot, std::string what, const Icon& icon, Set set) {
@@ -42,4 +42,4 @@ void Images::symbol(ImageSlot& slot, const std::string& id, const std::string& s
        std::move(set));
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

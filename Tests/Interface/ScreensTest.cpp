@@ -17,7 +17,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkSurface.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr float kScale = 2.75F;
@@ -80,4 +80,4 @@ TEST_F(Screens, RenderReferenceImages) {
 }
 
 }  // namespace
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

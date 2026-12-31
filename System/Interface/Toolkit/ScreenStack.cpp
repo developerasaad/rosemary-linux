@@ -7,7 +7,7 @@
 
 #include "Interface/Toolkit/Theme/Appearance.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 View& ScreenStack::show(std::unique_ptr<View> screen, Transition transition) {
   finish();
@@ -85,4 +85,4 @@ void ScreenStack::finish() {
   }
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

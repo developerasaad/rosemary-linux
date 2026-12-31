@@ -6,7 +6,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 // No travel lasts longer than this, whatever its parameters.
@@ -98,4 +98,4 @@ bool Animator::advance(Time now) {
   return running_;
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

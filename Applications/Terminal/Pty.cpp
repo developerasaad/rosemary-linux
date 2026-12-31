@@ -17,7 +17,7 @@
 #include <cstring>
 #include <utility>
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 // A terminal that stops reading is not buffered for without end.
@@ -135,4 +135,4 @@ void Pty::resize(int rows, int columns) {
   ioctl(master_.get(), TIOCSWINSZ, &size);
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

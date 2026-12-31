@@ -9,7 +9,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 constexpr float kMargin = 16;
@@ -19,8 +19,8 @@ constexpr float kInset = 4;
 }  // namespace
 
 ApplicationHeader::ApplicationHeader() {
-  close_ = &emplace<ui::GlyphButton>(ui::Glyph::Close, "Close");
-  keyboard_ = &emplace<ui::GlyphButton>(ui::Glyph::Keyboard, "Keyboard");
+  close_ = &emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Close");
+  keyboard_ = &emplace<toolkit::GlyphButton>(toolkit::Glyph::Keyboard, "Keyboard");
   keyboard_->setVisible(false);
 }
 
@@ -47,26 +47,26 @@ void ApplicationHeader::setOnKeyboard(std::function<void()> callback) {
   keyboard_->setOnClick(std::move(callback));
 }
 
-void ApplicationHeader::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
+void ApplicationHeader::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   SkPaint background;
-  background.setColor(appearance.color(ui::ColorRole::Background));
+  background.setColor(appearance.color(toolkit::ColorRole::Background));
   canvas.drawRect(localBounds(), background);
 
   const float height = size().height();
-  const float controls = (keyboard_->visible() ? 2 : 1) * ui::GlyphButton::kSide + kInset;
+  const float controls = (keyboard_->visible() ? 2 : 1) * toolkit::GlyphButton::kSide + kInset;
   const float left = kMargin;
   const float right = std::max(left, size().width() - controls - kMargin / 2);
-  titleBlock_.set(title_,
-                  ui::textStyle(appearance, ui::TextRole::Headline, ui::ColorRole::TextPrimary));
+  titleBlock_.set(title_, toolkit::textStyle(appearance, toolkit::TextRole::Headline,
+                                             toolkit::ColorRole::TextPrimary));
   titleBlock_.paint(canvas, SkRect::MakeLTRB(left, 0, right, height));
 }
 
-void ApplicationHeader::layoutChildren(const ui::Appearance& appearance) {
-  const float top = (size().height() - ui::GlyphButton::kSide) / 2;
-  const float side = ui::GlyphButton::kSide;
+void ApplicationHeader::layoutChildren(const toolkit::Appearance& appearance) {
+  const float top = (size().height() - toolkit::GlyphButton::kSide) / 2;
+  const float side = toolkit::GlyphButton::kSide;
   close_->arrange(SkRect::MakeXYWH(size().width() - side - kInset, top, side, side), appearance);
   keyboard_->arrange(SkRect::MakeXYWH(size().width() - 2 * side - kInset, top, side, side),
                      appearance);
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

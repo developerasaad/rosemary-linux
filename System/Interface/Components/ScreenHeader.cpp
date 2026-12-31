@@ -16,7 +16,7 @@
 #include "Interface/Toolkit/View.h"
 #include "include/core/SkCanvas.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 float widthOf(const Constraints& constraints) {
@@ -68,4 +68,4 @@ ListScreen::ListScreen(std::string title, std::function<void()> back, float topI
   rows_ = &scroll.setContent(std::make_unique<Linear>(Axis::Vertical, 0.0F, Insets{8, 0, 8, 24}));
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

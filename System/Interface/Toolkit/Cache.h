@@ -15,7 +15,7 @@
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkRefCnt.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // Keeps the most recently used values whose sizes add up to at most the budget.
 template <typename Key, typename Value>
@@ -108,4 +108,4 @@ class ImageCache {
   ByteCache<std::string, sk_sp<SkImage>> images_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

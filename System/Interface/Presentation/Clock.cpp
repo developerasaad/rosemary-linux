@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <utility>
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 Clock::Clock(foundation::MainLoop& loop, Changed changed, const std::filesystem::path& zone)
     : changed_(std::move(changed)),
@@ -70,4 +70,4 @@ void Clock::arm() {
   }
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

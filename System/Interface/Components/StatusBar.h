@@ -12,13 +12,13 @@
 #include "Interface/Toolkit/Typography/Text.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // The status of the device, the same on every screen. The left side holds the time
 // and a mark for pending notifications; the right side holds connectivity, sound and
 // the battery. A tap on the bar opens QuickSettings. It holds no application state:
 // titles and application controls belong to the application header.
-class StatusBar final : public ui::View {
+class StatusBar final : public toolkit::View {
  public:
   static constexpr float kHeight = 44;
 
@@ -34,9 +34,9 @@ class StatusBar final : public ui::View {
   // Redraws the indicators from the services.
   void refresh();
 
-  void paint(SkCanvas& canvas, const ui::Appearance& appearance) const override;
-  ui::EventResult handle(const ui::TouchEvent& event) override;
-  ui::Semantics semantics() const override;
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
+  toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
+  toolkit::Semantics semantics() const override;
 
  private:
   struct Shown {
@@ -53,10 +53,10 @@ class StatusBar final : public ui::View {
   std::array<Shown, 4> indicators_;
   std::array<bool, 4> present_{};
   std::function<void()> opened_;
-  ui::TapRecognizer tap_;
+  toolkit::TapRecognizer tap_;
   std::array<services::Subscription, 4> subscriptions_;
-  mutable ui::TextBlock timeBlock_;
-  mutable ui::TextBlock batteryBlock_;
+  mutable toolkit::TextBlock timeBlock_;
+  mutable toolkit::TextBlock batteryBlock_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

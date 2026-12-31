@@ -9,10 +9,10 @@
 #include "Interface/Components/Panel.h"
 #include "Interface/Components/Slider.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // The volume, shown for a moment as the volume keys change it.
-class VolumePanel final : public ui::Panel {
+class VolumePanel final : public toolkit::Panel {
  public:
   explicit VolumePanel(Context& context);
 
@@ -20,15 +20,15 @@ class VolumePanel final : public ui::Panel {
   void setOnUse(std::function<void()> callback) { used_ = std::move(callback); }
   void refresh();
 
-  bool intercept(const ui::TouchEvent& event) override;
+  bool intercept(const toolkit::TouchEvent& event) override;
 
  private:
   Context& context_;
-  ui::Slider* slider_ = nullptr;
-  ui::Label* title_ = nullptr;
+  toolkit::Slider* slider_ = nullptr;
+  toolkit::Label* title_ = nullptr;
   ImageSlot icon_;
   std::function<void()> used_;
   services::Subscription subscription_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

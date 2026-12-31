@@ -15,7 +15,7 @@
 #include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 class TextEntry : public SceneTest {
@@ -220,4 +220,4 @@ TEST_F(TextEntry, RepeatsAHeldBackspace) {
 }
 
 }  // namespace
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

@@ -16,7 +16,7 @@
 #include "modules/skparagraph/include/ParagraphBuilder.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 namespace paragraph = skia::textlayout;
@@ -136,4 +136,4 @@ float TextBlock::advance(std::size_t offset) const {
   return right;
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

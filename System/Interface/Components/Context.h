@@ -23,7 +23,7 @@
 #include "Services/Power/Login.h"
 #include "Services/Power/Power.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 struct Context {
   foundation::MainLoop& loop;
@@ -38,7 +38,7 @@ struct Context {
   services::SystemSettings& system;
   services::Preferences& preferences;
   auth::PasswordChange& password;
-  ui::Dialogs& dialogs;
+  toolkit::Dialogs& dialogs;
   Images& images;
   // Shows a short message over whatever is in front.
   std::function<void(std::string)> message;
@@ -53,4 +53,4 @@ struct Context {
   }
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

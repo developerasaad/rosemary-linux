@@ -10,7 +10,7 @@
 #include "Graphics/Content.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // Where a scene sends its requests: the layer that shows it, or a test.
 class SceneOutput {
@@ -80,4 +80,4 @@ class Scene final : public graphics::Content, private ViewHost {
   bool layoutNeeded_ = true;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

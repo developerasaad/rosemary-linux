@@ -15,7 +15,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // The place of one image in a view. Only the image asked for last is set, and
 // none after the slot is destroyed. Asking for the same image again does
@@ -51,4 +51,4 @@ class Images {
   float scale_ = 1;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

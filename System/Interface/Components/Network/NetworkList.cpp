@@ -13,7 +13,7 @@
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Typography/Text.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 std::string describe(const services::WifiNetwork& network, services::Connectivity connectivity) {
@@ -47,7 +47,7 @@ std::string describe(const services::WifiNetwork& network, services::Connectivit
 }  // namespace
 
 NetworkList::NetworkList(Context& context, Actions actions)
-    : ui::Linear(ui::Axis::Vertical), context_(context), actions_(std::move(actions)) {
+    : toolkit::Linear(toolkit::Axis::Vertical), context_(context), actions_(std::move(actions)) {
   subscription_ = context_.network.changed().connect([this] { refresh(); });
   refresh();
 }
@@ -66,7 +66,7 @@ void NetworkList::refresh() {
     icons_.clear();
     shown_.clear();
     if (!state && !gaveUp_) {
-      emplace<ui::Skeleton>(4);
+      emplace<toolkit::Skeleton>(4);
       if (!deadline_) {
         deadline_ = context_.loop.after(std::chrono::seconds(5), [this] {
           gaveUp_ = true;
@@ -75,12 +75,13 @@ void NetworkList::refresh() {
       }
       return;
     }
-    ui::Label& empty = emplace<ui::Label>(!state                ? "Networking is not available"
-                                          : !state->wifiPresent ? "No Wi-Fi hardware found"
-                                          : !state->wifiEnabled ? "Turn on Wi-Fi to see networks"
-                                                                : "Searching for networks\u2026",
-                                          ui::TextRole::Label, ui::ColorRole::TextSecondary);
-    empty.setAlignment(ui::TextAlignment::Center);
+    toolkit::Label& empty =
+        emplace<toolkit::Label>(!state                ? "Networking is not available"
+                                : !state->wifiPresent ? "No Wi-Fi hardware found"
+                                : !state->wifiEnabled ? "Turn on Wi-Fi to see networks"
+                                                      : "Searching for networks\u2026",
+                                toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary);
+    empty.setAlignment(toolkit::TextAlignment::Center);
     empty.setPreferredSize({0, 72});
     return;
   }
@@ -92,29 +93,30 @@ void NetworkList::refresh() {
     icons_.clear();
     shown_ = ssids;
     for (const std::string& ssid : ssids) {
-      ui::ListRow& row = emplace<ui::ListRow>(std::string());
+      toolkit::ListRow& row = emplace<toolkit::ListRow>(std::string());
       row.setOnClick([this, ssid] { choose(ssid); });
       rows_[ssid] = &row;
     }
   }
   for (const services::WifiNetwork& network : state->networks) {
-    ui::ListRow* row = rows_[network.ssid];
+    toolkit::ListRow* row = rows_[network.ssid];
     if (!row) {
       continue;
     }
     row->setTitle(network.name);
     row->setSubtitle(describe(network, state->connectivity));
     row->setSelected(network.active);
-    row->setTrailing(network.active && actions_.details ? ui::Trailing::Chevron
-                                                        : ui::Trailing::None);
-    context_.images.symbol(
-        icons_[network.ssid], "status/wifi", signalState(network.strength), 24,
-        appearance().color(network.active ? ui::ColorRole::Accent : ui::ColorRole::TextPrimary),
-        [this, ssid = network.ssid](sk_sp<SkImage> image) {
-          if (const auto found = rows_.find(ssid); found != rows_.end() && found->second) {
-            found->second->setIcon(std::move(image));
-          }
-        });
+    row->setTrailing(network.active && actions_.details ? toolkit::Trailing::Chevron
+                                                        : toolkit::Trailing::None);
+    context_.images.symbol(icons_[network.ssid], "status/wifi", signalState(network.strength), 24,
+                           appearance().color(network.active ? toolkit::ColorRole::Accent
+                                                             : toolkit::ColorRole::TextPrimary),
+                           [this, ssid = network.ssid](sk_sp<SkImage> image) {
+                             if (const auto found = rows_.find(ssid);
+                                 found != rows_.end() && found->second) {
+                               found->second->setIcon(std::move(image));
+                             }
+                           });
   }
 }
 
@@ -150,4 +152,4 @@ void NetworkList::choose(const std::string& ssid) {
   context_.network.connect(ssid, context_.report("Could not connect to " + found->name));
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

@@ -16,11 +16,11 @@
 #include "Interface/Toolkit/ScreenStack.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 class Settings;
 
-class SettingsScreen : public ui::ListScreen {
+class SettingsScreen : public toolkit::ListScreen {
  public:
   SettingsScreen(Settings& settings, const std::string& title, bool root = false);
 
@@ -35,11 +35,11 @@ class SettingsScreen : public ui::ListScreen {
   void repopulate();
 
   // Rows.
-  ui::ListRow& row(const std::string& title, const std::string& subtitle = {});
-  ui::ListRow& link(const std::string& title, const std::string& subtitle,
-                    std::function<void()> open);
-  ui::ListRow& toggle(const std::string& title, bool on, std::function<void(bool)> change,
-                      const std::string& subtitle = {});
+  toolkit::ListRow& row(const std::string& title, const std::string& subtitle = {});
+  toolkit::ListRow& link(const std::string& title, const std::string& subtitle,
+                         std::function<void()> open);
+  toolkit::ListRow& toggle(const std::string& title, bool on, std::function<void(bool)> change,
+                           const std::string& subtitle = {});
   void section(const std::string& title);
   void note(const std::string& text);
   // A dialog that chooses one of the options.
@@ -54,7 +54,7 @@ class SettingsScreen : public ui::ListScreen {
   foundation::Source pending_;
 };
 
-class Settings final : public ui::View {
+class Settings final : public toolkit::View {
  public:
   using Factory = std::function<std::unique_ptr<SettingsScreen>(Settings&)>;
 
@@ -69,14 +69,14 @@ class Settings final : public ui::View {
   Context& context() { return context_; }
   float topInset() const { return topInset_; }
 
-  bool handleKey(const ui::KeyEvent& event) override;
+  bool handleKey(const toolkit::KeyEvent& event) override;
 
  private:
-  void show(ui::Transition transition);
+  void show(toolkit::Transition transition);
 
   Context& context_;
   float topInset_;
-  ui::ScreenStack* stack_ = nullptr;
+  toolkit::ScreenStack* stack_ = nullptr;
   std::vector<Factory> history_;
 };
 
@@ -92,4 +92,4 @@ Settings::Factory dateTimeScreen();
 Settings::Factory languageScreen();
 Settings::Factory aboutScreen();
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

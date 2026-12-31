@@ -11,18 +11,18 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 PowerMenu::PowerMenu(Available available, std::function<void(Action)> chosen,
                      std::function<void()> close)
     : close_(std::move(close)) {
-  card_ = &emplace<ui::Panel>(ui::ColorRole::Surface, 28.0F, ui::Insets::all(16));
-  auto& column = card_->emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
+  card_ = &emplace<toolkit::Panel>(toolkit::ColorRole::Surface, 28.0F, toolkit::Insets::all(16));
+  auto& column = card_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
   const auto add = [&column, &chosen](bool wanted, const char* title, Action action) {
     if (!wanted) {
       return;
     }
-    auto& button = column.emplace<ui::Button>(title, ui::ButtonStyle::Tonal);
+    auto& button = column.emplace<toolkit::Button>(title, toolkit::ButtonStyle::Tonal);
     button.setOnClick([chosen, action] {
       const auto call = chosen;
       call(action);
@@ -35,21 +35,21 @@ PowerMenu::PowerMenu(Available available, std::function<void(Action)> chosen,
   add(available.logOut, "Log out", Action::LogOut);
 }
 
-void PowerMenu::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
+void PowerMenu::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   SkPaint paint;
-  paint.setColor(appearance.color(ui::ColorRole::Scrim));
+  paint.setColor(appearance.color(toolkit::ColorRole::Scrim));
   canvas.drawRect(localBounds(), paint);
 }
 
-ui::EventResult PowerMenu::handle(const ui::TouchEvent& event) {
+toolkit::EventResult PowerMenu::handle(const toolkit::TouchEvent& event) {
   if (tap_.handle(event) && !card_->bounds().contains(event.position.x(), event.position.y())) {
     const auto close = close_;
     close();
   }
-  return ui::EventResult::Handled;
+  return toolkit::EventResult::Handled;
 }
 
-void PowerMenu::layoutChildren(const ui::Appearance& appearance) {
+void PowerMenu::layoutChildren(const toolkit::Appearance& appearance) {
   const float width = std::min(size().width() - 64, 280.0F);
   const SkSize wanted = card_->measure({width, size().height()}, appearance);
   card_->arrange(SkRect::MakeXYWH((size().width() - width) / 2,
@@ -57,4 +57,4 @@ void PowerMenu::layoutChildren(const ui::Appearance& appearance) {
                  appearance);
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

@@ -13,7 +13,7 @@
 #include "Services/Network/Network.h"
 #include "Services/Power/Power.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 struct Indicator {
   std::string symbol;     // such as status/wifi
@@ -37,4 +37,4 @@ std::string volumeState(const std::optional<services::VolumeState>& volume);
 // The state of status/brightness for a percentage.
 std::string brightnessState(int percent);
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

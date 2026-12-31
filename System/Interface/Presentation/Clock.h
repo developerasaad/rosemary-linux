@@ -13,7 +13,7 @@
 #include "Foundation/SignalConnection.h"
 #include "Foundation/UniqueFd.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // The local time, told at once, then at each new minute, and when the clock or
 // the time zone changes. A timer on the real time clock also fires on time after
@@ -39,4 +39,4 @@ class Clock {
   foundation::SignalConnection zoneChanged_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

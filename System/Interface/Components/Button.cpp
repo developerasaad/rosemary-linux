@@ -15,7 +15,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 void Button::setTitle(std::string title) {
   if (title != title_) {
     title_ = std::move(title);
@@ -108,4 +108,4 @@ void GlyphButton::paint(SkCanvas& canvas, const Appearance& appearance) const {
             appearance.color(ColorRole::TextPrimary));
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

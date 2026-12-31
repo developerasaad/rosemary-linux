@@ -18,9 +18,9 @@
 #include "Services/Authentication/Secret.h"
 #include "Services/Configuration/Setup/Setup.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
-class SetupAssistant final : public ui::View {
+class SetupAssistant final : public toolkit::View {
  public:
   using Finished = std::function<void(std::string user, auth::Secret password)>;
 
@@ -30,15 +30,15 @@ class SetupAssistant final : public ui::View {
  private:
   enum class Step { Language, Region, Network, Account, Applying };
 
-  void go(Step step, ui::Transition transition);
-  std::unique_ptr<ui::View> make(Step step);
-  std::unique_ptr<ui::ListScreen> frame(const std::string& title, std::function<void()> back);
+  void go(Step step, toolkit::Transition transition);
+  std::unique_ptr<toolkit::View> make(Step step);
+  std::unique_ptr<toolkit::ListScreen> frame(const std::string& title, std::function<void()> back);
   void apply(const std::string& password, const std::string& repeated);
 
   Context& context_;
   float topInset_;
   Finished finished_;
-  ui::ScreenStack* stack_ = nullptr;
+  toolkit::ScreenStack* stack_ = nullptr;
   setup::Request request_{.locale = "en_US.UTF-8", .timezone = "Etc/UTC"};
   std::string error_;
   bool busy_ = false;
@@ -46,4 +46,4 @@ class SetupAssistant final : public ui::View {
   std::jthread worker_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

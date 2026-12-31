@@ -7,7 +7,7 @@
 #include "Harness.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 class Layout : public SceneTest {};
@@ -58,4 +58,4 @@ TEST_F(Layout, AlignsOverlaidChildren) {
 }
 
 }  // namespace
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

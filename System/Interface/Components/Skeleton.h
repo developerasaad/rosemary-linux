@@ -6,7 +6,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // Stands in for list rows whose content is still being read. It does not move,
 // so that an idle screen is not repainted.
@@ -24,4 +24,4 @@ class Skeleton final : public View {
   int rows_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

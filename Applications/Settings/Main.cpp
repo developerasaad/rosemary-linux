@@ -21,7 +21,7 @@ namespace {
 using namespace veyrune;
 
 int run(const std::string& screen) {
-  screens::Settings* settings = nullptr;
+  interface::Settings* settings = nullptr;
   apps::Instance instance("org.veyrune.Settings", [&settings](const std::string& name) {
     if (settings && !name.empty()) {
       settings->open(name);
@@ -51,11 +51,11 @@ int run(const std::string& screen) {
     return 1;
   }
   icons::Loader loader(loop, std::move(resolver).value());
-  screens::Images images(loader);
+  interface::Images images(loader);
 
   auto root = std::make_unique<apps::Root>(loop);
   apps::Root* view = root.get();
-  screens::Context context{
+  interface::Context context{
       .loop = loop,
       .applications = applications,
       .network = network,
@@ -71,16 +71,16 @@ int run(const std::string& screen) {
       .dialogs = view->dialogs(),
       .images = images,
       .message = [view](const std::string& message) { view->showMessage(message); }};
-  settings = &view->setContent(std::make_unique<screens::Settings>(context, 0.0F));
+  settings = &view->setContent(std::make_unique<interface::Settings>(context, 0.0F));
 
   auto window =
-      ui::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
-                       {.appId = "org.veyrune.Settings", .title = "Settings"});
+      toolkit::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
+                            {.appId = "org.veyrune.Settings", .title = "Settings"});
   if (!window) {
     g_critical("%s", window.error().describe().c_str());
     return 1;
   }
-  ui::Window& shown = *window.value();
+  toolkit::Window& shown = *window.value();
   shown.setOnClose([&loop] { loop.quit(); });
   shown.setOnScale([&images](float scale) { images.setScale(scale); });
   const services::Subscription theme = preferences.changed().connect([&shown, &preferences] {

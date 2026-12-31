@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Interface/Toolkit/Theme/Appearance.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 SkColor Appearance::color(ColorRole role) const {
   switch (role) {
@@ -84,4 +84,4 @@ Appearance Appearance::darkGraphite() {
                      .keySpecial = SkColorSetRGB(0x2D, 0x30, 0x35)}};
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

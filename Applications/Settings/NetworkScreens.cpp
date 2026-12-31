@@ -15,7 +15,7 @@
 #include "Interface/Components/Network/NetworkList.h"
 #include "Interface/Components/TextField.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 using services::IpSettings;
@@ -59,7 +59,7 @@ class WifiScreen final : public SettingsScreen {
                 }});
     auto& add = row("Add network", "Join a hidden or new network");
     add.setOnClick([this] { settings_.push(addScreen({}, WifiSecurity::Wpa2)); });
-    add.setTrailing(ui::Trailing::Chevron);
+    add.setTrailing(toolkit::Trailing::Chevron);
     link("Saved networks", {}, [this] { settings_.push(savedScreen()); });
     auto& scan = row("Search again");
     scan.setOnClick([this] { context_.network.scan(context_.report("Search failed")); });
@@ -69,11 +69,11 @@ class WifiScreen final : public SettingsScreen {
   void update() override {
     const auto& state = context_.network.state();
     const bool on = state && state->wifiEnabled;
-    switch_->setTrailing(on ? ui::Trailing::SwitchOn : ui::Trailing::SwitchOff);
+    switch_->setTrailing(on ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
   }
 
  private:
-  ui::ListRow* switch_ = nullptr;
+  toolkit::ListRow* switch_ = nullptr;
 };
 
 class SavedScreen final : public SettingsScreen {
@@ -218,7 +218,7 @@ class IpScreen final : public SettingsScreen {
     });
     if (!ip.automatic) {
       field("Address, such as 192.168.1.20", ip.address);
-      auto& prefix = rows().emplace<ui::TextField>("Prefix length, such as 24");
+      auto& prefix = rows().emplace<toolkit::TextField>("Prefix length, such as 24");
       prefix.setText(std::to_string(ip.prefix));
       prefix.setOnChange([this](const std::string& text) {
         const bool digits = !text.empty() && text.size() <= 2 &&
@@ -229,7 +229,7 @@ class IpScreen final : public SettingsScreen {
     }
     field("DNS servers, separated by commas", ip.dns);
     note("Leave DNS empty to use the servers of the network.");
-    auto& save = rows().emplace<ui::Button>("Save", ui::ButtonStyle::Filled);
+    auto& save = rows().emplace<toolkit::Button>("Save", toolkit::ButtonStyle::Filled);
     save.setOnClick([this] {
       context_.network.configure(ssid_, profile_, context_.report("Could not save"));
       settings_.pop();
@@ -238,7 +238,7 @@ class IpScreen final : public SettingsScreen {
 
  private:
   void field(const char* placeholder, std::string& value) {
-    auto& added = rows().emplace<ui::TextField>(placeholder);
+    auto& added = rows().emplace<toolkit::TextField>(placeholder);
     added.setText(value);
     added.setOnChange([&value](const std::string& text) { value = text; });
   }
@@ -257,7 +257,7 @@ class AddScreen final : public SettingsScreen {
   }
 
   void populate() override {
-    auto& name = rows().emplace<ui::TextField>("Network name (SSID)");
+    auto& name = rows().emplace<toolkit::TextField>("Network name (SSID)");
     name.setText(network_.ssid);
     name.setOnChange([this](const std::string& text) { network_.ssid = text; });
     const auto security = static_cast<std::size_t>(network_.security);
@@ -277,19 +277,19 @@ class AddScreen final : public SettingsScreen {
                  repopulate();
                });
       });
-      auto& identity = rows().emplace<ui::TextField>("Identity");
+      auto& identity = rows().emplace<toolkit::TextField>("Identity");
       identity.setText(network_.identity);
       identity.setOnChange([this](const std::string& text) { network_.identity = text; });
     }
-    ui::TextField* password = nullptr;
+    toolkit::TextField* password = nullptr;
     if (network_.security != WifiSecurity::Open) {
-      password = &rows().emplace<ui::TextField>("Password", ui::TextFieldKind::Password);
+      password = &rows().emplace<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
     }
     toggle("Hidden network", network_.hidden, [this](bool on) {
       network_.hidden = on;
       repopulate();
     });
-    auto& save = rows().emplace<ui::Button>("Connect", ui::ButtonStyle::Filled);
+    auto& save = rows().emplace<toolkit::Button>("Connect", toolkit::ButtonStyle::Filled);
     save.setOnClick([this, password] {
       services::NewNetwork network = network_;
       network.password = password ? password->text() : std::string();
@@ -330,4 +330,4 @@ Settings::Factory wifiScreen() {
   return [](Settings& settings) { return std::make_unique<WifiScreen>(settings); };
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

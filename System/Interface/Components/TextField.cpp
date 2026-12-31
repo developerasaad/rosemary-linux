@@ -12,7 +12,7 @@
 #include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr float kPadding = 16;
@@ -287,4 +287,4 @@ Semantics TextField::semantics() const {
           .focused = isFocused()};
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

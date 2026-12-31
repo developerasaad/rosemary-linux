@@ -7,7 +7,7 @@
 
 #include "Interface/Toolkit/Typography/Text.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 void Label::setText(std::string text) {
   if (text != text_) {
     text_ = std::move(text);
@@ -50,4 +50,4 @@ void Label::paint(SkCanvas& canvas, const Appearance& appearance) const {
   shaped(appearance).paint(canvas, localBounds());
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

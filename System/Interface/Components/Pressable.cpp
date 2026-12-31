@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Interface/Components/Pressable.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 void Pressable::setPressed(bool pressed) {
   if (pressed == pressed_) {
     return;
@@ -39,4 +39,4 @@ EventResult Pressable::handle(const TouchEvent& event) {
   return EventResult::Handled;
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

@@ -13,7 +13,7 @@
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // The shared touch handling of the three.
 class DragView : public View {
@@ -152,4 +152,4 @@ class Swipeable : public DragView {
   foundation::Source dismissTask_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

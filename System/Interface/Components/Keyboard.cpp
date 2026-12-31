@@ -14,7 +14,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr int kRows = 4;
@@ -377,4 +377,4 @@ void Keyboard::collectSemantics(std::vector<SemanticNode>& nodes, SkPoint origin
   }
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

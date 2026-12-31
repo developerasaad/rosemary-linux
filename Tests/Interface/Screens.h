@@ -14,7 +14,7 @@
 #include "include/core/SkColor.h"
 #include "include/core/SkImage.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 struct Screen {
   std::string name;
@@ -28,4 +28,4 @@ sk_sp<SkImage> sampleIcon(SkColor color, int shape);
 
 std::vector<Screen> sampleScreens(const Appearance& appearance);
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

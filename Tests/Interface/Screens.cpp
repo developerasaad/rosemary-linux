@@ -23,7 +23,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkSurface.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 void addSpacer(View& parent) { parent.emplace<View>().setFlex(1); }
@@ -190,4 +190,4 @@ std::vector<Screen> sampleScreens(const Appearance& appearance) {
   return screens;
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

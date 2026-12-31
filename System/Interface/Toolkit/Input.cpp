@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr Millis kVelocityWindow{100};
@@ -177,4 +177,4 @@ std::optional<Millis> EdgeSwipeRecognizer::deadline() const {
   return anchorTime_ + options_.hold;
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

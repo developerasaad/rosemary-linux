@@ -8,12 +8,13 @@
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
-class BluetoothDevices final : public ui::Linear {
+class BluetoothDevices final : public toolkit::Linear {
  public:
-  explicit BluetoothDevices(Context& context) : ui::Linear(ui::Axis::Vertical), context_(context) {
+  explicit BluetoothDevices(Context& context)
+      : toolkit::Linear(toolkit::Axis::Vertical), context_(context) {
     subscription_ = context_.bluetooth.changed().connect([this] { refresh(); });
     refresh();
   }
@@ -29,7 +30,7 @@ class BluetoothDevices final : public ui::Linear {
           continue;
         }
         any = true;
-        auto& row = emplace<ui::ListRow>(device.name);
+        auto& row = emplace<toolkit::ListRow>(device.name);
         row.setSubtitle(device.connected ? "Connected" : "Paired");
         row.setSelected(device.connected);
         row.setOnClick([this, path = device.path, connected = device.connected] {
@@ -42,8 +43,8 @@ class BluetoothDevices final : public ui::Linear {
       }
     }
     if (!any) {
-      emplace<ui::Label>(state && !state->powered ? "Bluetooth is off" : "No paired devices",
-                         ui::TextRole::Label, ui::ColorRole::TextSecondary);
+      emplace<toolkit::Label>(state && !state->powered ? "Bluetooth is off" : "No paired devices",
+                              toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary);
     }
     requestLayout();
   }
@@ -54,13 +55,13 @@ class BluetoothDevices final : public ui::Linear {
 
 }  // namespace
 
-std::unique_ptr<ui::View> wifiContent(Context& context) {
+std::unique_ptr<toolkit::View> wifiContent(Context& context) {
   context.network.scan({});
   return std::make_unique<NetworkList>(context, NetworkList::Actions{});
 }
 
-std::unique_ptr<ui::View> bluetoothContent(Context& context) {
+std::unique_ptr<toolkit::View> bluetoothContent(Context& context) {
   return std::make_unique<BluetoothDevices>(context);
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

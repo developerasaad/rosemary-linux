@@ -9,7 +9,7 @@
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // The press handling of buttons, tiles and rows.
 class Pressable : public View {
@@ -35,4 +35,4 @@ class Pressable : public View {
   std::function<void()> clicked_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

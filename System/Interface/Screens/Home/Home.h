@@ -15,11 +15,11 @@
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // The application grid over the wallpaper: Settings, Terminal and the installed
 // graphical applications of the desktop entry standard.
-class Home final : public ui::View {
+class Home final : public toolkit::View {
  public:
   static constexpr int kColumns = 4;
   static constexpr float kRowHeight = 100;
@@ -32,7 +32,7 @@ class Home final : public ui::View {
   void refresh();
 
  protected:
-  void layoutChildren(const ui::Appearance& appearance) override;
+  void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
   struct Entry {
@@ -49,15 +49,15 @@ class Home final : public ui::View {
   float topInset_;
   std::function<void(const std::string&)> open_;
   std::vector<Entry> entries_;
-  ui::Carousel* carousel_ = nullptr;
-  ui::ScreenIndicator* dots_ = nullptr;
-  ui::Label* opening_ = nullptr;
-  ui::ProgressBar* progress_ = nullptr;
-  std::map<std::string, ui::Button*> tiles_;
+  toolkit::Carousel* carousel_ = nullptr;
+  toolkit::ScreenIndicator* dots_ = nullptr;
+  toolkit::Label* opening_ = nullptr;
+  toolkit::ProgressBar* progress_ = nullptr;
+  std::map<std::string, toolkit::Button*> tiles_;
   std::map<std::string, ImageSlot> icons_;
   int capacity_ = 0;
   bool outdated_ = true;
   services::Subscription subscription_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

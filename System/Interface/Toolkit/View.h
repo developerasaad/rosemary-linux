@@ -23,7 +23,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 using graphics::KeyEvent;
 using graphics::TextInputEvent;
@@ -206,4 +206,4 @@ class View {
   bool childAnimating_ = false;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

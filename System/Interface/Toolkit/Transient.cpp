@@ -6,7 +6,7 @@
 
 #include "Interface/Toolkit/Theme/Appearance.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 View& Transient::set(std::unique_ptr<View> content) {
   clearChildren();
@@ -76,4 +76,4 @@ void Transient::finishHiding() {
   }
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

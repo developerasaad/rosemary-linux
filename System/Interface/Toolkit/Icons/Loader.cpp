@@ -82,7 +82,7 @@ struct Loader::Impl {
   const Resolver resolver;
 
   // Used on the loop's thread only.
-  ui::ImageCache cache;
+  toolkit::ImageCache cache;
   std::map<std::string, Pending> pending;  // by key
   unsigned generation = 0;                 // of the cache
   bool closed = false;
@@ -170,6 +170,6 @@ void Loader::clear() {
   ++impl_->generation;
 }
 
-const ui::ImageCache& Loader::cache() const { return impl_->cache; }
+const toolkit::ImageCache& Loader::cache() const { return impl_->cache; }
 
 }  // namespace veyrune::icons

@@ -11,7 +11,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // A background with rounded corners, holding its children. An opaque panel takes
 // the touches on it, so that they do not reach what it covers.
@@ -33,4 +33,4 @@ class Panel : public Overlay {
   std::function<void()> tapped_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

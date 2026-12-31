@@ -13,7 +13,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // A quick setting that is on or off. A tap asks for the other state; the owner
 // shows the state that results with setChecked.
@@ -49,4 +49,4 @@ class ToggleTile : public Pressable {
   mutable TextBlock subtitleBlock_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

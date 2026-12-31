@@ -23,14 +23,14 @@ constexpr const char* kOpen = "open";
 }  // namespace
 
 Root::Root(foundation::MainLoop& loop) : loop_(loop) {
-  content_ = &emplace<ui::Overlay>();
-  message_ =
-      &emplace<ui::Panel>(ui::ColorRole::SurfaceRaised, 20.0F, ui::Insets::symmetric(16, 10));
-  messageText_ = &message_->emplace<ui::Label>("", ui::TextRole::Label);
+  content_ = &emplace<toolkit::Overlay>();
+  message_ = &emplace<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
+                                      toolkit::Insets::symmetric(16, 10));
+  messageText_ = &message_->emplace<toolkit::Label>("", toolkit::TextRole::Label);
   messageText_->setMaxLines(3);
-  messageText_->setAlignment(ui::TextAlignment::Center);
+  messageText_->setAlignment(toolkit::TextAlignment::Center);
   message_->setVisible(false);
-  dialogs_ = &emplace<ui::Dialogs>();
+  dialogs_ = &emplace<toolkit::Dialogs>();
 }
 
 void Root::showMessage(const std::string& message) {
@@ -40,7 +40,7 @@ void Root::showMessage(const std::string& message) {
   timer_ = loop_.after(kMessageTime, [this] { message_->setVisible(false); });
 }
 
-void Root::layoutChildren(const ui::Appearance& appearance) {
+void Root::layoutChildren(const toolkit::Appearance& appearance) {
   const SkRect all = localBounds();
   content_->arrange(all, appearance);
   dialogs_->arrange(all, appearance);
@@ -83,8 +83,8 @@ bool Instance::forward(const std::string& argument) {
   return true;
 }
 
-ui::Appearance appearanceFor(bool dark) {
-  return dark ? ui::Appearance::darkGraphite() : ui::Appearance::light();
+toolkit::Appearance appearanceFor(bool dark) {
+  return dark ? toolkit::Appearance::darkGraphite() : toolkit::Appearance::light();
 }
 
 }  // namespace veyrune::apps

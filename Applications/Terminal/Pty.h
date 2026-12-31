@@ -16,7 +16,7 @@
 #include "Foundation/Result.h"
 #include "Foundation/UniqueFd.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 class Pty {
  public:
@@ -49,4 +49,4 @@ class Pty {
   foundation::Source writeWatch_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

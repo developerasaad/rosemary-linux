@@ -5,13 +5,13 @@
 #include "Interface/Components/Context.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // The action that opening a notification invokes.
 inline constexpr const char* kDefaultAction = "default";
 
 // The notifications that are waiting, each dismissed or opened from its row.
-class NotificationList final : public ui::Linear {
+class NotificationList final : public toolkit::Linear {
  public:
   explicit NotificationList(Context& context);
 
@@ -22,4 +22,4 @@ class NotificationList final : public ui::Linear {
   services::Subscription subscription_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

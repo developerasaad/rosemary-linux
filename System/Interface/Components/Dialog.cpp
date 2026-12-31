@@ -18,7 +18,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr float kMargin = 20;
@@ -163,4 +163,4 @@ void Dialogs::layoutChildren(const Appearance& appearance) {
   }
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

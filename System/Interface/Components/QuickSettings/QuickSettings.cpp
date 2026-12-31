@@ -20,7 +20,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 // The drawer's corners lie above the top edge of the display, out of sight.
@@ -32,65 +32,67 @@ constexpr float kCoverage = 0.9F;
 }  // namespace
 
 QuickSettings::QuickSettings(Context& context, Actions actions,
-                             std::unique_ptr<ui::View> notifications)
+                             std::unique_ptr<toolkit::View> notifications)
     : context_(context), actions_(std::move(actions)) {
-  sheet_ = &emplace<ui::Panel>(ui::ColorRole::Surface, kCorner,
-                               ui::Insets{12, kCorner + StatusBar::kHeight, 12, 12});
-  auto& column = sheet_->emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
+  sheet_ = &emplace<toolkit::Panel>(toolkit::ColorRole::Surface, kCorner,
+                                    toolkit::Insets{12, kCorner + StatusBar::kHeight, 12, 12});
+  auto& column = sheet_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
 
-  auto& header = column.emplace<ui::Linear>(ui::Axis::Horizontal, 4.0F, ui::Insets{8, 0, 0, 0});
-  date_ = &header.emplace<ui::Label>("", ui::TextRole::Headline);
+  auto& header =
+      column.emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 4.0F, toolkit::Insets{8, 0, 0, 0});
+  date_ = &header.emplace<toolkit::Label>("", toolkit::TextRole::Headline);
   date_->setFlex(1);
-  date_->setAlign(ui::Align::Stretch, ui::Align::Center);
-  settingsButton_ = &header.emplace<ui::GlyphButton>(ui::Glyph::Settings, "Settings");
+  date_->setAlign(toolkit::Align::Stretch, toolkit::Align::Center);
+  settingsButton_ = &header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Settings, "Settings");
   settingsButton_->setOnClick([this] {
     const auto open = actions_.settings;
     open("");
   });
-  lockButton_ = &header.emplace<ui::GlyphButton>(ui::Glyph::Lock, "Lock");
+  lockButton_ = &header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Lock, "Lock");
   lockButton_->setOnClick([this] {
     const auto lock = actions_.lock;
     lock();
   });
-  header.emplace<ui::GlyphButton>(ui::Glyph::Power, "Power menu").setOnClick([this] {
+  header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Power, "Power menu").setOnClick([this] {
     const auto power = actions_.power;
     power();
   });
-  header.emplace<ui::GlyphButton>(ui::Glyph::Close, "Close").setOnClick([this] {
+  header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Close").setOnClick([this] {
     const auto close = actions_.close;
     close();
   });
 
-  auto& scroll = column.emplace<ui::ScrollView>();
+  auto& scroll = column.emplace<toolkit::ScrollView>();
   scroll.setFlex(1);
-  auto& content = scroll.setContent(std::make_unique<ui::Linear>(ui::Axis::Vertical, 10.0F));
+  auto& content =
+      scroll.setContent(std::make_unique<toolkit::Linear>(toolkit::Axis::Vertical, 10.0F));
 
-  auto& tiles = content.emplace<ui::Grid>(2, ui::Metrics{}.tileHeight, 8.0F);
-  wifi_ = &tiles.emplace<ui::ToggleTile>("Wi-Fi");
+  auto& tiles = content.emplace<toolkit::Grid>(2, toolkit::Metrics{}.tileHeight, 8.0F);
+  wifi_ = &tiles.emplace<toolkit::ToggleTile>("Wi-Fi");
   wifi_->setOnToggle(
       [this](bool on) { context_.network.setWifiEnabled(on, context_.report("Wi-Fi")); });
   wifi_->setOnDetails([this] { showDetail(Detail::Wifi); });
-  bluetooth_ = &tiles.emplace<ui::ToggleTile>("Bluetooth");
+  bluetooth_ = &tiles.emplace<toolkit::ToggleTile>("Bluetooth");
   bluetooth_->setOnToggle(
       [this](bool on) { context_.bluetooth.setPowered(on, context_.report("Bluetooth")); });
   bluetooth_->setOnDetails([this] { showDetail(Detail::Bluetooth); });
-  silent_ = &tiles.emplace<ui::ToggleTile>("Mute");
+  silent_ = &tiles.emplace<toolkit::ToggleTile>("Mute");
   silent_->setOnToggle([this](bool on) { context_.audio.setMuted(on, context_.report("Sound")); });
-  dark_ = &tiles.emplace<ui::ToggleTile>("Dark theme");
+  dark_ = &tiles.emplace<toolkit::ToggleTile>("Dark theme");
   dark_->setOnToggle([this](bool on) {
     services::PreferenceState state = context_.preferences.state();
     state.dark = on;
     context_.preferences.set(state);
   });
 
-  brightness_ = &content.emplace<ui::Slider>("Brightness");
+  brightness_ = &content.emplace<toolkit::Slider>("Brightness");
   brightness_->setOnChange([this](float value) {
     const int percent =
         std::max(services::kMinimumBrightnessPercent, static_cast<int>(std::lround(value * 100)));
     context_.backlight.setBrightness(percent, context_.report("Brightness"));
   });
   brightness_->setOnRelease([this] { refresh(); });
-  volume_ = &content.emplace<ui::Slider>("Volume");
+  volume_ = &content.emplace<toolkit::Slider>("Volume");
   volume_->setOnChange([this](float value) {
     context_.audio.setVolume(static_cast<double>(value), context_.report("Volume"));
   });
@@ -135,7 +137,7 @@ void QuickSettings::showDetail(Detail detail) {
 void QuickSettings::refresh() {
   const auto& appearance = this->appearance();
   const auto tint = [&appearance](bool on) {
-    return appearance.color(on ? ui::ColorRole::OnAccent : ui::ColorRole::TextPrimary);
+    return appearance.color(on ? toolkit::ColorRole::OnAccent : toolkit::ColorRole::TextPrimary);
   };
   const auto& network = context_.network.state();
   wifi_->setVisible(!network || network->wifiPresent);
@@ -198,21 +200,21 @@ void QuickSettings::refresh() {
   }
 }
 
-void QuickSettings::paint(SkCanvas& canvas, const ui::Appearance& appearance) const {
+void QuickSettings::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   SkPaint paint;
-  paint.setColor(appearance.color(ui::ColorRole::Scrim));
+  paint.setColor(appearance.color(toolkit::ColorRole::Scrim));
   canvas.drawRect(localBounds(), paint);
 }
 
-ui::EventResult QuickSettings::handle(const ui::TouchEvent& event) {
+toolkit::EventResult QuickSettings::handle(const toolkit::TouchEvent& event) {
   if (tap_.handle(event) && !sheet_->bounds().contains(event.position.x(), event.position.y())) {
     const auto close = actions_.close;
     close();
   }
-  return ui::EventResult::Handled;
+  return toolkit::EventResult::Handled;
 }
 
-void QuickSettings::layoutChildren(const ui::Appearance& appearance) {
+void QuickSettings::layoutChildren(const toolkit::Appearance& appearance) {
   // The drawer spans the display's width and hangs from its top edge.
   const float width = size().width();
   const float height = size().height() * kCoverage;
@@ -220,4 +222,4 @@ void QuickSettings::layoutChildren(const ui::Appearance& appearance) {
   sheet_->arrange(SkRect::MakeXYWH(0, -kCorner, width, height + kCorner), appearance);
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

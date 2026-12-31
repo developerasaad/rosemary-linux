@@ -11,7 +11,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // An image at a given size.
 class Icon : public View {
@@ -37,4 +37,4 @@ class Icon : public View {
 // Paints an image scaled to fit the box, keeping its shape.
 void drawImage(SkCanvas& canvas, const sk_sp<SkImage>& image, const SkRect& box);
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

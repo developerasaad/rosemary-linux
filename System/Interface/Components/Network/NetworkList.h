@@ -15,9 +15,9 @@
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Services/Network/Network.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
-class NetworkList final : public ui::Linear {
+class NetworkList final : public toolkit::Linear {
  public:
   struct Actions {
     // The connected network was chosen; empty to do nothing then.
@@ -35,11 +35,11 @@ class NetworkList final : public ui::Linear {
   Context& context_;
   Actions actions_;
   std::vector<std::string> shown_;
-  std::map<std::string, ui::ListRow*> rows_;
+  std::map<std::string, toolkit::ListRow*> rows_;
   std::map<std::string, ImageSlot> icons_;
   services::Subscription subscription_;
   bool gaveUp_ = false;
   foundation::Source deadline_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

@@ -7,7 +7,7 @@
 #include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 float widthOf(const Constraints& constraints) {
@@ -59,4 +59,4 @@ SkSize ProgressBar::onMeasure(const Constraints& constraints, const Appearance&)
   return {widthOf(constraints), 3};
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

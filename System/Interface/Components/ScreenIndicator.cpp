@@ -7,7 +7,7 @@
 
 #include "Interface/Toolkit/Shapes.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 void ScreenIndicator::setScreens(int current, int count) {
   if (current != current_ || count != count_) {
@@ -51,4 +51,4 @@ Semantics ScreenIndicator::semantics() const {
           .label = "Screen " + std::to_string(current_ + 1) + " of " + std::to_string(count_)};
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

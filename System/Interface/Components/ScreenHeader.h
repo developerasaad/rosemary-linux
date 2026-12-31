@@ -12,7 +12,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // The title of a screen, with a back control where there is a screen to return to.
 class ScreenHeader final : public Linear {
@@ -52,4 +52,4 @@ class ListScreen : public Panel {
   Linear* rows_ = nullptr;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

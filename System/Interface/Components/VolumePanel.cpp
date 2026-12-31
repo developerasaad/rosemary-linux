@@ -12,13 +12,14 @@
 #include "Interface/Components/Slider.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 VolumePanel::VolumePanel(Context& context)
-    : ui::Panel(ui::ColorRole::Surface, 24.0F, ui::Insets::all(12)), context_(context) {
-  auto& column = emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
-  title_ = &column.emplace<ui::Label>("Volume", ui::TextRole::Label);
-  slider_ = &column.emplace<ui::Slider>("Volume");
+    : toolkit::Panel(toolkit::ColorRole::Surface, 24.0F, toolkit::Insets::all(12)),
+      context_(context) {
+  auto& column = emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
+  title_ = &column.emplace<toolkit::Label>("Volume", toolkit::TextRole::Label);
+  slider_ = &column.emplace<toolkit::Slider>("Volume");
   slider_->setOnChange([this](float value) {
     context_.audio.setVolume(static_cast<double>(value), context_.report("Volume"));
   });
@@ -36,15 +37,15 @@ void VolumePanel::refresh() {
                       ? std::string("Muted")
                       : "Volume " + std::to_string(std::lround(volume->level * 100)) + "%");
   context_.images.symbol(icon_, "status/volume", volumeState(volume), 24,
-                         appearance().color(ui::ColorRole::TextPrimary),
+                         appearance().color(toolkit::ColorRole::TextPrimary),
                          [this](sk_sp<SkImage> image) { slider_->setIcon(std::move(image)); });
 }
 
-bool VolumePanel::intercept(const ui::TouchEvent&) {
+bool VolumePanel::intercept(const toolkit::TouchEvent&) {
   if (used_) {
     used_();
   }
   return false;
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

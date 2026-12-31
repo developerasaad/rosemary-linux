@@ -8,11 +8,11 @@
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 
 // Lock, sleep, restart, power off and log out. What each does, and whether it is
 // confirmed first, is the root's to decide.
-class PowerMenu final : public ui::View {
+class PowerMenu final : public toolkit::View {
  public:
   enum class Action { Lock, Suspend, Restart, PowerOff, LogOut };
   struct Available {
@@ -25,16 +25,16 @@ class PowerMenu final : public ui::View {
 
   PowerMenu(Available available, std::function<void(Action)> chosen, std::function<void()> close);
 
-  void paint(SkCanvas& canvas, const ui::Appearance& appearance) const override;
-  ui::EventResult handle(const ui::TouchEvent& event) override;
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
+  toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
 
  protected:
-  void layoutChildren(const ui::Appearance& appearance) override;
+  void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
-  ui::Panel* card_ = nullptr;
+  toolkit::Panel* card_ = nullptr;
   std::function<void()> close_;
-  ui::TapRecognizer tap_;
+  toolkit::TapRecognizer tap_;
 };
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

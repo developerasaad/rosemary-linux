@@ -17,7 +17,7 @@
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 class Interaction : public SceneTest {};
@@ -230,4 +230,4 @@ TEST_F(Interaction, AnimatesAPressAndThenStops) {
 }
 
 }  // namespace
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

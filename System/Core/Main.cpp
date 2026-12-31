@@ -25,7 +25,7 @@
 #include "Interface/Presentation.h"
 #include "Services/Configuration/Setup/Setup.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 // Of the device: the display's scale.
@@ -185,7 +185,7 @@ int run(bool greeter) {
 }
 
 }  // namespace
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface
 
 int main(int argc, char** argv) {
   const bool greeter = argc == 2 && std::strcmp(argv[1], "--greeter") == 0;
@@ -193,5 +193,5 @@ int main(int argc, char** argv) {
     g_printerr("usage: veyrune [--greeter]\n");
     return 2;
   }
-  return veyrune::screens::run(greeter);
+  return veyrune::interface::run(greeter);
 }

@@ -10,7 +10,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 class Label : public View {
  public:
@@ -41,4 +41,4 @@ class Label : public View {
   mutable TextBlock block_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

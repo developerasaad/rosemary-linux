@@ -25,7 +25,7 @@ class Loader {
 
   // The loop must outlive the loader.
   Loader(foundation::MainLoop& loop, Resolver resolver,
-         std::size_t budget = ui::ImageCache::kBytes);
+         std::size_t budget = toolkit::ImageCache::kBytes);
   Loader(const Loader&) = delete;
   Loader& operator=(const Loader&) = delete;
   // Waits for the image being decoded. No Done is called afterwards, so a Done
@@ -39,7 +39,7 @@ class Loader {
   // Forgets the cached images, as when applications were installed or removed.
   void clear();
 
-  const ui::ImageCache& cache() const;
+  const toolkit::ImageCache& cache() const;
 
  private:
   struct Impl;

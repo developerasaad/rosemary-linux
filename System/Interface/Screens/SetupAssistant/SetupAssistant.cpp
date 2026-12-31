@@ -16,19 +16,20 @@
 #include "Interface/Toolkit/View.h"
 #include "Services/Configuration/SystemSettings.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
-void text(ui::Linear& rows, const std::string& content, ui::ColorRole color) {
-  auto& panel = rows.emplace<ui::Panel>(std::nullopt, 0.0F, ui::Insets::symmetric(16, 8));
-  auto& label = panel.emplace<ui::Label>(content, ui::TextRole::Body, color);
+void text(toolkit::Linear& rows, const std::string& content, toolkit::ColorRole color) {
+  auto& panel = rows.emplace<toolkit::Panel>(std::nullopt, 0.0F, toolkit::Insets::symmetric(16, 8));
+  auto& label = panel.emplace<toolkit::Label>(content, toolkit::TextRole::Body, color);
   label.setMaxLines(5);
 }
 
-ui::Button& action(ui::Linear& rows, const std::string& title, std::function<void()> click,
-                   ui::ButtonStyle style = ui::ButtonStyle::Filled) {
-  auto& panel = rows.emplace<ui::Panel>(std::nullopt, 0.0F, ui::Insets::symmetric(16, 6));
-  ui::Button& button = panel.emplace<ui::Button>(title, style);
+toolkit::Button& action(toolkit::Linear& rows, const std::string& title,
+                        std::function<void()> click,
+                        toolkit::ButtonStyle style = toolkit::ButtonStyle::Filled) {
+  auto& panel = rows.emplace<toolkit::Panel>(std::nullopt, 0.0F, toolkit::Insets::symmetric(16, 6));
+  toolkit::Button& button = panel.emplace<toolkit::Button>(title, style);
   button.setOnClick(std::move(click));
   return button;
 }
@@ -37,93 +38,97 @@ ui::Button& action(ui::Linear& rows, const std::string& title, std::function<voi
 
 SetupAssistant::SetupAssistant(Context& context, float topInset, Finished finished)
     : context_(context), topInset_(topInset), finished_(std::move(finished)) {
-  stack_ = &emplace<ui::ScreenStack>();
-  go(Step::Language, ui::Transition::None);
+  stack_ = &emplace<toolkit::ScreenStack>();
+  go(Step::Language, toolkit::Transition::None);
 }
 
 SetupAssistant::~SetupAssistant() = default;
 
-void SetupAssistant::go(Step step, ui::Transition transition) {
+void SetupAssistant::go(Step step, toolkit::Transition transition) {
   if (auto* target = host()) {
     target->focus(nullptr);
   }
   stack_->show(make(step), transition);
 }
 
-std::unique_ptr<ui::ListScreen> SetupAssistant::frame(const std::string& title,
-                                                      std::function<void()> back) {
-  return std::make_unique<ui::ListScreen>(title, std::move(back), topInset_);
+std::unique_ptr<toolkit::ListScreen> SetupAssistant::frame(const std::string& title,
+                                                           std::function<void()> back) {
+  return std::make_unique<toolkit::ListScreen>(title, std::move(back), topInset_);
 }
 
-std::unique_ptr<ui::View> SetupAssistant::make(Step step) {
+std::unique_ptr<toolkit::View> SetupAssistant::make(Step step) {
   switch (step) {
     case Step::Language: {
       auto screen = frame("Welcome to Veyrune", {});
-      text(screen->top(), "Choose your language and region.", ui::ColorRole::TextSecondary);
+      text(screen->top(), "Choose your language and region.", toolkit::ColorRole::TextSecondary);
       action(screen->top(), "Continue with " + request_.locale,
-             [this] { go(Step::Region, ui::Transition::Forward); });
+             [this] { go(Step::Region, toolkit::Transition::Forward); });
       for (const std::string& locale : services::locales()) {
-        auto& row = screen->rows().emplace<ui::ListRow>(locale);
-        row.setTrailing(locale == request_.locale ? ui::Trailing::Check : ui::Trailing::None);
+        auto& row = screen->rows().emplace<toolkit::ListRow>(locale);
+        row.setTrailing(locale == request_.locale ? toolkit::Trailing::Check
+                                                  : toolkit::Trailing::None);
         row.setOnClick([this, locale] {
           request_.locale = locale;
-          go(Step::Region, ui::Transition::Forward);
+          go(Step::Region, toolkit::Transition::Forward);
         });
       }
       return screen;
     }
     case Step::Region: {
-      auto screen = frame("Time zone", [this] { go(Step::Language, ui::Transition::Back); });
-      text(screen->top(), "Where you are, for the clock.", ui::ColorRole::TextSecondary);
+      auto screen = frame("Time zone", [this] { go(Step::Language, toolkit::Transition::Back); });
+      text(screen->top(), "Where you are, for the clock.", toolkit::ColorRole::TextSecondary);
       action(screen->top(), "Continue with " + request_.timezone,
-             [this] { go(Step::Network, ui::Transition::Forward); });
+             [this] { go(Step::Network, toolkit::Transition::Forward); });
       for (const std::string& zone : services::timezones()) {
-        auto& row = screen->rows().emplace<ui::ListRow>(zone);
-        row.setTrailing(zone == request_.timezone ? ui::Trailing::Check : ui::Trailing::None);
+        auto& row = screen->rows().emplace<toolkit::ListRow>(zone);
+        row.setTrailing(zone == request_.timezone ? toolkit::Trailing::Check
+                                                  : toolkit::Trailing::None);
         row.setOnClick([this, zone] {
           request_.timezone = zone;
-          go(Step::Network, ui::Transition::Forward);
+          go(Step::Network, toolkit::Transition::Forward);
         });
       }
       return screen;
     }
     case Step::Network: {
-      auto screen = frame("Wi-Fi", [this] { go(Step::Region, ui::Transition::Back); });
+      auto screen = frame("Wi-Fi", [this] { go(Step::Region, toolkit::Transition::Back); });
       text(screen->top(), "Connect to a network, or skip and set up offline.",
-           ui::ColorRole::TextSecondary);
-      action(screen->top(), "Continue", [this] { go(Step::Account, ui::Transition::Forward); });
+           toolkit::ColorRole::TextSecondary);
+      action(screen->top(), "Continue",
+             [this] { go(Step::Account, toolkit::Transition::Forward); });
       context_.network.scan({});
       screen->rows().emplace<NetworkList>(context_, NetworkList::Actions{});
       return screen;
     }
     case Step::Account: {
       auto screen =
-          frame("Create your account", [this] { go(Step::Network, ui::Transition::Back); });
-      ui::Linear& rows = screen->rows();
+          frame("Create your account", [this] { go(Step::Network, toolkit::Transition::Back); });
+      toolkit::Linear& rows = screen->rows();
       if (!error_.empty()) {
-        text(rows, error_, ui::ColorRole::Accent);
+        text(rows, error_, toolkit::ColorRole::Accent);
       }
-      auto& fields =
-          rows.emplace<ui::Linear>(ui::Axis::Vertical, 10.0F, ui::Insets::symmetric(16, 4));
-      auto& name = fields.emplace<ui::TextField>("Your name");
+      auto& fields = rows.emplace<toolkit::Linear>(toolkit::Axis::Vertical, 10.0F,
+                                                   toolkit::Insets::symmetric(16, 4));
+      auto& name = fields.emplace<toolkit::TextField>("Your name");
       name.setText(request_.fullName);
       name.setOnChange([this](const std::string& value) { request_.fullName = value; });
-      auto& user = fields.emplace<ui::TextField>("User name (lowercase)");
+      auto& user = fields.emplace<toolkit::TextField>("User name (lowercase)");
       user.setText(request_.username);
       user.setOnChange([this](const std::string& value) { request_.username = value; });
-      auto& password = fields.emplace<ui::TextField>("Password", ui::TextFieldKind::Password);
+      auto& password =
+          fields.emplace<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
       auto& repeated =
-          fields.emplace<ui::TextField>("Repeat password", ui::TextFieldKind::Password);
-      auto& create = fields.emplace<ui::Button>("Finish setup", ui::ButtonStyle::Filled);
+          fields.emplace<toolkit::TextField>("Repeat password", toolkit::TextFieldKind::Password);
+      auto& create = fields.emplace<toolkit::Button>("Finish setup", toolkit::ButtonStyle::Filled);
       create.setOnClick([this, &password, &repeated] { apply(password.text(), repeated.text()); });
       return screen;
     }
     case Step::Applying: {
       auto screen = frame("Setting up", {});
-      screen->top().emplace<ui::ProgressBar>();
+      screen->top().emplace<toolkit::ProgressBar>();
       text(screen->rows(),
            "Creating your account and preparing the language. This can take a minute.",
-           ui::ColorRole::TextSecondary);
+           toolkit::ColorRole::TextSecondary);
       return screen;
     }
   }
@@ -150,12 +155,12 @@ void SetupAssistant::apply(const std::string& password, const std::string& repea
   }
   if (!error_.empty()) {
     // Shown at the top of the account screen; the passwords are typed again.
-    go(Step::Account, ui::Transition::None);
+    go(Step::Account, toolkit::Transition::None);
     return;
   }
   busy_ = true;
   // The fields go with the screen, which wipes them.
-  go(Step::Applying, ui::Transition::Forward);
+  go(Step::Applying, toolkit::Transition::Forward);
   worker_ = std::jthread([this, request = request_, secret = std::move(secret),
                           loop = &context_.loop, alive = std::weak_ptr<bool>(alive_)]() mutable {
     const std::string failure = setup::apply(request, secret);
@@ -167,7 +172,7 @@ void SetupAssistant::apply(const std::string& password, const std::string& repea
       busy_ = false;
       if (!failure.empty()) {
         error_ = failure;
-        go(Step::Account, ui::Transition::Back);
+        go(Step::Account, toolkit::Transition::Back);
         return;
       }
       const auto finished = finished_;
@@ -176,4 +181,4 @@ void SetupAssistant::apply(const std::string& password, const std::string& repea
   });
 }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

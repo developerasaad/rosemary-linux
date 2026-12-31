@@ -15,7 +15,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // What a list row shows at its end.
 enum class Trailing { None, Chevron, SwitchOff, SwitchOn, Check };
@@ -72,4 +72,4 @@ class List : public ScrollView {
   Linear* rows_;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

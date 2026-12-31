@@ -11,7 +11,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 enum class Glyph { Close, Back, Chevron, Check, Lock, Keyboard, Plus, Refresh, Power, Settings };
 
@@ -24,4 +24,4 @@ void drawGlyph(SkCanvas& canvas, Glyph glyph, const SkRect& box, SkColor color);
 // An on or off switch filling box.
 void drawSwitch(SkCanvas& canvas, const SkRect& box, bool on, const Appearance& appearance);
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

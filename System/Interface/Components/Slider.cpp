@@ -16,7 +16,7 @@
 #include "include/core/SkPaint.h"
 #include "include/core/SkRefCnt.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr float kPadding = 16;
@@ -93,4 +93,4 @@ Semantics Slider::semantics() const {
   return {.role = Role::Slider, .label = label_, .value = std::to_string(percent) + " %"};
 }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

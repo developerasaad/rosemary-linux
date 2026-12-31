@@ -13,7 +13,7 @@
 #include "Services/Configuration/Setup/Setup.h"
 #include "Services/Configuration/SystemInfo.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 class SecurityScreen final : public SettingsScreen {
@@ -94,8 +94,8 @@ class TimezoneScreen final : public SettingsScreen {
     const auto& system = context_.system.state();
     for (const std::string& zone : services::timezones()) {
       auto& choice = row(zone);
-      choice.setTrailing(system && system->timezone == zone ? ui::Trailing::Check
-                                                            : ui::Trailing::None);
+      choice.setTrailing(system && system->timezone == zone ? toolkit::Trailing::Check
+                                                            : toolkit::Trailing::None);
       choice.setOnClick([this, zone] {
         context_.system.setTimezone(zone, context_.report("Time zone"));
         settings_.pop();
@@ -122,8 +122,8 @@ class LanguageScreen final : public SettingsScreen {
     }
     for (const std::string& locale : available) {
       auto& choice = row(locale);
-      choice.setTrailing(system && system->locale == locale ? ui::Trailing::Check
-                                                            : ui::Trailing::None);
+      choice.setTrailing(system && system->locale == locale ? toolkit::Trailing::Check
+                                                            : toolkit::Trailing::None);
       choice.setOnClick(
           [this, locale] { context_.system.setLocale(locale, context_.report("Language")); });
     }
@@ -155,4 +155,4 @@ Settings::Factory dateTimeScreen() { return make<DateTimeScreen>(); }
 Settings::Factory languageScreen() { return make<LanguageScreen>(); }
 Settings::Factory aboutScreen() { return make<AboutScreen>(); }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

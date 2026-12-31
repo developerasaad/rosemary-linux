@@ -18,7 +18,7 @@
 #include "Services/Configuration/SystemInfo.h"
 #include "Services/Mapping.h"
 
-namespace veyrune::screens {
+namespace veyrune::interface {
 namespace {
 
 std::string fixed(double value, const char* unit) {
@@ -69,7 +69,7 @@ class PairScreen final : public SettingsScreen {
   explicit PairScreen(Settings& settings) : SettingsScreen(settings, "Pair new device") {
     watch(context_.bluetooth.changed());
     context_.bluetooth.setDiscovering(true, context_.report("Search failed"));
-    top().emplace<ui::ProgressBar>();
+    top().emplace<toolkit::ProgressBar>();
   }
 
   ~PairScreen() override { context_.bluetooth.setDiscovering(false, {}); }
@@ -154,7 +154,7 @@ class DisplayScreen final : public SettingsScreen {
   void populate() override {
     if (const auto& brightness = context_.backlight.state()) {
       section("Brightness");
-      auto& slider = rows().emplace<ui::Slider>("Brightness");
+      auto& slider = rows().emplace<toolkit::Slider>("Brightness");
       slider.setValue(static_cast<float>(brightness->percent) / 100);
       slider.setOnChange([this](float value) {
         const int percent = std::max(services::kMinimumBrightnessPercent,
@@ -170,9 +170,9 @@ class DisplayScreen final : public SettingsScreen {
       context_.preferences.set(next);
     });
     const auto wallpaper = static_cast<std::size_t>(state.wallpaper);
-    link("Wallpaper", ui::kWallpaperNames.at(wallpaper), [this, state, wallpaper] {
-      choose("Wallpaper", {ui::kWallpaperNames.begin(), ui::kWallpaperNames.end()}, wallpaper,
-             [this, state](std::size_t chosen) {
+    link("Wallpaper", toolkit::kWallpaperNames.at(wallpaper), [this, state, wallpaper] {
+      choose("Wallpaper", {toolkit::kWallpaperNames.begin(), toolkit::kWallpaperNames.end()},
+             wallpaper, [this, state](std::size_t chosen) {
                auto next = state;
                next.wallpaper = static_cast<int>(chosen);
                context_.preferences.set(next);
@@ -213,7 +213,7 @@ class SoundScreen final : public SettingsScreen {
       return;
     }
     section("Volume");
-    output_ = &rows().emplace<ui::Slider>("Volume");
+    output_ = &rows().emplace<toolkit::Slider>("Volume");
     output_->setValue(static_cast<float>(volume->level));
     output_->setOnChange([this](float value) {
       context_.audio.setVolume(static_cast<double>(value), context_.report("Volume"));
@@ -224,14 +224,14 @@ class SoundScreen final : public SettingsScreen {
       section("Play sound on");
       for (const services::OutputPort& port : context_.audio.ports()) {
         auto& choice = row(port.description);
-        choice.setTrailing(port.active ? ui::Trailing::Check : ui::Trailing::None);
+        choice.setTrailing(port.active ? toolkit::Trailing::Check : toolkit::Trailing::None);
         choice.setOnClick(
             [this, name = port.name] { context_.audio.setPort(name, context_.report("Output")); });
       }
     }
     if (const auto& microphone = context_.audio.input()) {
       section("Microphone");
-      input_ = &rows().emplace<ui::Slider>("Microphone level");
+      input_ = &rows().emplace<toolkit::Slider>("Microphone level");
       input_->setValue(static_cast<float>(microphone->level));
       input_->setOnChange([this](float value) {
         context_.audio.setInputVolume(static_cast<double>(value), context_.report("Microphone"));
@@ -271,8 +271,8 @@ class SoundScreen final : public SettingsScreen {
     return result;
   }
 
-  ui::Slider* output_ = nullptr;
-  ui::Slider* input_ = nullptr;
+  toolkit::Slider* output_ = nullptr;
+  toolkit::Slider* input_ = nullptr;
   std::string shape_;
 };
 
@@ -367,4 +367,4 @@ Settings::Factory soundScreen() { return make<SoundScreen>(); }
 Settings::Factory notificationsScreen() { return make<NotificationsScreen>(); }
 Settings::Factory batteryScreen() { return make<BatteryScreen>(); }
 
-}  // namespace veyrune::screens
+}  // namespace veyrune::interface

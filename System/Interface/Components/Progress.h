@@ -6,7 +6,7 @@
 
 class SkCanvas;
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 
 // A thin bar for an operation of unknown length, animated while it is shown.
 class ProgressBar final : public View {
@@ -29,4 +29,4 @@ class ProgressBar final : public View {
   bool active_ = true;
 };
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

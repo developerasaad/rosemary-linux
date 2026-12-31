@@ -39,7 +39,7 @@
 #include "viewporter-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 using namespace std::chrono_literals;
@@ -945,4 +945,4 @@ void Window::copy(std::string text) {
 
 void Window::paste(std::function<void(std::string)> done) { impl_->receive(std::move(done)); }
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit

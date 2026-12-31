@@ -18,7 +18,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
-namespace veyrune::ui {
+namespace veyrune::toolkit {
 namespace {
 
 constexpr float kPadding = 16;
@@ -154,4 +154,4 @@ Semantics ListRow::semantics() const {
 
 List::List() : rows_(&setContent(std::make_unique<Linear>(Axis::Vertical))) {}
 
-}  // namespace veyrune::ui
+}  // namespace veyrune::toolkit
