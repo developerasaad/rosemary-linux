@@ -122,6 +122,12 @@ void SceneLayer::damage(const SkIRect& local) {
   }
 }
 
+void SceneLayer::release() {
+  wlr_scene_buffer_set_buffer(node, nullptr);
+  buffers = server.layerRenderer->createBuffers();
+  dirty.setRect(SkIRect::MakeSize(bounds_.size()));
+}
+
 void SceneLayer::requestFrame() {
   frameRequested = true;
   server.scheduleFrame();
@@ -546,8 +552,9 @@ void Compositor::Impl::interfaceBound() {
   windowsChanged();
   backdropStrength = 0;
   iconsAcknowledged = 0;
-  stage->announceIcons();
   channel->sendReady();
+  // After ready, as the interface has its home screen only then.
+  stage->announceIcons();
 }
 
 Application* Compositor::Impl::applicationFor(const std::string& appId) {

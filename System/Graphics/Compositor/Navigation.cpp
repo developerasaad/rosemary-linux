@@ -145,7 +145,7 @@ void Compositor::Impl::setFront(Front value) {
     for (const std::uint64_t id : stage->ids()) {
       const bool moving =
           id == active && (value == Front::Application || from == Front::Application);
-      if (id == Stage::kSplash || moving) {
+      if (id == Stage::kSplash || id == Stage::kLeaving || moving) {
         continue;
       }
       Pose gone = stage->pose(id).value_or(fullPose());
@@ -267,7 +267,8 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
     }
   }
   if (from == Front::Home && stage->has(window.id)) {
-    stage->linkIcon(window.id, iconOf(window.appId()));
+    // By what the item draws: a launched window may go by another name.
+    stage->linkIcon(window.id, iconOf(stage->application(window.id)));
   }
   setFront(Front::Application);
   if (stage->has(window.id)) {
@@ -418,6 +419,13 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId,
   // The splash grows from the tile at once, before the program has started; one
   // of the same application that was on its way back turns round where it is.
   if (front != Front::Application) {
+    // Another application's splash, still on its way home, goes on there.
+    if (const std::string leaving = stage->application(Stage::kSplash);
+        !leaving.empty() && leaving != appId) {
+      stage->rename(Stage::kSplash, Stage::kLeaving);
+      stage->animate(Stage::kLeaving, homePose(leaving), kHomeSpring,
+                     [this] { arriveHome(Stage::kLeaving); });
+    }
     const Pose start = stage->application(Stage::kSplash) == appId
                            ? stage->pose(Stage::kSplash).value_or(tilePose(appId))
                            : tilePose(appId);
@@ -694,7 +702,7 @@ void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
   }
   // Back to where it was.
   for (const std::uint64_t id : stage->ids()) {
-    if (id == Stage::kSplash) {
+    if (id == Stage::kSplash || id == Stage::kLeaving) {
       continue;
     }
     Pose target = fullPose();

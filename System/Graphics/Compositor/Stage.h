@@ -41,6 +41,8 @@ class Stage final : public Content {
  public:
   // The item of a launch that has no window yet.
   static constexpr std::uint64_t kSplash = ~std::uint64_t{0};
+  // A splash that another launch's took the place of, on its way home.
+  static constexpr std::uint64_t kLeaving = kSplash - 1;
 
   struct Source {
     // Draws a window into rect, cropping its height to it.
@@ -92,8 +94,11 @@ class Stage final : public Content {
   void freeze(std::uint64_t id, SkISize size);
   // Their pixels were on a GPU that was reset.
   void forgetSnapshots();
-  // Makes the splash item that of its window, at the same pose.
-  void adopt(std::uint64_t window);
+  // Gives an item another id, at the same pose and on the same course; one that
+  // had it goes. The item forgets what it was to call once it arrived.
+  void rename(std::uint64_t from, std::uint64_t to);
+  // Makes the splash item that of its window.
+  void adopt(std::uint64_t window) { rename(kSplash, window); }
   void remove(std::uint64_t id);
   void clear();
   void raise(std::uint64_t id);

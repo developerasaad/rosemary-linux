@@ -411,6 +411,8 @@ class SceneLayer {
   bool visible() const { return visible_; }
   void damage(const SkIRect& local);
   void requestFrame();
+  // Forgets what was painted: the buffers go, and new ones are painted anew.
+  void release();
   Content& content() { return content_; }
 
   Compositor::Impl& server;

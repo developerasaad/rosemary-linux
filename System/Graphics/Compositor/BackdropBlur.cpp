@@ -36,6 +36,9 @@ void BackdropBlur::update(float strength, bool shown) {
   layer_->setVisible(wanted > 0);
   if (wanted <= 0) {
     // Nothing is kept of what was behind.
+    if (changed) {
+      layer_->release();
+    }
     forget();
     return;
   }

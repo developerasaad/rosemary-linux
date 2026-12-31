@@ -140,18 +140,17 @@ void Stage::forgetSnapshots() {
   changed();
 }
 
-void Stage::adopt(std::uint64_t window) {
-  const auto found = items_.find(kSplash);
-  if (found == items_.end()) {
+void Stage::rename(std::uint64_t from, std::uint64_t to) {
+  if (!items_.contains(from) || from == to) {
     return;
   }
-  remove(window);
-  auto node = items_.extract(kSplash);
+  remove(to);
+  auto node = items_.extract(from);
+  node.key() = to;
   node.mapped().handover = 0;
-  node.key() = window;
   node.mapped().done = nullptr;
   items_.insert(std::move(node));
-  std::replace(order_.begin(), order_.end(), kSplash, window);
+  std::replace(order_.begin(), order_.end(), from, to);
   changed();
 }
 
