@@ -40,7 +40,7 @@ as_user() {
 }
 start() { # [veyrune arguments...]
   rm -f -- "$run"/wayland-* "$run/control"
-  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 \
+  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 \
     VEYRUNE_SCREENCOPY=1 VEYRUNE_CONTROL="$run/control" GREETD_SOCK="$run/no-greetd" \
     dbus-run-session /usr/libexec/veyrune/veyrune "$@" >>"$log" 2>&1 &
   pid=$!

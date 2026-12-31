@@ -61,6 +61,12 @@ authentication helper, `polkitd` 126.
 The images are assembled from the current Debian 13 archive, which is not pinned.
 Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 
+## Device facts
+
+| Fact | Source |
+|---|---|
+| Camera opening of rosemary: `M 0,0 H -37 V 93 H 37 V 0 H 0 Z`, from the top centre, in pixels | `config_mainBuiltInDisplayCutout` in [crdroidandroid/android_device_xiaomi_rosemary](https://github.com/crdroidandroid/android_device_xiaomi_rosemary) at `6f09880a274d` and [RedmiNote10S/android_device_redmi_rosemary](https://github.com/RedmiNote10S/android_device_redmi_rosemary) at `7cf3d8e2e71f`, both Apache-2.0. Not measured on the phone |
+
 ## Reused code
 
 | Source | Used as | Licence |

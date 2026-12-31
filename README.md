@@ -66,9 +66,8 @@ is complete. A system that already has an account is not set up again.
 
 - The login screen to session handoff still shows a gap: the greeter's session
   outlives the user's session start by about ten seconds (`Documentation/Hardware.md`).
-- The camera opening is not measured, so no device sets it; the status bar leaves the
-  whole display free until it is.
-- Wi-Fi details still open inside QuickSettings, not in a dialog.
+- The camera opening comes from the phone's Android device trees and has not been
+  checked on the panel.
 - Settings and Terminal are not yet separate processes.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in
   English.

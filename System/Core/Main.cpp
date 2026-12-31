@@ -45,27 +45,30 @@ float displayScale() {
   return scale > 0 ? std::clamp(static_cast<float>(scale), 1.0F, 4.0F) : 1.0F;
 }
 
-// Of the device: the opening of the display, such as a camera, in logical pixels.
-// Written as "x,y,width,height" under [display] cutout. A device whose opening is not
-// measured names none, and the bar leaves the whole display free.
-SkIRect displayCutout() {
-  SkIRect opening = SkIRect::MakeEmpty();
-  GKeyFile* file = g_key_file_new();
-  if (g_key_file_load_from_file(file, kDeviceConfig, G_KEY_FILE_NONE, nullptr)) {
-    if (gchar* text = g_key_file_get_string(file, "display", "cutout", nullptr)) {
-      int x = 0;
-      int y = 0;
-      int width = 0;
-      int height = 0;
-      if (std::sscanf(text, "%d,%d,%d,%d", &x, &y, &width, &height) == 4 && width > 0 &&
-          height > 0) {
-        opening = SkIRect::MakeXYWH(x, y, width, height);
-      }
-      g_free(text);
+// Of the device: the opening of the display, such as a camera, in panel pixels, as
+// "x,y,width,height". A device without one, or not measured, names none.
+constexpr const char* kDisplayConfig = "/etc/veyrune/display.ini";
+
+SkIRect displayOpening() {
+  std::string text;
+  const foundation::Handle<GKeyFile, g_key_file_unref> file(g_key_file_new());
+  if (const char* forced = g_getenv("VEYRUNE_CUTOUT")) {
+    text = forced;
+  } else if (g_key_file_load_from_file(file.get(), kDisplayConfig, G_KEY_FILE_NONE, nullptr)) {
+    if (gchar* value = g_key_file_get_string(file.get(), "display", "cutout", nullptr)) {
+      text = value;
+      g_free(value);
     }
   }
-  g_key_file_unref(file);
-  return opening;
+  int x = 0;
+  int y = 0;
+  int width = 0;
+  int height = 0;
+  if (std::sscanf(text.c_str(), "%d,%d,%d,%d", &x, &y, &width, &height) == 4 && width > 0 &&
+      height > 0) {
+    return SkIRect::MakeXYWH(x, y, width, height);
+  }
+  return SkIRect::MakeEmpty();
 }
 
 // The test control: lines written to the named pipe of VEYRUNE_CONTROL drive the
@@ -142,7 +145,7 @@ int run(bool greeter) {
   Presentation::Options options;
   options.scale = displayScale();
   options.applications = bundledApplications();
-  options.opening = displayCutout();
+  options.opening = displayOpening();
   if (greeter) {
     const char* socket = g_getenv("GREETD_SOCK");
     if (!socket) {

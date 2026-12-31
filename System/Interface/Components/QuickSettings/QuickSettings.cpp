@@ -9,6 +9,7 @@
 #include "Interface/Components/Indicators.h"
 #include "Interface/Components/QuickSettings/NetworkContent.h"
 #include "Interface/Components/Scrolling.h"
+#include "Interface/Components/StatusBar.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Services/Mapping.h"
 #include "include/core/SkCanvas.h"
@@ -28,8 +29,8 @@ constexpr float kCoverage = 0.9F;
 QuickSettings::QuickSettings(Context& context, Actions actions,
                              std::unique_ptr<ui::View> notifications)
     : context_(context), actions_(std::move(actions)) {
-  sheet_ =
-      &emplace<ui::Panel>(ui::ColorRole::Surface, kCorner, ui::Insets{12, kCorner + 12, 12, 12});
+  sheet_ = &emplace<ui::Panel>(ui::ColorRole::Surface, kCorner,
+                               ui::Insets{12, kCorner + StatusBar::kHeight, 12, 12});
   auto& column = sheet_->emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
 
   auto& header = column.emplace<ui::Linear>(ui::Axis::Horizontal, 4.0F, ui::Insets{8, 0, 0, 0});

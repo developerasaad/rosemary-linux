@@ -182,7 +182,7 @@ void Presentation::createViews() {
   auto status = std::make_unique<StatusBar>(*context_);
   status_ = status.get();
   status_->setOnOpen([this] { openQuickSettings(); });
-  status_->setOpening(options_.opening);
+  status_->setOpening(graphics::DisplayGeometry::logicalOpening(options_.opening, options_.scale));
   barsLayer_ = std::make_unique<ui::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
                                                appearance, std::move(status));
 
@@ -204,7 +204,8 @@ void Presentation::createViews() {
   auto lockStatus = std::make_unique<StatusBar>(*context_);
   lockStatus_ = lockStatus.get();
   lockStatus_->setOnOpen([this] { openQuickSettings(); });
-  lockStatus_->setOpening(options_.opening);
+  lockStatus_->setOpening(
+      graphics::DisplayGeometry::logicalOpening(options_.opening, options_.scale));
   lock_->setStatus(std::move(lockStatus));
   lock_->setOnSubmit([this](auth::Secret secret) { unlockRequested(std::move(secret)); });
   lock_->setOnRevealed([this] { updateKeyboard(); });
@@ -286,24 +287,25 @@ void Presentation::outputChanged(SkISize size, float scale) {
   updateOverlay();
 }
 
+graphics::DisplayGeometry Presentation::geometry() const {
+  return {.size = size_,
+          .opening = graphics::DisplayGeometry::logicalOpening(options_.opening, options_.scale),
+          .barHeight = static_cast<int>(kStatusHeight),
+          .headerHeight = static_cast<int>(ApplicationHeader::kHeight)};
+}
+
 void Presentation::arrange() {
   if (size_.isEmpty()) {
     return;
   }
-  const int width = size_.width();
-  const int height = size_.height();
+  const graphics::DisplayGeometry display = geometry();
   const int keyboard = keyboardShown_ ? static_cast<int>(KeyboardPanel::kHeight) : 0;
-  const auto status = static_cast<int>(kStatusHeight);
-  const auto header = static_cast<int>(ApplicationHeader::kHeight);
-  screenLayer_->layer().setBounds(SkIRect::MakeXYWH(0, 0, width, height - keyboard));
-  barsLayer_->layer().setBounds(SkIRect::MakeXYWH(0, 0, width, status));
-  headerLayer_->layer().setBounds(SkIRect::MakeXYWH(0, status, width, header));
-  overlayLayer_->layer().setBounds(SkIRect::MakeXYWH(0, 0, width, height - keyboard));
-  keyboardLayer_->layer().setBounds(
-      SkIRect::MakeXYWH(0, height - static_cast<int>(KeyboardPanel::kHeight), width,
-                        static_cast<int>(KeyboardPanel::kHeight)));
-  compositor_->setWindowArea(
-      SkIRect::MakeXYWH(0, status + header, width, height - status - header - keyboard));
+  screenLayer_->layer().setBounds(display.screen(keyboard));
+  barsLayer_->layer().setBounds(display.statusBar());
+  headerLayer_->layer().setBounds(display.header());
+  overlayLayer_->layer().setBounds(display.screen(keyboard));
+  keyboardLayer_->layer().setBounds(display.keyboard(static_cast<int>(KeyboardPanel::kHeight)));
+  compositor_->setWindowArea(display.application(keyboard));
 }
 
 void Presentation::updateKeyboard() {

@@ -18,6 +18,7 @@
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
 #include "Graphics/Compositor/Compositor.h"
+#include "Graphics/DisplayGeometry.h"
 #include "Interface/Components/ApplicationHeader.h"
 #include "Interface/Presentation/Applications.h"
 #include "Interface/Presentation/Clock.h"
@@ -41,8 +42,8 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
     float scale = 1;
     // The applications the root opens; the composition root provides them.
     Applications applications = {};
-    // The part of the display that the status bar leaves free, such as a camera
-    // opening, in logical pixels. Empty when the display has none.
+    // The opening of the display, such as a camera, in panel pixels. Empty when the
+    // display has none.
     SkIRect opening = SkIRect::MakeEmpty();
   };
 
@@ -91,6 +92,7 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   void animateWindow();
 
   // Layout of the layers, and the keyboard.
+  graphics::DisplayGeometry geometry() const;
   void arrange();
   void updateKeyboard();
   void updateOverlay();
