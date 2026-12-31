@@ -25,6 +25,7 @@ struct Toplevel {
   wlr_xdg_toplevel_decoration_v1* decoration = nullptr;
   // Set for a window that draws behind the system bars.
   wl_resource* safeArea = nullptr;
+  bool replace = false;  // placed again on its next commit
   // The colours of its top and bottom edges, and the strips that continue them
   // above and below it.
   std::optional<SkColor> topColor;

@@ -278,10 +278,6 @@ void Surface::Impl::destroyRole() {
     frameCallback = nullptr;
   }
   releaseEgl();
-  if (safeArea) {
-    veyrune_safe_area_v1_destroy(safeArea);
-    safeArea = nullptr;
-  }
   if (toplevel) {
     xdg_toplevel_destroy(toplevel);
     toplevel = nullptr;
@@ -289,6 +285,11 @@ void Surface::Impl::destroyRole() {
   if (shellSurface) {
     xdg_surface_destroy(shellSurface);
     shellSurface = nullptr;
+  }
+  // After the window, which keeps its place while it closes.
+  if (safeArea) {
+    veyrune_safe_area_v1_destroy(safeArea);
+    safeArea = nullptr;
   }
   if (layerSurface) {
     zwlr_layer_surface_v1_destroy(layerSurface);

@@ -112,11 +112,12 @@ bool Compositor::Impl::addSafeArea(wlr_surface* surface, wl_resource* resource) 
 
 void Compositor::Impl::removeSafeArea(std::uint32_t id, wl_resource* resource) {
   Toplevel* window = find(id);
-  if (!window || window->safeArea != resource || stopping) {
+  if (!window || window->safeArea != resource) {
     return;
   }
   window->safeArea = nullptr;
-  place(*window);
+  // Placed on its next commit: a window on its way out stays where it is.
+  window->replace = !stopping;
 }
 
 SkIRect Compositor::Impl::screenRect() const { return SkIRect::MakeSize(logicalSize()); }

@@ -145,8 +145,9 @@ toolkit::EventResult StatusBar::handle(const toolkit::TouchEvent& event) {
   const State state = drag_.handle(event);
   if (state == State::Dragging) {
     if (before != State::Dragging && pull_.begin) {
-      const float middle =
-          opening_.isEmpty() ? size().width() / 2 : static_cast<float>(opening_.centerX());
+      const float middle = opening_.isEmpty()
+                               ? size().width() / 2
+                               : static_cast<float>(opening_.left() + opening_.right()) / 2;
       pull_.begin(pressedAt_ < middle);
     }
     if (pull_.move) {

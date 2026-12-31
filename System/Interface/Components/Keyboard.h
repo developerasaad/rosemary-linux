@@ -21,6 +21,11 @@ namespace veyrune::toolkit {
 // bar and what Enter shows.
 enum class KeyboardPurpose { Text, Password, Email, Url };
 
+struct KeyboardOptions {
+  // The rail of computer keys and the chevron that puts the keyboard away.
+  bool shortcuts = false;
+};
+
 // The on-screen keyboard, for the built-in screens and for applications: a row of
 // numbers above letters or symbols. It types every printable ASCII character.
 //
@@ -40,10 +45,7 @@ class Keyboard : public View {
   // Once: the next key only. Locked: every key until tapped again.
   enum class Latch { Off, Once, Locked };
 
-  struct Options {
-    // The rail of computer keys and the chevron that puts the keyboard away.
-    bool shortcuts = false;
-  };
+  using Options = KeyboardOptions;
 
   static constexpr int kRows = 5;
   static constexpr float kPadding = 6;

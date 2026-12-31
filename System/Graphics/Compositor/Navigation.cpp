@@ -257,6 +257,8 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
   active = window.id;
   if (window.revealed) {
     requestSample(window);
+    // From the colours it already has, at once.
+    updateBarTones();
   }
   if (animate && window.revealed && !stage->has(window.id)) {
     if (from == Front::Home) {

@@ -428,7 +428,8 @@ void Compositor::Impl::cancelTouches() {
 void Compositor::Impl::forwardTap(int id, SkPoint point, std::uint32_t time) {
   double x = 0;
   double y = 0;
-  wlr_scene_node* found = wlr_scene_node_at(&keyboardTree->node, point.x(), point.y(), &x, &y);
+  wlr_scene_node* found = wlr_scene_node_at(&keyboardTree->node, static_cast<double>(point.x()),
+                                            static_cast<double>(point.y()), &x, &y);
   wlr_scene_surface* shown =
       found && found->type == WLR_SCENE_NODE_BUFFER
           ? wlr_scene_surface_try_from_buffer(wlr_scene_buffer_from_node(found))

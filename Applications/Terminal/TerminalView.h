@@ -83,6 +83,7 @@ class TerminalView final : public toolkit::View {
   VTermPos cursor_ = {0, 0};
   bool cursorVisible_ = true;
   bool typing_ = false;  // the terminal was tapped
+  bool keepSelection_ = false;
 
   toolkit::LongPressRecognizer longPress_;
   foundation::Source longPressTimer_;

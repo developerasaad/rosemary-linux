@@ -236,7 +236,12 @@ bool TerminalView::handleKey(const toolkit::KeyEvent& event) {
     return true;
   }
 
-  const auto modifier = static_cast<VTermModifier>((event.shift ? VTERM_MOD_SHIFT : 0) |
+  // Shift changes nothing that Enter, Backspace or Escape send, unless Ctrl is
+  // held too: libvterm would send sequences that shells do not read.
+  const bool plain =
+      !event.control && (event.keysym == XKB_KEY_Return || event.keysym == XKB_KEY_KP_Enter ||
+                         event.keysym == XKB_KEY_BackSpace || event.keysym == XKB_KEY_Escape);
+  const auto modifier = static_cast<VTermModifier>((event.shift && !plain ? VTERM_MOD_SHIFT : 0) |
                                                    (event.alt ? VTERM_MOD_ALT : 0) |
                                                    (event.control ? VTERM_MOD_CTRL : 0));
   int code = VTERM_KEY_NONE;
@@ -469,7 +474,11 @@ toolkit::EventResult TerminalView::handle(const toolkit::TouchEvent& event) {
   longPressTimer_.reset();
   if (event.phase == toolkit::TouchPhase::Up && !selecting_ &&
       state != toolkit::DragRecognizer::State::Finished) {
-    selection_.reset();
+    // The first tap after selecting keeps the selection, as it opens the
+    // keyboard whose keys copy it.
+    if (!std::exchange(keepSelection_, false)) {
+      selection_.reset();
+    }
     // A tap on the terminal asks for the keyboard, as on a text field.
     typing_ = true;
     if (auto* target = host()) {
@@ -478,11 +487,7 @@ toolkit::EventResult TerminalView::handle(const toolkit::TouchEvent& event) {
     invalidate();
   }
   if (event.phase == toolkit::TouchPhase::Up && selecting_) {
-    // The keyboard has the keys that copy a selection.
-    typing_ = true;
-    if (auto* target = host()) {
-      target->focus(this);
-    }
+    keepSelection_ = true;
   }
   selecting_ = false;
   return toolkit::EventResult::Handled;

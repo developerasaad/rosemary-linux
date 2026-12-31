@@ -292,6 +292,8 @@ void Compositor::Impl::place(Toplevel& window) {
   wlr_scene_node_set_position(&window.tree->node,
                               area.x() + std::max(0, (area.width() - geometry.width) / 2),
                               area.y() + std::max(0, (area.height() - geometry.height) / 2));
+  // A window that became a dialog loses the strips it had.
+  updateStrips(window);
 }
 
 void Compositor::Impl::placeAll() {
@@ -448,7 +450,7 @@ void Compositor::Impl::addToplevel(wlr_xdg_toplevel* handle) {
       configureNew(*window);
       return;
     }
-    if (window->handle->parent && window->mapped) {
+    if ((window->handle->parent && window->mapped) || std::exchange(window->replace, false)) {
       place(*window);
     }
     checkReveal(*window);
@@ -550,6 +552,9 @@ void Compositor::Impl::addX11(wlr_xwayland_surface* surface) {
     window->commit.connect(shown->events.commit, [this, window](void*) {
       if (stage->has(window->id)) {
         stage->repaint();
+      }
+      if (window->revealed && window->id == active) {
+        requestSample(*window);
       }
     });
   });

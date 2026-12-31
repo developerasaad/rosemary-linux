@@ -28,7 +28,7 @@ struct TouchEvent {
 
 struct KeyEvent {
   std::uint32_t keysym = 0;
-  std::string text;  // UTF-8 that the key types, empty for other keys
+  std::string text = {};  // UTF-8 that the key types, empty for other keys
   bool pressed = false;
   bool control = false;
   bool shift = false;

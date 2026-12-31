@@ -41,12 +41,12 @@ void Compositor::Impl::addLayerSurface(wlr_layer_surface_v1* handle) {
     handle->output = wlr_output_layout_get_center_output(outputLayout);
   }
   const bool keyboard = handle->namespace_ == kKeyboard;
-  const bool navigation = handle->namespace_ == kNavigation;
-  const auto treeOf = [this, keyboard, navigation](zwlr_layer_shell_v1_layer layer) {
+  const bool indicator = handle->namespace_ == kNavigation;
+  const auto treeOf = [this, keyboard, indicator](zwlr_layer_shell_v1_layer layer) {
     if (keyboard) {
       return keyboardTree;
     }
-    if (navigation) {
+    if (indicator) {
       return navigationTree;
     }
     switch (layer) {

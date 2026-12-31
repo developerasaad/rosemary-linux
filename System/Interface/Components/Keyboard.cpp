@@ -28,7 +28,7 @@ constexpr std::chrono::milliseconds kRepeatInterval{60};
 // A second tap on a modifier within this locks it.
 constexpr std::chrono::milliseconds kDoubleTap{300};
 // A rail key held this long is pressed; before, the finger may scroll the rail.
-constexpr std::chrono::milliseconds kRailHold{150};
+constexpr std::chrono::milliseconds kRailHold{300};
 // How long the highlight of a released key takes to fade.
 constexpr float kGlowSeconds = 0.12F;
 constexpr float kPressedShade = 0.18F;
@@ -72,12 +72,12 @@ constexpr RailSpec plainKey(const char* label, const char* name, std::uint32_t k
 }
 
 constexpr std::array<RailSpec, 27> kRailKeys = {{
-    plainKey("Esc", "Escape", XKB_KEY_Escape),
-    plainKey("Tab", "Tab", XKB_KEY_Tab),
     modifierKey("Ctrl", Modifier::Control),
     modifierKey("Alt", Modifier::Alt),
     modifierKey("Shift", Modifier::Shift),
     modifierKey("Super", Modifier::Super),
+    plainKey("Esc", "Escape", XKB_KEY_Escape),
+    plainKey("Tab", "Tab", XKB_KEY_Tab),
     plainKey("\u2190", "Left", XKB_KEY_Left),
     plainKey("\u2193", "Down", XKB_KEY_Down),
     plainKey("\u2191", "Up", XKB_KEY_Up),
@@ -222,9 +222,13 @@ class Keyboard::RailKey final : public View {
       });
       invalidate();
     } else if (finger_ == event.id && event.phase != TouchPhase::Motion) {
-      release(event.phase == TouchPhase::Up, event.time);
+      // Lifted elsewhere, it was not tapped.
+      release(event.phase == TouchPhase::Up &&
+                  localBounds().contains(event.position.x(), event.position.y()),
+              event.time);
     }
-    return EventResult::Handled;
+    // A pressed key is the finger's: the rail no longer scrolls under it.
+    return held_ && finger_ == event.id ? EventResult::Captured : EventResult::Handled;
   }
 
   // Forgets its finger; the keyboard has let go of whatever it pressed.
@@ -430,7 +434,12 @@ std::string Keyboard::name(const Key& key) const {
 
 void Keyboard::showLayer(KeyLayer layer) {
   layer_ = layer;
-  // The keys under any finger change with it, a held Backspace included.
+  // The keys under any finger change with it, a held Backspace or Shift included.
+  for (const Press& each : presses_) {
+    if (keys_[static_cast<std::size_t>(each.key)].action == Action::Shift) {
+      releaseModifier(Modifier::Shift);
+    }
+  }
   presses_.clear();
   glows_.clear();
   repeat_.reset();

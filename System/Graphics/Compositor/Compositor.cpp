@@ -557,6 +557,8 @@ void Compositor::Impl::interfaceBound() {
   channel->sendReady();
   // After ready, as the interface has its home screen only then.
   stage->announceIcons();
+  barTones = {0, 0};
+  updateBarTones();
 }
 
 Application* Compositor::Impl::applicationFor(const std::string& appId) {
