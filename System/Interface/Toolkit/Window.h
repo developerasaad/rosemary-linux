@@ -32,7 +32,7 @@ class Window {
   Window& operator=(const Window&) = delete;
 
   Scene& scene();
-  // The compositor asks the window to close, or its connection ended.
+  // The compositor asks the window to close. A lost connection quits the loop.
   void setOnClose(std::function<void()> callback);
   // The scale of the display, now and as it changes.
   void setOnScale(std::function<void(float)> callback);

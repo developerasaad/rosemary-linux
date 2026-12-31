@@ -225,9 +225,8 @@ struct Window::Impl final : SceneOutput {
     Impl* impl = reinterpret_cast<DisplaySource*>(base)->impl;
     if (wl_display_dispatch_pending(impl->display) < 0 ||
         wl_display_get_error(impl->display) != 0) {
-      if (impl->closed) {
-        impl->closed();
-      }
+      // Without the compositor there is no window, and nobody to ask.
+      impl->loop.quit();
       return G_SOURCE_REMOVE;
     }
     return G_SOURCE_CONTINUE;

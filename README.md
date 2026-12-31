@@ -23,7 +23,7 @@ Redmi Note 10S (`rosemary`). No Android userspace.
 | `System/Interface/Components/` | generic controls, and the system components (status bar, application header, QuickSettings, notifications) |
 | `System/Interface/Screens/` | the complete experiences: Home, LockScreen, SetupAssistant |
 | `System/Interface/Presentation.*` | the root presentation: layers, overlays, navigation and transitions |
-| `Applications/` | first-party applications, Settings and Terminal |
+| `Applications/` | first-party applications, Settings and Terminal, and what they share |
 | `Resources/` | pin of the Vetrio release |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
 | `Build/` | build scripts run by GitHub Actions |
@@ -49,9 +49,11 @@ as the user. That one process is the compositor, the core and the interface:
 - Applications are maximized below the status bar and an application header,
   which holds the title, the keyboard control and the close control. There is no
   application switcher and no system gesture.
-- Settings and Terminal are first-party applications in `Applications/`. They are
-  still built into the same process; running them as separate Wayland clients is
-  not done yet.
+- Settings and Terminal are first-party applications in `Applications/`, each a
+  Wayland client in a process of its own. They link the Toolkit, the Components
+  and the services, not the compositor or the system's interface. Only the
+  system's process holds the password and pairing agents and serves
+  notifications; Settings lists them through `org.veyrune.Notifications1`.
 
 Locking is the compositor's own state: while locked, applications are neither
 shown nor given input. If the process ends, so does the session, and `greetd`
@@ -68,7 +70,6 @@ is complete. A system that already has an account is not set up again.
   outlives the user's session start by about ten seconds (`Documentation/Hardware.md`).
 - The camera opening comes from the phone's Android device trees and has not been
   checked on the panel.
-- Settings and Terminal are not yet separate processes.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in
   English.
 - Bluetooth pairing, brightness control and audio routing are unverified on the
