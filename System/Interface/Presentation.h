@@ -77,6 +77,8 @@ class Presentation {
   // The status bar that the shade is pulled from.
   std::unique_ptr<StatusBar> makePullableStatusBar(bool restricted);
   std::array<StatusBar*, 4> statusBars() const;
+  // Those that exist, the others null.
+  std::array<toolkit::Surface*, 6> surfaces() const;
   void connectLink();
   void connectServices();
 

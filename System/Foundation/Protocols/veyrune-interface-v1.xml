@@ -107,6 +107,12 @@ SPDX-License-Identifier: BSD-3-Clause
       <arg name="line" type="string"/>
     </event>
 
+    <event name="redraw">
+      <description summary="draw every surface again">
+        The graphics were reset and what was on the screen is lost.
+      </description>
+    </event>
+
     <event name="ready">
       <description summary="the state sent on bind is complete"/>
     </event>

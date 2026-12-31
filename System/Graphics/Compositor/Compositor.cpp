@@ -388,6 +388,13 @@ void Compositor::Impl::recoverRenderer() {
     layer->damage(SkIRect::MakeSize(layer->bounds().size()));
   }
   watchRenderer();
+  // The clients' buffers went with the old renderer: they are asked to draw.
+  channel->sendRedraw();
+  for (const auto& window : toplevels) {
+    if (window->mapped && window->handle) {
+      wlr_xdg_surface_schedule_configure(window->handle->base);
+    }
+  }
   scheduleFrame();
 }
 

@@ -105,6 +105,11 @@ struct CompositorLink::Listener {
       self(data)->events_.control(line);
     }
   }
+  static void redraw(void* data, veyrune_interface_v1*) {
+    if (self(data)->events_.redraw) {
+      self(data)->events_.redraw();
+    }
+  }
   static void ready(void* data, veyrune_interface_v1*) {
     if (self(data)->events_.ready) {
       self(data)->events_.ready();
@@ -129,6 +134,7 @@ const veyrune_interface_v1_listener CompositorLink::Listener::kListener = {
     .back = back,
     .message = message,
     .control = control,
+    .redraw = redraw,
     .ready = ready,
 };
 

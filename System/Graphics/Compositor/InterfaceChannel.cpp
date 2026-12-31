@@ -358,6 +358,12 @@ void InterfaceChannel::sendControl(const std::string& line) {
   }
 }
 
+void InterfaceChannel::sendRedraw() {
+  if (resource_) {
+    veyrune_interface_v1_send_redraw(resource_);
+  }
+}
+
 void InterfaceChannel::sendReady() {
   if (resource_) {
     veyrune_interface_v1_send_ready(resource_);

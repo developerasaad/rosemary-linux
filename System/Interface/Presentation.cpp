@@ -281,6 +281,11 @@ std::unique_ptr<StatusBar> Presentation::makeStatusBar() {
   return status;
 }
 
+std::array<toolkit::Surface*, 6> Presentation::surfaces() const {
+  return {screen_.get(),  status_.get(),   navigation_.get(),
+          overlay_.get(), keyboard_.get(), lockSurface_.get()};
+}
+
 std::array<StatusBar*, 4> Presentation::statusBars() const {
   return {session_.status, session_.shadeStatus, lockPanels_.status, lockPanels_.shadeStatus};
 }
@@ -343,6 +348,14 @@ void Presentation::connectLink() {
        .back = [this] { closeTop(); },
        .message = [this](const std::string& message) { showMessage(message); },
        .control = [this](const std::string& line) { control(line); },
+       .redraw =
+           [this] {
+             for (toolkit::Surface* surface : surfaces()) {
+               if (surface) {
+                 surface->redraw();
+               }
+             }
+           },
        .ready =
            [this] {
              ready_ = true;
@@ -946,8 +959,7 @@ void Presentation::applyPreferences() {
     refreshLockNotifications();
   }
   if (changed) {
-    for (toolkit::Surface* surface : {screen_.get(), status_.get(), navigation_.get(),
-                                      overlay_.get(), keyboard_.get(), lockSurface_.get()}) {
+    for (toolkit::Surface* surface : surfaces()) {
       if (surface) {
         surface->scene().setAppearance(appearance_);
       }

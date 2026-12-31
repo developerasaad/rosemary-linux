@@ -54,6 +54,7 @@ class CompositorLink {
     std::function<void(std::string)> message;
     std::function<void(std::string)> control;
     std::function<void()> ready;
+    std::function<void()> redraw;
   };
 
   CompositorLink() = default;

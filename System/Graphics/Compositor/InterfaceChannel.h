@@ -76,6 +76,7 @@ class InterfaceChannel {
   void sendMessage(const std::string& message);
   void sendControl(const std::string& line);
   void sendReady();
+  void sendRedraw();
 
  private:
   struct Requests;
