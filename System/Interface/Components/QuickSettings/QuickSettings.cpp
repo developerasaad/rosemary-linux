@@ -342,6 +342,10 @@ void QuickSettings::refresh() {
   torch_->setVisible(torch.has_value());
   torch_->setChecked(torch && torch->on);
   torch_->setSubtitle(torch && torch->on ? "On" : "Off");
+  if (torch) {
+    context_.images.symbol(torchIcon_, "status/flashlight", "", 24, tint(torch->on),
+                           [this](sk_sp<SkImage> image) { torch_->setIcon(std::move(image)); });
+  }
 
   const auto& volume = context_.audio.state();
   silent_->setVisible(volume.has_value());

@@ -201,6 +201,7 @@ TEST(Resolver, HasEverySymbolOfTheShell) {
       {"status/bluetooth", {"", "on", "off", "connected", "unavailable"}},
       {"status/volume", {"", "muted", "zero", "low", "medium", "high", "unavailable"}},
       {"status/brightness", {"", "low", "medium", "high"}},
+      {"status/flashlight", {""}},
       {"action/power", {""}},
       {"action/restart", {""}},
       {"action/lock", {""}},

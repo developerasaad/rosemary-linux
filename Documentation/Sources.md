@@ -17,7 +17,7 @@ file in the last column holds the pin; change both together.
 | [bindgen-cli](https://github.com/rust-lang/rust-bindgen) | 0.72.1 | BSD-3-Clause | `Toolchain/Kernel.lock` |
 | Debian 13 arm64 build roots, [snapshot.debian.org](https://snapshot.debian.org) | `20261229T000000Z` | per package, in `/usr/share/doc/PACKAGE/copyright` | `Toolchain/Sysroots/Trixie.lock` |
 | [Skia](https://skia.googlesource.com/skia), `chrome/m159` | `9512aca3e71f1f5b9d8148e3936b43e7213d3c91` | BSD-3-Clause | `Build/Dependencies/Skia/Source.lock` |
-| [Vetrio](https://github.com/developerasaad/Vetrio) release `v3.0.9`, checked by SHA-256 | 3.0.9 | Vetrio Community License 1.0 (non-commercial); notices in the `veyrune-vetrio` package | `Resources/Vetrio.lock` |
+| [Vetrio](https://github.com/developerasaad/Vetrio) release `v3.0.10`, checked by SHA-256 | 3.0.10 | Vetrio Community License 1.0 (non-commercial); notices in the `veyrune-vetrio` package | `Resources/Icons/Vetrio.lock` |
 | [actions/checkout](https://github.com/actions/checkout) | `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/cache](https://github.com/actions/cache) | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` (v6.1.0) | MIT | `.github/workflows/veyrune.yml` |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact) | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2) | MIT | `.github/workflows/veyrune.yml` |

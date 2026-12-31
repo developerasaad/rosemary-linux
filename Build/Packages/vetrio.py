@@ -24,7 +24,7 @@ GENERIC_ID = "document/executable"
 # Status and action symbols of the shell, drawn in a colour of its choice.
 SYMBOLS = (
     "action/lock", "action/power", "action/restart", "status/battery", "status/bluetooth",
-    "status/brightness", "status/volume", "status/wifi",
+    "status/brightness", "status/flashlight", "status/volume", "status/wifi",
 )
 # Raster sizes. Where an appearance has none of the largest, its vector file is
 # taken too: that is every small optical size and most dark appearances.

@@ -4,7 +4,7 @@
 # The pinned Vetrio release that veyrune-vetrio takes its icons from. The icons
 # stay under the Vetrio Community License, which the package carries.
 # shellcheck shell=bash
-VETRIO_VERSION=3.0.9
-VETRIO_ARCHIVE=Vetrio-3.0.9-assets.zip
-VETRIO_URL=https://github.com/developerasaad/Vetrio/releases/download/v3.0.9/Vetrio-3.0.9-assets.zip
-VETRIO_SHA256=b9330339966d15feac2164da7203e82b71a1a75b94a61f8c32e1971b7bc6df4e
+VETRIO_VERSION=3.0.10
+VETRIO_ARCHIVE=Vetrio-3.0.10-assets.zip
+VETRIO_URL=https://github.com/developerasaad/Vetrio/releases/download/v3.0.10/Vetrio-3.0.10-assets.zip
+VETRIO_SHA256=53ec12fc47ec0154c0493c1aa22908938bcc20d4683942cb745b4af8445bfade

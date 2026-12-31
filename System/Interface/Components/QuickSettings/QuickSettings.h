@@ -103,6 +103,7 @@ class QuickSettings final : public toolkit::View {
   toolkit::Slider* volume_ = nullptr;
   ImageSlot wifiIcon_;
   ImageSlot bluetoothIcon_;
+  ImageSlot torchIcon_;
   ImageSlot silentIcon_;
   ImageSlot brightnessIcon_;
   ImageSlot volumeIcon_;

@@ -44,7 +44,8 @@ struct PackagedIcon {
 };
 
 // A symbol of the shell, drawn in one colour. The packaged ones are
-// status/{wifi,battery,bluetooth,volume,brightness} with their Vetrio states and
+// status/{wifi,battery,bluetooth,volume,brightness} with their Vetrio states,
+// status/flashlight and
 // action/{power,restart,lock}. Warning parts keep Vetrio's colours.
 struct SymbolIcon {
   std::string id = {};     // such as status/wifi
