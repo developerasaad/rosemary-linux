@@ -187,6 +187,9 @@ void QuickSettings::setLocked(bool locked) {
 
 void QuickSettings::settle(float stage, bool animated, float velocity) {
   const bool wasOpen = open();
+  // Whatever a finger pulled, the shade now goes where it is told.
+  pulled_.reset();
+  drag_.reset();
   if (stage > kClosed) {
     appear();
   }
@@ -209,6 +212,14 @@ void QuickSettings::settle(float stage, bool animated, float velocity) {
   vanishIfClosed();
   if (open() != wasOpen) {
     notify();
+  }
+}
+
+void QuickSettings::follow(const toolkit::TouchEvent& event) {
+  // Another finger does not take over a pull.
+  if (drag_.state() != toolkit::DragRecognizer::State::Dragging) {
+    drag_.reset();
+    drag_.handle(event);
   }
 }
 
@@ -431,8 +442,7 @@ toolkit::EventResult QuickSettings::handle(const toolkit::TouchEvent& event) {
   }
   // A drag on the sheet's empty parts or on the scrim moves the shade.
   if (event.phase == toolkit::TouchPhase::Down) {
-    drag_.reset();
-    drag_.handle(event);
+    follow(event);
     return toolkit::EventResult::Handled;
   }
   if (!drag_.follows(event.id)) {
@@ -449,14 +459,15 @@ toolkit::EventResult QuickSettings::handle(const toolkit::TouchEvent& event) {
   }
   if (state == toolkit::DragRecognizer::State::Finished) {
     endPull(drag_.velocity());
+  } else if (event.phase == toolkit::TouchPhase::Cancel && pulled_) {
+    endPull(0);
   }
   return toolkit::EventResult::Handled;
 }
 
 bool QuickSettings::intercept(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Down) {
-    drag_.reset();
-    drag_.handle(event);
+    follow(event);
     return false;
   }
   // Drags that start on the tiles or above move the shade; those lower down

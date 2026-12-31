@@ -222,6 +222,21 @@ void Scene::textInputChanged(View& view) {
   }
 }
 
+void Scene::cancelTouches(const View& view) {
+  std::vector<int> held;
+  for (const Touch& entry : touches_) {
+    for (const View* each = entry.target; each; each = each->parent()) {
+      if (each == &view) {
+        held.push_back(entry.id);
+        break;
+      }
+    }
+  }
+  for (const int id : held) {
+    touch({TouchPhase::Cancel, id, {0, 0}, {}});
+  }
+}
+
 void Scene::forget(View& view) {
   std::erase_if(touches_, [&view](const Touch& entry) { return entry.target == &view; });
   if (focus_ == &view) {

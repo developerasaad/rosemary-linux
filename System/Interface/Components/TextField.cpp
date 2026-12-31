@@ -153,7 +153,7 @@ void TextField::changed() {
 }
 
 void TextField::insert(const std::string& text) {
-  if (text.empty() || text_.size() + text.size() > kMaxBytes) {
+  if (readOnly_ || text.empty() || text_.size() + text.size() > kMaxBytes) {
     return;
   }
   error_.clear();
@@ -163,7 +163,7 @@ void TextField::insert(const std::string& text) {
 }
 
 void TextField::erase(std::size_t from, std::size_t to) {
-  if (from < to) {
+  if (!readOnly_ && from < to) {
     text_.erase(from, to - from);
     cursor_ = from;
     changed();

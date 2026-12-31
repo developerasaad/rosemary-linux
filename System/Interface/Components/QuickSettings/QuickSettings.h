@@ -84,6 +84,8 @@ class QuickSettings final : public toolkit::View {
   void refresh();
   // Makes the sheet part of the screen, and takes it off once it is pulled away.
   void appear();
+  // Watches a finger that may pull the shade.
+  void follow(const toolkit::TouchEvent& event);
   void vanishIfClosed();
   // Where a pull from pullStart_ by the finger's translation puts the shade.
   float valueFor(float translation) const;

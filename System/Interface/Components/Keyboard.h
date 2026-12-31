@@ -46,6 +46,8 @@ class Keyboard : public View {
 
   // Also starts again on the letters, without Shift.
   void setPurpose(KeyboardPurpose purpose);
+  // Lets go of every key, as when the keyboard leaves the screen under a finger.
+  void reset();
 
   const std::vector<Key>& keys() const { return keys_; }
   Shift shift() const { return shift_; }

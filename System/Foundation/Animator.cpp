@@ -26,6 +26,10 @@ float bezier(float t, float p0, float p1, float p2, float p3) {
 // The eased fraction of a cubic Bezier from (0, 0) to (1, 1) at the time
 // fraction x.
 float eased(const std::array<float, 4>& control, float x) {
+  // The ends exactly: bisection only comes near them.
+  if (x <= 0 || x >= 1) {
+    return x <= 0 ? 0.0F : 1.0F;
+  }
   float low = 0;
   float high = 1;
   // x rises with t, so the parameter of x is found by bisection.

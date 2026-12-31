@@ -55,6 +55,7 @@ class Scene final : private ViewHost {
   void requestFrame() override;
   void textInputChanged(View& view) override;
   void forget(View& view) override;
+  void cancelTouches(const View& view) override;
   foundation::Source after(std::chrono::milliseconds delay,
                            std::function<void()> callback) override;
 

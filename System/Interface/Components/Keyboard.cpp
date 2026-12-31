@@ -122,11 +122,17 @@ void Keyboard::layoutChildren(const Appearance& appearance) {
 void Keyboard::setPurpose(KeyboardPurpose purpose) {
   purpose_ = purpose;
   shift_ = Shift::Off;
-  shiftFinger_.reset();
   shiftTapped_.reset();
-  repeat_.reset();
-  glows_.clear();
+  reset();
   showLayer(KeyLayer::Letters);
+}
+
+void Keyboard::reset() {
+  presses_.clear();
+  glows_.clear();
+  shiftFinger_.reset();
+  repeat_.reset();
+  invalidate();
 }
 
 void Keyboard::rebuild() {
@@ -224,8 +230,10 @@ std::string Keyboard::name(const Key& key) const {
 
 void Keyboard::showLayer(KeyLayer layer) {
   layer_ = layer;
+  // The keys under any finger change with it, a held Backspace included.
   presses_.clear();
   glows_.clear();
+  repeat_.reset();
   rebuild();
   invalidate();
 }
@@ -263,7 +271,9 @@ void Keyboard::activate(const Key& key, std::vector<KeyEvent>& events) {
       shiftTapped_.reset();
       if (shiftFinger_) {
         shiftUsed_ = true;
-      } else if (key.action == Action::Type && shift_ == Shift::Once) {
+      } else if (key.action == Action::Type && shift_ == Shift::Once && key.label.size() == 1 &&
+                 std::isalpha(static_cast<unsigned char>(key.label.front())) != 0) {
+        // Once is for the next letter: digits and signs leave it.
         shift_ = Shift::Off;
         invalidate();
       }

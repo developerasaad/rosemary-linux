@@ -621,6 +621,7 @@ void Presentation::updateKeyboard() {
   } else {
     keyboard_->update(keyboardOptions(false));
     screenRoot_->setBottomInset(0);
+    keyboardPanel_->keyboard().reset();
     keyboardPanel_->slide().hide();
   }
 }

@@ -115,7 +115,7 @@ LockScreen::LockScreen() {
 }
 
 void LockScreen::type(const toolkit::KeyEvent& event) {
-  if (open_ && !busy_) {
+  if (open_) {
     password_->handleKey(event);
   }
 }
@@ -160,11 +160,18 @@ void LockScreen::reveal() {
 
 void LockScreen::dismiss() {
   if (open_) {
+    drag_.reset();
+    dragging_ = false;
     setOpen(false, true);
   }
 }
 
-void LockScreen::conceal() { setOpen(false, false); }
+void LockScreen::conceal() {
+  // A finger still down moves nothing any more.
+  drag_.reset();
+  dragging_ = false;
+  setOpen(false, false);
+}
 
 void LockScreen::setOpen(bool open, bool animated, float velocity) {
   const bool changed = open != open_;
@@ -217,6 +224,8 @@ void LockScreen::setBusy(bool busy) {
   busy_ = busy;
   checked_ = checked_ || busy;
   password_->setPlaceholder(busy ? "Checking\u2026" : kPrompt);
+  // What is typed meanwhile, on any keyboard, would be lost with the answer.
+  password_->setReadOnly(busy);
   if (busy) {
     password_->setError({});
   }
@@ -292,12 +301,17 @@ void LockScreen::release(const toolkit::TouchEvent& event, toolkit::DragRecogniz
 
 bool LockScreen::intercept(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Down) {
-    // Fast typing must not move the shutter, and the status bar's pull is its own.
-    if ((open_ && event.position.y() >= keyboard_->bounds().top()) ||
-        event.position.y() < kStatusHeight) {
-      drag_.reset();
-    } else {
-      press(event);
+    // Another finger does not take over a moving shutter. Fast typing on the
+    // uncovered keyboard must not move it, and the status bar's pull is its own.
+    const float y = event.position.y();
+    const bool typing =
+        open_ && y >= keyboard_->bounds().top() && y >= size().height() + shutter_->offset().y();
+    if (!dragging_) {
+      if (typing || y < kStatusHeight) {
+        drag_.reset();
+      } else {
+        press(event);
+      }
     }
     return false;
   }
@@ -318,7 +332,9 @@ bool LockScreen::intercept(const toolkit::TouchEvent& event) {
 
 toolkit::EventResult LockScreen::handle(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Down) {
-    press(event);
+    if (!dragging_) {
+      press(event);
+    }
     return toolkit::EventResult::Handled;
   }
   if (!drag_.follows(event.id)) {

@@ -80,6 +80,9 @@ class ViewHost {
   virtual View* focused() const = 0;
   virtual void textInputChanged(View& view) = 0;
   virtual void forget(View& view) = 0;  // the view is leaving the tree
+  // Cancels the touches that the view or anything in it holds, as when it stops
+  // being something to act on while it is still shown.
+  virtual void cancelTouches(const View& view) = 0;
   virtual foundation::Source after(std::chrono::milliseconds delay,
                                    std::function<void()> callback) = 0;
 };

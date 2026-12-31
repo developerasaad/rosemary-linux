@@ -371,6 +371,8 @@ void Dialogs::dismiss(bool animated) {
   }
   Card& card = *std::exchange(card_, nullptr);
   card.close(appearance());
+  // A finger still on it must not answer whatever comes next.
+  target->cancelTouches(card);
   leaving_.push_back(&card);
   dim_.to(0, card.curve());
   // Dismissed before its first frame, there is no way back to travel.

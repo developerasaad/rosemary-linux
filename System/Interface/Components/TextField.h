@@ -37,6 +37,8 @@ class TextField : public View {
   void setError(std::string error);
   // A short shake, as for a rejected password.
   void shake();
+  // Typing changes nothing; setText() still does.
+  void setReadOnly(bool readOnly) { readOnly_ = readOnly; }
   void setOnChange(std::function<void(const std::string&)> callback) {
     changed_ = std::move(callback);
   }
@@ -80,6 +82,7 @@ class TextField : public View {
   std::string preedit_;
   std::size_t cursor_ = 0;
   bool systemKeyboard_ = true;
+  bool readOnly_ = false;
   TapRecognizer tap_;
   std::function<void(const std::string&)> changed_;
   std::function<void()> submitted_;
