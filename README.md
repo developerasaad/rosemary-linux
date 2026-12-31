@@ -66,8 +66,9 @@ is complete. A system that already has an account is not set up again.
 
 ### Limitations
 
-- The login screen to session handoff still shows a gap: the greeter's session
-  outlives the user's session start by about ten seconds (`Documentation/Hardware.md`).
+- The sign-in handoff still leaves the display without a compositor for a moment
+  between the login screen and the session (`Documentation/Hardware.md`). What the
+  panel shows then has not been observed.
 - The camera opening comes from the phone's Android device trees and has not been
   checked on the panel.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in

@@ -157,9 +157,15 @@ Veyrune 1.0 (`veyrune 1.0+1798654520`). The phone still had `chromium`, `qt6-way
 
 The greeter exits before the user's session starts. For at least 0.27 s, from 00:52:18.45
 to 00:52:18.72, no compositor drew the display, and the user's first frame comes later
-still. The journal does not record what the panel showed in that time. A likely source of
-the console that was seen is the kernel's framebuffer console on VT 7, which the display
-returns to when no program drives it; this has not been observed or tested.
+still. The journal does not record what the panel showed in that time.
+
+Read on the running phone the same day: `/dev/vcs7`, the text of the terminal that greetd
+and the compositor use, was empty, so falling back to the framebuffer console in that gap
+would show a blank screen with a cursor, not command output. `/dev/vcs1` held Wi-Fi driver
+messages and DRM warnings, which the panel shows during boot until greetd switches to VT 7.
+The device package now adds `quiet vt.global_cursor_default=0` to the command line, which
+hides the cursor and systemd's status lines. It does not hide kernel messages above the
+console log level. It takes effect with the next boot image and has not been tried.
 
 ## Installed sessions
 
