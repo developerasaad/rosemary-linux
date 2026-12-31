@@ -208,6 +208,8 @@ struct Compositor::Impl final : InterfaceHandler {
   void cancelClientTouch(int id);
   void pointerMoved(std::uint32_t time);
   void back();
+  // Whether an overlay of the interface takes the whole screen and the keys.
+  bool modalOverlay() const;
   void scheduleHold();
   void recentsDown(int id, SkPoint point, std::chrono::milliseconds time);
   void recentsMotion(SkPoint point, std::chrono::milliseconds time);

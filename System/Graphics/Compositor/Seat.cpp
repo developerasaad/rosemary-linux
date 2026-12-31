@@ -31,6 +31,8 @@ constexpr float kTapSlop = 8;
 constexpr std::uint32_t kTapTime = 500;  // milliseconds
 // An upward release of a card faster than this dismisses it.
 constexpr float kDismissSpeed = 1000;
+// A card leaves no faster than this.
+constexpr float kFastestFling = 4000;
 
 const wlr_keyboard_impl kSystemKeyboard = {.name = "veyrune-keyboard", .led_update = nullptr};
 
@@ -239,7 +241,10 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
     gesturePose.reset();
     return;
   }
-  if (!locked && options.mode != SessionMode::Greeter && !backTouch &&
+  // Home alone has nowhere to go back to: its pages keep the swipes from the edge.
+  const bool behind = front != Front::Home || options.mode == SessionMode::Setup ||
+                      modalOverlay() || (inputMethod && inputMethod->shown());
+  if (!locked && options.mode != SessionMode::Greeter && behind && !backTouch &&
       (x < kEdgeWidth || x >= static_cast<double>(screen.width() - kEdgeWidth))) {
     backTouch = id;
     backGesture.begin(point, x < kEdgeWidth);
@@ -545,12 +550,14 @@ void Compositor::Impl::recentsUp(SkPoint point, std::chrono::milliseconds time, 
   Toplevel* card = find(touch.card);
   const RecentsLayout layout = recentsLayout();
   const float dy = point.y() - touch.start.y();
+  const float speed = touch.velocity.velocity().y();
+  // Dragged far up and not flung back down, or flung up.
   if (card && card->mapped &&
-      (dy < -layout.card().height() / 2 || touch.velocity.velocity().y() < -kDismissSpeed)) {
+      ((dy < -layout.card().height() / 2 && speed < kDismissSpeed) || speed < -kDismissSpeed)) {
     Pose gone = stage->pose(card->id).value_or(fullPose());
     gone.rect.offset(0, -gone.rect.bottom());
     gone.alpha = 0;
-    stage->animate(card->id, gone, settle);
+    stage->animate(card->id, gone, settle, {}, SkPoint{0, std::max(speed, -kFastestFling)});
     requestClose(*card);
     recentsScroll = std::min(recentsScroll, layout.largestScroll(count - 1));
   }
@@ -586,6 +593,14 @@ void Compositor::Impl::dismissPopups() {
   }
 }
 
+bool Compositor::Impl::modalOverlay() const {
+  return std::any_of(layerSurfaces.begin(), layerSurfaces.end(), [](const auto& layer) {
+    return layer->handle->surface->mapped &&
+           layer->handle->current.keyboard_interactive ==
+               ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE;
+  });
+}
+
 void Compositor::Impl::back() {
   if (locked) {
     channel->sendBack();
@@ -595,13 +610,9 @@ void Compositor::Impl::back() {
   if (inputMethod && inputMethod->dismiss()) {
     return;
   }
-  for (const auto& layer : layerSurfaces) {
-    if (layer->handle->surface->mapped &&
-        layer->handle->current.keyboard_interactive ==
-            ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
-      channel->sendBack();
-      return;
-    }
+  if (modalOverlay()) {
+    channel->sendBack();
+    return;
   }
   switch (front) {
     case Front::Recents:
