@@ -726,6 +726,10 @@ void Compositor::control(const std::string& line) {
   words >> command;
   constexpr int kFinger = 9;
   if (command == "tap" || command == "swipe" || command == "hold") {
+    // As a finger's: it counts against the idle time, and a dark display takes none.
+    if (!server.delegate_.userInput()) {
+      return;
+    }
     double x = 0;
     double y = 0;
     double endX = 0;
@@ -763,8 +767,9 @@ void Compositor::control(const std::string& line) {
     server.back();
   } else if (command == "state") {
     g_message("lock state: %s", server.locked ? "locked" : "unlocked");
-    g_message("front: %u windows: %zu", static_cast<unsigned>(server.front),
-              server.recentWindows().size());
+    g_message("front: %u windows: %zu keyboard: %d", static_cast<unsigned>(server.front),
+              server.recentWindows().size(),
+              server.inputMethod && server.inputMethod->shown() ? 1 : 0);
   } else {
     server.channel->sendControl(line);
   }

@@ -64,6 +64,11 @@ struct TouchPoint {
   // Of the client surface, in the output.
   double originX = 0;
   double originY = 0;
+  // To tell a tap from a drag.
+  SkPoint start = {0, 0};
+  std::uint32_t startTime = 0;
+  bool moved = false;
+  wl_client* client = nullptr;
 };
 
 // A layer surface of the interface.

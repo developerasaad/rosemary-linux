@@ -11,8 +11,8 @@ namespace veyrune::graphics {
 
 namespace {
 
-// A field that asks for text this soon after a touch on its application was
-// tapped.
+// A field that asks for text this soon after a tap on its application was the
+// one tapped.
 constexpr std::int64_t kTapWindow = 500 * 1000;  // microseconds
 
 wl_client* clientOf(wlr_text_input_v3* handle) { return wl_resource_get_client(handle->resource); }
@@ -43,7 +43,7 @@ void InputMethodRelay::focusChanged(wlr_surface* focused) {
   }
   surfaceDestroy_.disconnect();
   surface_ = focused;
-  dismissed_ = false;
+  dismissed_ = true;
   if (surface_) {
     surfaceDestroy_.connect(surface_->events.destroy, [this](void*) { focusChanged(nullptr); });
   }
@@ -60,9 +60,19 @@ void InputMethodRelay::focusChanged(wlr_surface* focused) {
   update(false);
 }
 
-void InputMethodRelay::touched(wl_client* client) {
-  touchedClient_ = client;
-  touchedAt_ = g_get_monotonic_time();
+void InputMethodRelay::tapped(wl_client* client) {
+  tappedClient_ = client;
+  tappedAt_ = g_get_monotonic_time();
+  // A field that is enabled already, as a terminal is, asks for nothing more.
+  const TextInput* input = focused();
+  if (dismissed_ && input && clientOf(input->handle) == client) {
+    dismissed_ = false;
+    update(false);
+  }
+}
+
+bool InputMethodRelay::tappedNow(const TextInput& input) const {
+  return clientOf(input.handle) == tappedClient_ && g_get_monotonic_time() - tappedAt_ < kTapWindow;
 }
 
 bool InputMethodRelay::dismiss() {
@@ -87,18 +97,15 @@ void InputMethodRelay::addTextInput(wlr_text_input_v3* handle) {
   auto owned = std::make_unique<TextInput>();
   TextInput* input = owned.get();
   input->handle = handle;
-  input->enable.connect(handle->events.enable, [this](void*) {
-    dismissed_ = false;
-    update(true);
-  });
-  input->commit.connect(handle->events.commit, [this, input](void*) {
-    // A tap on a field that is already focused asks for the keyboard again.
-    if (dismissed_ && clientOf(input->handle) == touchedClient_ &&
-        g_get_monotonic_time() - touchedAt_ < kTapWindow) {
+  // Once shown, the keyboard follows the client from field to field.
+  const auto asked = [this, input](void*) {
+    if (tappedNow(*input)) {
       dismissed_ = false;
     }
     update(true);
-  });
+  };
+  input->enable.connect(handle->events.enable, asked);
+  input->commit.connect(handle->events.commit, asked);
   input->disable.connect(handle->events.disable, [this](void*) { update(false); });
   input->destroy.connect(handle->events.destroy, [this, input](void*) {
     InputMethodRelay* self = this;

@@ -83,6 +83,14 @@ front() {
   shown=$(sed -n 's/.*front: \([0-9]*\) windows.*/\1/p' "$log" | tail -n 1)
   [ "$shown" = "$wanted" ] || fail "expected $1 in front, found '$shown'"
 }
+# keyboard shown|hidden: whether an application has the on-screen keyboard.
+keyboard() {
+  tell state
+  local wanted=0 shown
+  [ "$1" = hidden ] || wanted=1
+  shown=$(sed -n 's/.*keyboard: \([01]\)$/\1/p' "$log" | tail -n 1)
+  [ "$shown" = "$wanted" ] || fail "expected the keyboard $1"
+}
 # window NAME: the application of that program runs.
 window() {
   pgrep -u "$user" -f "/$1" >/dev/null || fail "$1 does not run"
@@ -136,6 +144,10 @@ client=$!
 sleep 3
 pgrep -u "$user" -x foot >/dev/null || fail "the test application does not run"
 shot application
+# The keyboard comes with a tap, not with the focus.
+keyboard hidden
+tell tap 196 300
+keyboard shown
 tell "type echo typed into the application"
 tell return
 shot application-input

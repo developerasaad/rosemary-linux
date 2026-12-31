@@ -28,10 +28,10 @@ class InputMethodRelay {
 
   // The keyboard focus moved.
   void focusChanged(wlr_surface* focused);
-  // The user touched a surface of this client: a field it now asks text for
-  // brings the keyboard back.
-  void touched(wl_client* client);
-  // Hides the keyboard until a field asks again; false when it was not shown.
+  // The user tapped a surface of this client. As on Android, only a tap brings
+  // the keyboard up: a field that merely takes the focus does not.
+  void tapped(wl_client* client);
+  // Hides the keyboard until the next tap; false when it was not shown.
   bool dismiss();
   bool shown() const { return active_; }
 
@@ -44,6 +44,8 @@ class InputMethodRelay {
     Listener destroy;
   };
   TextInput* focused() const;
+  // Whether this field's client was tapped just now.
+  bool tappedNow(const TextInput& input) const;
   void addTextInput(wlr_text_input_v3* handle);
   void setInputMethod(wlr_input_method_v2* method);
   void update(bool stateChanged);
@@ -55,9 +57,9 @@ class InputMethodRelay {
   wlr_input_method_v2* method_ = nullptr;
   std::vector<std::unique_ptr<TextInput>> inputs_;
   bool active_ = false;
-  bool dismissed_ = false;
-  wl_client* touchedClient_ = nullptr;
-  std::int64_t touchedAt_ = 0;
+  bool dismissed_ = true;
+  wl_client* tappedClient_ = nullptr;
+  std::int64_t tappedAt_ = 0;
   Listener newTextInput_;
   Listener newMethod_;
   Listener methodCommit_;

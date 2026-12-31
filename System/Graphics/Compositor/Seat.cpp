@@ -25,8 +25,10 @@ namespace {
 constexpr int kPointerTouch = -1;
 // The width of the edges where the back gesture starts.
 constexpr int kEdgeWidth = 20;
-// A finger that moved less than this tapped a card.
-constexpr float kCardSlop = 8;
+// A finger that moved less than this tapped, rather than dragged.
+constexpr float kTapSlop = 8;
+// A longer press is not a tap.
+constexpr std::uint32_t kTapTime = 500;  // milliseconds
 // An upward release of a card faster than this dismisses it.
 constexpr float kDismissSpeed = 1000;
 
@@ -270,6 +272,9 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
   touch.owner = TouchPoint::Owner::Client;
   touch.originX = x - sx;
   touch.originY = y - sy;
+  touch.start = point;
+  touch.startTime = time;
+  touch.client = wl_resource_get_client(surface->resource);
   touches[id] = touch;
   if (layer) {
     focusedLayer = layer->handle->current.keyboard_interactive ==
@@ -280,9 +285,6 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
     focusedLayer = nullptr;
   }
   updateFocus();
-  if (inputMethod) {
-    inputMethod->touched(wl_resource_get_client(surface->resource));
-  }
   if (id == kPointerTouch) {
     wlr_seat_pointer_notify_enter(seat, surface, sx, sy);
   } else {
@@ -320,6 +322,9 @@ void Compositor::Impl::touchMotion(int id, double x, double y, std::uint32_t tim
       recentsMotion(point, milliseconds(time));
       break;
     case TouchPoint::Owner::Client:
+      if (SkPoint::Distance(point, touch.start) > kTapSlop) {
+        touch.moved = true;
+      }
       if (id != kPointerTouch) {
         wlr_seat_touch_notify_motion(seat, time, id, x - touch.originX, y - touch.originY);
       }
@@ -358,6 +363,9 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
       }
       break;
     case TouchPoint::Owner::Client:
+      if (inputMethod && !cancelled && !touch.moved && time - touch.startTime < kTapTime) {
+        inputMethod->tapped(touch.client);
+      }
       if (id == kPointerTouch) {
         break;
       }
@@ -468,7 +476,7 @@ void Compositor::Impl::recentsMotion(SkPoint point, std::chrono::milliseconds ti
   const float dx = point.x() - touch.start.x();
   const float dy = point.y() - touch.start.y();
   if (touch.axis == RecentsTouch::Axis::Undecided) {
-    if (std::hypot(dx, dy) <= kCardSlop) {
+    if (std::hypot(dx, dy) <= kTapSlop) {
       return;
     }
     touch.axis = touch.card != 0 && dy < 0 && std::abs(dy) > std::abs(dx)

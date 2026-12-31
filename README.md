@@ -80,6 +80,8 @@ is complete. A system that already has an account is not set up again.
   kernel console is not shown on the display.
 - The camera opening comes from the phone's Android device trees and has not been
   checked on the panel.
+- X11 applications report no text fields, so the on-screen keyboard does not
+  appear for them.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in
   English.
 - Bluetooth pairing, brightness control and audio routing are unverified on the
