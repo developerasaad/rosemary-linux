@@ -27,7 +27,7 @@ cp "$device" "$OUT"/veyrune-vetrio_*_all.deb "$OUT"/veyrune_*_arm64.deb "$w/buil
 status=0
 in_overlay "$w" "apt-get -qq update
   apt-get -y --no-install-recommends -o Dpkg::Options::=--force-confnew install python3 python3-hypothesis git \
-    clang-19 lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev \
+    clang-19 libclang-rt-19-dev lld-19 cmake ninja-build pkgconf libglib2.0-dev libgtest-dev librapidcheck-dev \
     libegl-dev libfontconfig-dev libfreetype-dev libgles-dev libharfbuzz-dev libicu-dev \
     libjpeg62-turbo-dev libpng-dev libwayland-dev libxkbcommon-dev wayland-protocols zlib1g-dev \
     libnm-dev libpolkit-agent-1-dev libpulse-dev librsvg2-dev libjson-glib-dev libpam0g-dev \
@@ -47,6 +47,18 @@ in_overlay "$w" "apt-get -qq update
     -DVEYRUNE_VETRIO_DIR=/build/vetrio/usr/share/veyrune-vetrio
   cmake --build /build/cmake
   ctest --test-dir /build/cmake --output-on-failure --no-tests=error
+  # Again with AddressSanitizer and UBSan, and the threaded parts with TSan. Leaks
+  # are not reported: GLib and fontconfig keep allocations for the process.
+  cmake -G Ninja -S . -B /build/asan --toolchain /build/repository/Toolchain/Userspace.cmake \
+    -DVEYRUNE_SKIA_DIR=/build/skia -DVEYRUNE_SANITIZE=address,undefined \
+    -DVEYRUNE_VETRIO_DIR=/build/vetrio/usr/share/veyrune-vetrio
+  cmake --build /build/asan
+  ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
+    ctest --test-dir /build/asan --output-on-failure --no-tests=error -E '^pam$'
+  cmake -G Ninja -S . -B /build/tsan --toolchain /build/repository/Toolchain/Userspace.cmake \
+    -DVEYRUNE_SKIA_DIR=/build/skia -DVEYRUNE_SANITIZE=thread
+  cmake --build /build/tsan --target foundation_tests authentication_tests
+  ctest --test-dir /build/tsan --output-on-failure --no-tests=error -R '^(Greetd|LockMachine|MainLoop)'
   bash Tests/System/screens.sh /build/reference" || status=$?
 # Reference images of the interface, for review.
 rm -rf -- "${OUT:?}/reference"

@@ -14,6 +14,16 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 # the same path.
 set(VEYRUNE_LIBEXEC_DIR "/usr/libexec/veyrune")
 
+# For test builds: every project and test target with these sanitizers, such as
+# "address,undefined" or "thread". Skia is built without RTTI, which vptr checks
+# need, and C callbacks are called through their library's types.
+set(VEYRUNE_SANITIZE "" CACHE STRING "Sanitizers of a test build")
+if(VEYRUNE_SANITIZE)
+  add_compile_options(-g -fno-omit-frame-pointer "-fsanitize=${VEYRUNE_SANITIZE}"
+    -fno-sanitize=vptr,function -fno-sanitize-recover=all)
+  add_link_options("-fsanitize=${VEYRUNE_SANITIZE}")
+endif()
+
 find_package(PkgConfig REQUIRED)
 include(Toolchain/Warnings.cmake)
 
