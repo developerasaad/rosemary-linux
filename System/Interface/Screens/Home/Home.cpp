@@ -7,6 +7,11 @@
 #include <memory>
 #include <utility>
 
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Progress.h"
+#include "Interface/Components/ScreenIndicator.h"
+#include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::screens {

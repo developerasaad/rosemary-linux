@@ -7,6 +7,9 @@
 #include <utility>
 
 #include "Interface/Components/Indicators.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Components/Slider.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::screens {

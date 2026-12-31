@@ -7,6 +7,10 @@
 #include <memory>
 #include <vector>
 
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Icon.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Appearance.h"

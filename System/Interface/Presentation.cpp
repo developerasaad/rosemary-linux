@@ -14,6 +14,7 @@
 #include <sstream>
 #include <utility>
 
+#include "Interface/Components/Dialog.h"
 #include "Interface/Components/Notifications/Banner.h"
 #include "Interface/Components/Notifications/NotificationList.h"
 #include "Interface/Components/PowerMenu.h"

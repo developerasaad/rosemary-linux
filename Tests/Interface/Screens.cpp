@@ -14,6 +14,7 @@
 #include "Interface/Components/ScreenIndicator.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Components/Slider.h"
+#include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Shapes.h"
 #include "Interface/Toolkit/Typography/Text.h"

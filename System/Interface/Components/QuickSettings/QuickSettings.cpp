@@ -6,9 +6,14 @@
 #include <cmath>
 #include <utility>
 
+#include "Interface/Components/Button.h"
 #include "Interface/Components/Indicators.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
 #include "Interface/Components/QuickSettings/NetworkContent.h"
+#include "Interface/Components/QuickSettings/Tile.h"
 #include "Interface/Components/Scrolling.h"
+#include "Interface/Components/Slider.h"
 #include "Interface/Components/StatusBar.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Services/Mapping.h"

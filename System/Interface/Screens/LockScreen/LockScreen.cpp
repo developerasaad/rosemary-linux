@@ -10,6 +10,7 @@
 #include "Interface/Components/Button.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
+#include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/Layout/Layouts.h"

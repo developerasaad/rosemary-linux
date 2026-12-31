@@ -13,6 +13,7 @@
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Components/Scrolling.h"
+#include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"

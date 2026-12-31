@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "Interface/Components/Button.h"
+#include "Interface/Components/Dialog.h"
+#include "Interface/Components/Keyboard.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Icons/Glyphs.h"

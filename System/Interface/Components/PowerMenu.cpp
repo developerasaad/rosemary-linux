@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"

@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 
+#include "Interface/Components/Label.h"
 #include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"

@@ -8,6 +8,9 @@
 #include <chrono>
 #include <utility>
 
+#include "Interface/Components/Dialog.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::apps {
