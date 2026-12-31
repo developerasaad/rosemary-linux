@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// The one lock screen: after a cold boot, a logout, a manual lock and sleep. As
-// on Android it has two states: the lock screen, with the time and
-// notifications, and after a swipe up the password screen, with its keyboard as
-// a part of it. One gives way to the other as the finger moves, and something of
-// the two is always visible. It only presents: the authentication authority
-// decides whether it goes away.
+// The one lock screen: after a cold boot, a logout, a manual lock and sleep. The
+// lock screen, with the time and notifications, is a shutter over the password
+// screen, which is already there underneath: a swipe up moves the shutter away
+// with the finger, and a swipe down brings it back. The password screen, with
+// its keyboard as a part of it, never moves. It only presents: the
+// authentication authority decides whether it goes away.
 #pragma once
 
 #include <functional>
@@ -15,7 +15,6 @@
 #include <vector>
 
 #include "Foundation/Animator.h"
-#include "Interface/Components/Button.h"
 #include "Interface/Components/Keyboard.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/TextField.h"
@@ -30,26 +29,28 @@ class LockScreen final : public toolkit::View {
  public:
   LockScreen();
 
-  // The status indicators, which the root provides.
+  // The status indicators, which the root provides; they stay above the shutter.
   void setStatus(std::unique_ptr<toolkit::View> status);
   void setWallpaper(int wallpaper);
   void setTime(std::string clock, std::string date);
   // Lines about notifications; empty for none.
   void setNotifications(std::vector<std::string> lines);
-  // The account that unlocks. An editable name can be changed, as for a system
-  // with several accounts.
-  void setUser(std::string name, bool editable);
-  std::string userName() const;
+  // The account that unlocks.
+  void setUser(const std::string& name);
+  const std::string& userName() const { return userName_; }
 
-  // Moves to the password screen.
+  // Opens the shutter to the password screen.
   void reveal();
-  // Returns to the lock screen at once, forgetting what was typed.
+  // Closes it, moving, as for Back.
+  void dismiss();
+  // Closes it at once, forgetting what was typed, as when the display goes off.
   void conceal();
   // Whether the password screen is shown or on the way.
   bool revealed() const { return open_; }
-  // While busy, submitting is ignored.
+
+  // While busy, typing and submitting are ignored.
   void setBusy(bool busy);
-  // Why the last attempt failed; empty for the request to enter the password.
+  // Why the last attempt failed, shown in the password field; empty for none.
   void showMessage(const std::string& message);
 
   void setOnSubmit(std::function<void(auth::Secret)> callback) { submitted_ = std::move(callback); }
@@ -66,42 +67,39 @@ class LockScreen final : public toolkit::View {
   void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
+  class Shutter;
+
   void submit();
   void setOpen(bool open, bool animated, float velocity = 0);
-  // Places the two states for the progress from the lock screen to the password
-  // screen: the one fades out as the other fades in.
+  // Moves the shutter to the progress from closed to open.
   void apply();
-  // A key of the password screen's keyboard, for the field being typed into.
+  // A key of the password screen's keyboard.
   void type(const toolkit::KeyEvent& event);
-  // The transition has ended.
-  void settled();
   void press(const toolkit::TouchEvent& event);
   void follow();
-  // How far a swipe travels from one screen to the other.
+  // The finger lifted, or its touch was taken away.
+  void release(const toolkit::TouchEvent& event, toolkit::DragRecognizer::State state);
+  // How far the shutter moves from closed to open: its whole height.
   float travel() const;
 
   int wallpaper_ = 0;
   toolkit::View* status_ = nullptr;
-  // The lock screen.
-  toolkit::View* face_ = nullptr;
+  // The password screen, underneath.
+  toolkit::View* entry_ = nullptr;
+  toolkit::Label* name_ = nullptr;
+  toolkit::TextField* password_ = nullptr;
+  toolkit::Keyboard* keyboard_ = nullptr;
+  // The shutter over it.
+  Shutter* shutter_ = nullptr;
   toolkit::Label* clock_ = nullptr;
   toolkit::Label* date_ = nullptr;
   toolkit::View* lines_ = nullptr;
   toolkit::View* lockMark_ = nullptr;
   toolkit::Label* hint_ = nullptr;
-  // The password screen.
-  toolkit::View* entry_ = nullptr;
-  toolkit::View* back_ = nullptr;
-  toolkit::Label* name_ = nullptr;
-  toolkit::TextField* user_ = nullptr;
-  toolkit::TextField* password_ = nullptr;
-  toolkit::Label* message_ = nullptr;
-  toolkit::Button* unlock_ = nullptr;
-  toolkit::Keyboard* keyboard_ = nullptr;
 
   std::string userName_;
-  bool editable_ = false;
   bool busy_ = false;
+  bool checked_ = false;  // an attempt's answer is due
   bool open_ = false;
   toolkit::Animator progress_{0, 0.002F};
   toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 10};

@@ -23,6 +23,7 @@ enum class ColorRole {
   Scrim,  // translucent, between layers
   Key,
   KeySpecial,  // keyboard keys that type nothing
+  Error,       // what went wrong
 };
 
 struct Palette {
@@ -37,6 +38,7 @@ struct Palette {
   SkColor scrim;
   SkColor key;
   SkColor keySpecial;
+  SkColor error;
 };
 
 enum class TextRole { Display, Title, Headline, Body, Label, Caption, Key };

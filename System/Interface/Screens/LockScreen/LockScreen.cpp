@@ -1,24 +1,22 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
+
 #include "Interface/Screens/LockScreen/LockScreen.h"
 
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <utility>
 
-#include "Interface/Components/Button.h"
-#include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
-#include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Icons/Glyphs.h"
-#include "Interface/Toolkit/Input.h"
-#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
-#include "Interface/Toolkit/View.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
+#include "include/effects/SkGradient.h"
 
 namespace veyrune::interface {
 namespace {
@@ -26,16 +24,19 @@ namespace {
 constexpr float kMargin = 24;
 // Between the keyboard and the bottom edge.
 constexpr float kKeyboardGap = 12;
-// How far the screens move as one gives way to the other.
-constexpr float kRise = 64;
+constexpr float kStatusHeight = 44;
+constexpr float kFieldHeight = 52;
 // A release faster than this decides the direction, in logical pixels a second.
 constexpr float kFling = 600;
-// Where the password screen begins to show, and where it is complete.
-constexpr float kFadeStart = 0.2F;
-constexpr float kFadeEnd = 0.8F;
+// Otherwise the shutter must have moved this far from where it was.
+constexpr float kCommit = 0.25F;
+// The shade that the shutter's lower edge casts on what it uncovers.
+constexpr float kShadow = 24;
+// How much the password screen dims the wallpaper.
+constexpr float kDim = 0.75F;
 constexpr const char* kPrompt = "Enter password";
 
-// Holds one of the two screens; the lock screen places its children.
+// The password screen; the lock screen places its children.
 class Group final : public toolkit::View {
  protected:
   void layoutChildren(const toolkit::Appearance&) override {}
@@ -57,42 +58,66 @@ std::unique_ptr<toolkit::Label> centred(toolkit::TextRole role, toolkit::ColorRo
 
 }  // namespace
 
-LockScreen::LockScreen() {
-  face_ = &emplace<Group>();
-  clock_ = &face_->add(centred(toolkit::TextRole::Display, toolkit::ColorRole::TextPrimary));
-  date_ = &face_->add(centred(toolkit::TextRole::Headline, toolkit::ColorRole::TextSecondary));
-  lines_ = &face_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
-  lockMark_ = &face_->emplace<LockMark>();
-  hint_ = &face_->add(centred(toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary));
-  hint_->setText("Swipe up to unlock");
+// The lock screen itself, opaque, which moves up out of the way.
+class LockScreen::Shutter final : public toolkit::View {
+ public:
+  void setWallpaper(int wallpaper) {
+    wallpaper_ = wallpaper;
+    invalidate();
+  }
 
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override {
+    toolkit::paintWallpaper(canvas, localBounds(), wallpaper_, appearance.dark);
+    if (offset().y() >= 0) {
+      return;
+    }
+    const std::array<SkPoint, 2> ends = {SkPoint{0, size().height()},
+                                         SkPoint{0, size().height() + kShadow}};
+    const std::array<SkColor4f, 2> colors = {SkColor4f{0, 0, 0, 0.3F}, SkColor4f{0, 0, 0, 0}};
+    SkPaint shade;
+    shade.setShader(SkShaders::LinearGradient(
+        ends.data(), SkGradient(SkGradient::Colors(colors, SkTileMode::kClamp), {})));
+    canvas.drawRect(SkRect::MakeXYWH(0, size().height(), size().width(), kShadow), shade);
+  }
+
+  // Touches on it do not reach the password screen that it still covers.
+  toolkit::EventResult handle(const toolkit::TouchEvent&) override {
+    return toolkit::EventResult::Handled;
+  }
+
+ protected:
+  void layoutChildren(const toolkit::Appearance&) override {}
+
+ private:
+  int wallpaper_ = 0;
+};
+
+LockScreen::LockScreen() {
   entry_ = &emplace<Group>();
-  auto& back = entry_->emplace<toolkit::GlyphButton>(toolkit::Glyph::Back, "Back");
-  back.setOnClick([this] { setOpen(false, true); });
-  back_ = &back;
   name_ = &entry_->add(centred(toolkit::TextRole::Title, toolkit::ColorRole::TextPrimary));
-  user_ = &entry_->emplace<toolkit::TextField>("User name");
-  user_->setOnSubmit([this] { password_->focus(); });
-  user_->setVisible(false);
-  password_ = &entry_->emplace<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
+  password_ = &entry_->emplace<toolkit::TextField>(kPrompt, toolkit::TextFieldKind::Password);
+  // The keyboard below is its own.
+  password_->setSystemKeyboard(false);
   password_->setOnSubmit([this] { submit(); });
-  message_ = &entry_->add(centred(toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary));
-  message_->setMaxLines(2);
-  message_->setText(kPrompt);
-  unlock_ = &entry_->emplace<toolkit::Button>("Unlock", toolkit::ButtonStyle::Filled);
-  unlock_->setOnClick([this] { submit(); });
   keyboard_ =
       &entry_->emplace<toolkit::Keyboard>([this](const toolkit::KeyEvent& event) { type(event); });
+  keyboard_->setPurpose(toolkit::KeyboardPurpose::Password);
+
+  shutter_ = &emplace<Shutter>();
+  clock_ = &shutter_->add(centred(toolkit::TextRole::Display, toolkit::ColorRole::TextPrimary));
+  date_ = &shutter_->add(centred(toolkit::TextRole::Headline, toolkit::ColorRole::TextSecondary));
+  lines_ = &shutter_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
+  lockMark_ = &shutter_->emplace<LockMark>();
+  hint_ = &shutter_->add(centred(toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary));
+  hint_->setText("Swipe up to unlock");
+  entry_->setEnabled(false);
   apply();
 }
 
 void LockScreen::type(const toolkit::KeyEvent& event) {
-  if (!open_) {
-    return;
+  if (open_ && !busy_) {
+    password_->handleKey(event);
   }
-  const toolkit::ViewHost* target = host();
-  toolkit::TextField* field = editable_ && target && target->focused() == user_ ? user_ : password_;
-  field->handleKey(event);
 }
 
 void LockScreen::setStatus(std::unique_ptr<toolkit::View> status) {
@@ -102,6 +127,7 @@ void LockScreen::setStatus(std::unique_ptr<toolkit::View> status) {
 void LockScreen::setWallpaper(int wallpaper) {
   if (wallpaper != wallpaper_) {
     wallpaper_ = wallpaper;
+    shutter_->setWallpaper(wallpaper);
     invalidate();
   }
 }
@@ -121,20 +147,20 @@ void LockScreen::setNotifications(std::vector<std::string> lines) {
   requestLayout();
 }
 
-void LockScreen::setUser(std::string name, bool editable) {
-  userName_ = std::move(name);
-  editable_ = editable;
+void LockScreen::setUser(const std::string& name) {
+  userName_ = name;
   name_->setText(userName_);
-  name_->setVisible(!editable);
-  user_->setVisible(editable);
-  user_->setText(userName_);
 }
-
-std::string LockScreen::userName() const { return editable_ ? user_->text() : userName_; }
 
 void LockScreen::reveal() {
   if (!open_) {
     setOpen(true, true);
+  }
+}
+
+void LockScreen::dismiss() {
+  if (open_) {
+    setOpen(false, true);
   }
 }
 
@@ -143,27 +169,27 @@ void LockScreen::conceal() { setOpen(false, false); }
 void LockScreen::setOpen(bool open, bool animated, float velocity) {
   const bool changed = open != open_;
   open_ = open;
-  if (!open) {
+  entry_->setEnabled(open);
+  if (open) {
+    // Typing goes to the password at once.
+    password_->focus();
+  } else {
     password_->clear();
     showMessage({});
-    if (auto* target = host();
-        target && (target->focused() == password_ || target->focused() == user_)) {
+    if (auto* target = host(); target && target->focused() == password_) {
       target->focus(nullptr);
     }
   }
-  face_->setEnabled(!open);
-  entry_->setEnabled(open);
   const float end = open ? 1 : 0;
   if (animated) {
-    progress_.release(end, velocity, appearance().motion.standard);
+    // Critically damped: the shutter stops where it goes.
+    progress_.release(end, velocity, toolkit::Curve::spring(0.35F, 1.0F));
   } else {
     progress_.set(end);
   }
   apply();
   if (progress_.running()) {
     animate();
-  } else {
-    settled();
   }
   if (changed && revealedChanged_) {
     revealedChanged_();
@@ -176,42 +202,34 @@ bool LockScreen::onFrame(toolkit::Time now) {
   }
   const bool running = progress_.advance(now);
   apply();
-  if (!running) {
-    settled();
-  }
   return running;
 }
 
 void LockScreen::apply() {
   const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
-  // The two opacities add up to one, so the screen is never empty on the way.
-  const float entry = std::clamp((p - kFadeStart) / (kFadeEnd - kFadeStart), 0.0F, 1.0F);
-  face_->setVisible(entry < 1);
-  face_->setOpacity(1 - entry);
-  face_->setOffset({0, -kRise * p});
-  entry_->setVisible(entry > 0);
-  entry_->setOpacity(entry);
-  entry_->setOffset({0, kRise * (1 - p)});
-  // The scrim of the password screen follows the progress.
+  shutter_->setOffset({0, -p * size().height()});
+  shutter_->setVisible(p < 1);
+  entry_->setVisible(p > 0);
   invalidate();
-}
-
-// Typing goes to the password once the password screen is in place.
-void LockScreen::settled() {
-  if (open_) {
-    (editable_ && user_->text().empty() ? user_ : password_)->focus();
-  }
 }
 
 void LockScreen::setBusy(bool busy) {
   busy_ = busy;
+  checked_ = checked_ || busy;
+  password_->setPlaceholder(busy ? "Checking\u2026" : kPrompt);
   if (busy) {
-    showMessage("Checking\u2026");
+    password_->setError({});
   }
 }
 
 void LockScreen::showMessage(const std::string& message) {
-  message_->setText(message.empty() ? kPrompt : message);
+  if (!message.empty()) {
+    password_->clear();
+  }
+  password_->setError(message);
+  if (std::exchange(checked_, false) && !message.empty()) {
+    password_->shake();
+  }
 }
 
 void LockScreen::submit() {
@@ -228,49 +246,73 @@ void LockScreen::submit() {
 }
 
 void LockScreen::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
-  toolkit::paintWallpaper(canvas, localBounds(), wallpaper_, appearance.dark);
-  const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
-  if (p > 0) {
-    SkPaint scrim;
-    scrim.setColor(appearance.color(toolkit::ColorRole::Background));
-    scrim.setAlphaf(0.75F * p);
-    canvas.drawRect(localBounds(), scrim);
+  // Under a closed shutter nothing of it shows.
+  if (progress_.value() <= 0) {
+    return;
   }
+  toolkit::paintWallpaper(canvas, localBounds(), wallpaper_, appearance.dark);
+  SkPaint dim;
+  dim.setColor(appearance.color(toolkit::ColorRole::Background));
+  dim.setAlphaf(kDim);
+  canvas.drawRect(localBounds(), dim);
 }
 
-float LockScreen::travel() const { return std::max(size().height() * 0.35F, 1.0F); }
+float LockScreen::travel() const { return std::max(size().height(), 1.0F); }
 
 void LockScreen::press(const toolkit::TouchEvent& event) {
   drag_.reset();
   drag_.handle(event);
-  dragStart_ = progress_.value();
   dragging_ = false;
+  // A finger catches a moving shutter where it is.
+  dragStart_ = std::clamp(progress_.value(), 0.0F, 1.0F);
+  progress_.set(dragStart_);
+  apply();
 }
 
-// The screens follow the finger: up towards the password, down away from it.
+// The shutter follows the finger, up or down.
 void LockScreen::follow() {
   dragging_ = true;
   progress_.set(std::clamp(dragStart_ - drag_.translation() / travel(), 0.0F, 1.0F));
   apply();
 }
 
+void LockScreen::release(const toolkit::TouchEvent& event, toolkit::DragRecognizer::State state) {
+  const float velocity = state == toolkit::DragRecognizer::State::Finished ? drag_.velocity() : 0;
+  drag_.reset();
+  if (std::exchange(dragging_, false) && event.phase == toolkit::TouchPhase::Up) {
+    const bool open = velocity < -kFling  ? true
+                      : velocity > kFling ? false
+                                          : progress_.value() > (open_ ? 1 - kCommit : kCommit);
+    setOpen(open, true, -velocity / travel());
+  } else if (progress_.value() != (open_ ? 1.0F : 0.0F)) {
+    // It goes on to where it was heading.
+    setOpen(open_, true);
+  }
+}
+
 bool LockScreen::intercept(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Down) {
-    press(event);
-    // Fast typing must not drag the screen away.
-    if (open_ && event.position.y() >= keyboard_->bounds().top()) {
+    // Fast typing must not move the shutter, and the status bar's pull is its own.
+    if ((open_ && event.position.y() >= keyboard_->bounds().top()) ||
+        event.position.y() < kStatusHeight) {
       drag_.reset();
+    } else {
+      press(event);
     }
     return false;
   }
   if (!drag_.follows(event.id)) {
     return false;
   }
-  if (drag_.handle(event) == toolkit::DragRecognizer::State::Dragging &&
-      event.phase == toolkit::TouchPhase::Motion) {
+  const toolkit::DragRecognizer::State state = drag_.handle(event);
+  if (event.phase == toolkit::TouchPhase::Motion) {
+    if (state != toolkit::DragRecognizer::State::Dragging) {
+      return false;
+    }
     follow();
     return true;
   }
+  release(event, state);
   return false;
 }
 
@@ -290,25 +332,21 @@ toolkit::EventResult LockScreen::handle(const toolkit::TouchEvent& event) {
     follow();
     return toolkit::EventResult::Captured;
   }
-  const float velocity = state == toolkit::DragRecognizer::State::Finished ? drag_.velocity() : 0;
-  drag_.reset();
-  if (std::exchange(dragging_, false)) {
-    const bool open = velocity < -kFling  ? true
-                      : velocity > kFling ? false
-                                          : progress_.value() > (open_ ? 0.6F : 0.4F);
-    setOpen(open, true, -velocity / travel());
-  }
+  release(event, state);
   return toolkit::EventResult::Handled;
 }
 
 bool LockScreen::handleKey(const toolkit::KeyEvent& event) {
   if (event.pressed && event.keysym == XKB_KEY_Escape) {
-    setOpen(false, true);
+    dismiss();
     return true;
   }
-  // Typing on a hardware keyboard opens the password screen.
+  // Typing on a hardware keyboard opens the password screen, and counts.
   if (event.pressed && !open_ && (!event.text.empty() || event.keysym == XKB_KEY_Return)) {
     reveal();
+    if (!event.text.empty()) {
+      type(event);
+    }
     return true;
   }
   return false;
@@ -322,10 +360,10 @@ void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
     view.arrange(bounds, appearance);
   };
   if (status_) {
-    place(*status_, SkRect::MakeWH(width, 44));
+    place(*status_, SkRect::MakeWH(width, kStatusHeight));
   }
-  face_->arrange(localBounds(), appearance);
   entry_->arrange(localBounds(), appearance);
+  shutter_->arrange(localBounds(), appearance);
 
   const float top = std::max(height * 0.12F, 64.0F);
   place(*clock_, SkRect::MakeXYWH(0, top, width, 80));
@@ -336,19 +374,17 @@ void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
   place(*lockMark_, SkRect::MakeXYWH(width / 2 - 12, height - 96, 24, 24));
   place(*hint_, SkRect::MakeXYWH(0, height - 64, width, 24));
 
-  const float column = std::min(width - 2 * kMargin, 400.0F);
-  const float left = (width - column) / 2;
-  // The keyboard is at the bottom, the fields above it.
+  // The keyboard is at the bottom; the field is half way between it and the
+  // status bar, with the account above it.
   const SkSize keys = keyboard_->measure({width, height / 2}, appearance);
-  keyboard_->arrange(
-      SkRect::MakeXYWH(0, height - keys.height() - kKeyboardGap, width, keys.height()), appearance);
-  const float first = std::max(height * 0.13F, 100.0F);
-  place(*back_, SkRect::MakeXYWH(8, 52, 44, 44));
-  place(*name_, SkRect::MakeXYWH(left, first, column, 36));
-  place(*user_, SkRect::MakeXYWH(left, first - 16, column, 52));
-  place(*password_, SkRect::MakeXYWH(left, first + 52, column, 52));
-  place(*message_, SkRect::MakeXYWH(left, first + 112, column, 40));
-  place(*unlock_, SkRect::MakeXYWH(left, first + 160, column, 52));
+  const float keyboardTop = height - keys.height() - kKeyboardGap;
+  keyboard_->arrange(SkRect::MakeXYWH(0, keyboardTop, width, keys.height()), appearance);
+  const float column = std::min(width - 2 * kMargin, 400.0F);
+  const float left = std::round((width - column) / 2);
+  const float field = std::round((kStatusHeight + keyboardTop - kFieldHeight) / 2);
+  place(*name_, SkRect::MakeXYWH(left, field - 52, column, 36));
+  place(*password_, SkRect::MakeXYWH(left, field, column, kFieldHeight));
+  apply();
 }
 
 }  // namespace veyrune::interface

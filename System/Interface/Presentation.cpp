@@ -496,7 +496,7 @@ void Presentation::showLock() {
   lockPanels_ = {.root = &lockRoot_->overlay()};
   fill(lockPanels_, true);
   shown.setStatus(makePullableStatusBar(true));
-  shown.setUser(user_, false);
+  shown.setUser(user_);
   shown.setWallpaper(preferences_.state().wallpaper);
   shown.setOnSubmit([this](const auth::Secret& password) {
     if (lockRoot_) {
@@ -722,7 +722,7 @@ void Presentation::closeTop() {
   } else if (root.shade()->open()) {
     root.shade()->settle(QuickSettings::kClosed);
   } else if (locked_ && lockRoot_) {
-    lockRoot_->screen().conceal();
+    lockRoot_->screen().dismiss();
   } else if (assistant_) {
     assistant_->back();
   }

@@ -28,6 +28,8 @@ SkColor Appearance::color(ColorRole role) const {
       return colors.key;
     case ColorRole::KeySpecial:
       return colors.keySpecial;
+    case ColorRole::Error:
+      return colors.error;
   }
   return colors.textPrimary;
 }
@@ -65,7 +67,8 @@ Appearance Appearance::light() {
                      .separator = SkColorSetRGB(0xDC, 0xD7, 0xCD),
                      .scrim = SkColorSetARGB(0x66, 0x14, 0x15, 0x17),
                      .key = SkColorSetRGB(0xFF, 0xFE, 0xFB),
-                     .keySpecial = SkColorSetRGB(0xD9, 0xD4, 0xCA)}};
+                     .keySpecial = SkColorSetRGB(0xD9, 0xD4, 0xCA),
+                     .error = SkColorSetRGB(0xA8, 0x1C, 0x1C)}};
 }
 
 // Graphite with warm off-white text and a lighter ember accent.
@@ -81,7 +84,8 @@ Appearance Appearance::darkGraphite() {
                      .separator = SkColorSetRGB(0x36, 0x39, 0x3F),
                      .scrim = SkColorSetARGB(0x99, 0x08, 0x09, 0x0A),
                      .key = SkColorSetRGB(0x42, 0x45, 0x4C),
-                     .keySpecial = SkColorSetRGB(0x2D, 0x30, 0x35)}};
+                     .keySpecial = SkColorSetRGB(0x2D, 0x30, 0x35),
+                     .error = SkColorSetRGB(0xFF, 0x8A, 0x80)}};
 }
 
 }  // namespace veyrune::toolkit

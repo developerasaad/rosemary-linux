@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <string_view>
 
 #include "Interface/Toolkit/Shapes.h"
@@ -17,6 +18,10 @@ namespace {
 
 constexpr float kPadding = 16;
 constexpr float kCaretWidth = 2;
+// How long a shake lasts, how far it goes and how often it crosses over.
+constexpr float kShakeSeconds = 0.4F;
+constexpr float kShakeDistance = 10;
+constexpr float kShakes = 3;
 constexpr const char* kBullet = "\u2022";
 
 bool continuation(char byte) { return (static_cast<unsigned char>(byte) & 0xC0) == 0x80; }
@@ -89,6 +94,39 @@ void TextField::setText(std::string text) {
   moved();
 }
 
+void TextField::setPlaceholder(std::string placeholder) {
+  if (placeholder != placeholder_) {
+    placeholder_ = std::move(placeholder);
+    invalidate();
+  }
+}
+
+void TextField::setError(std::string error) {
+  if (error != error_) {
+    error_ = std::move(error);
+    invalidate();
+  }
+}
+
+void TextField::shake() {
+  shake_.set(0);
+  shake_.to(1, Curve::timed(kShakeSeconds));
+  animate();
+}
+
+bool TextField::onFrame(Time now) {
+  if (!shake_.running()) {
+    return false;
+  }
+  const bool running = shake_.advance(now);
+  const float p = std::clamp(shake_.value(), 0.0F, 1.0F);
+  const float x =
+      running ? std::sin(p * kShakes * 2 * std::numbers::pi_v<float>) * (1 - p) * kShakeDistance
+              : 0.0F;
+  setOffset({x, 0});
+  return running;
+}
+
 void TextField::setSystemKeyboard(bool wanted) {
   systemKeyboard_ = wanted;
   moved();
@@ -118,6 +156,7 @@ void TextField::insert(const std::string& text) {
   if (text.empty() || text_.size() + text.size() > kMaxBytes) {
     return;
   }
+  error_.clear();
   text_.insert(cursor_, text);
   cursor_ += text.size();
   changed();
@@ -253,8 +292,10 @@ void TextField::paint(SkCanvas& canvas, const Appearance& appearance) const {
   const float radius = appearance.metrics.radiusSmall;
   fillRect(canvas, bounds, radius, appearance.color(ColorRole::SurfaceRaised));
   const bool focused = isFocused();
-  if (focused) {
-    strokeRect(canvas, bounds, radius, appearance.color(ColorRole::Accent), kCaretWidth);
+  const bool failed = !error_.empty() && text_.empty() && preedit_.empty();
+  if (focused || failed) {
+    strokeRect(canvas, bounds, radius,
+               appearance.color(failed ? ColorRole::Error : ColorRole::Accent), kCaretWidth);
   }
   const float caret = caretPosition(appearance);
   // Long text scrolls so that the caret stays in view.
@@ -263,7 +304,9 @@ void TextField::paint(SkCanvas& canvas, const Appearance& appearance) const {
   canvas.clipRect(bounds.makeInset(kPadding / 2, 0));
   if (text_.empty() && preedit_.empty()) {
     TextBlock placeholder;
-    placeholder.set(placeholder_, textStyle(appearance, TextRole::Body, ColorRole::TextSecondary));
+    placeholder.set(failed ? error_ : placeholder_,
+                    textStyle(appearance, TextRole::Body,
+                              failed ? ColorRole::Error : ColorRole::TextSecondary));
     placeholder.paint(canvas, bounds.makeInset(kPadding, 0));
   } else {
     canvas.translate(-shift, 0);

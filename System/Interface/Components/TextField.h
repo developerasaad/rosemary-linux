@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 
+#include "Foundation/Animator.h"
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "Interface/Toolkit/View.h"
@@ -30,6 +31,12 @@ class TextField : public View {
   std::size_t cursor() const { return cursor_; }
   void setText(std::string text);
   void clear() { setText({}); }
+  void setPlaceholder(std::string placeholder);
+  // Shown in place of the placeholder, in the error colour, until something is
+  // typed; empty to show the placeholder again.
+  void setError(std::string error);
+  // A short shake, as for a rejected password.
+  void shake();
   void setOnChange(std::function<void(const std::string&)> callback) {
     changed_ = std::move(callback);
   }
@@ -45,6 +52,7 @@ class TextField : public View {
   void handleTextInput(const TextInputEvent& event) override;
   std::optional<TextInputState> textInput() const override;
   void focusChanged() override;
+  bool onFrame(Time now) override;
   Semantics semantics() const override;
 
  protected:
@@ -65,6 +73,8 @@ class TextField : public View {
   void moved();
 
   std::string placeholder_;
+  std::string error_;
+  Animator shake_{0, 0.002F};
   TextFieldKind kind_;
   std::string text_;
   std::string preedit_;
