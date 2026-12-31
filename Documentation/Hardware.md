@@ -163,14 +163,16 @@ Read on the running phone the same day: `/dev/vcs7`, the text of the terminal th
 and the compositor use, was empty, so falling back to the framebuffer console in that gap
 would show a blank screen with a cursor, not command output. `/dev/vcs1` held Wi-Fi driver
 messages and DRM warnings, which the panel shows during boot until greetd switches to VT 7.
-The device package now adds `quiet vt.global_cursor_default=0` to the command line, which
-hides the cursor and systemd's status lines. It does not hide kernel messages above the
-console log level. It takes effect with the next boot image and has not been tried.
+The device package adds `quiet vt.global_cursor_default=0` to the command line, which
+hides the cursor and systemd's status lines during boot.
+
+Since then the handoff changed: the compositor keeps the last frame until the interface
+of the new session has drawn, and `greetd` runs with `drm_kms_helper.fbdev_emulation=N`,
+so that the console does not take the display back in between. Neither has been observed
+on the panel yet.
 
 ## Installed sessions
 
-As of 30 December 2026 the phone runs the earlier Veyrune session (patched
-`phoc`) with `greetd`, and still has the Cutefish and Glacier packages installed.
-This repository no longer builds any of them; commit `791a406` is the last with
-the `phoc` session. `Installer/Migrate.sh` removes them once Veyrune is deployed
-(see the README). It has not been run.
+As of 31 December 2026 the phone runs Veyrune with `greetd`. Read-only checks found no
+Cutefish, Glacier, Phoc or Squeekboard packages, APT sources or diversions, so
+`Installer/Migrate.sh` has been run.

@@ -16,13 +16,13 @@ Redmi Note 10S (`rosemary`). No Android userspace.
 | `Devices/Xiaomi/Rosemary/` | device manifest, firmware list, kernel config fragment, device support files, test boot system |
 | `Base/Packages/` | packages of the Debian base system |
 | `System/Foundation/` | shared mechanisms: GLib main loop, signal connections, GIO wrappers, text helpers |
-| `System/Core/` | the composition root: owns the services and the system lifecycle (locking, power, idle, setup) and starts the process |
+| `System/Core/` | the system's lifecycle (locking, power, idle, setup, passwords) and the `veyrune` program |
 | `System/Services/` | one object per system capability, by functional domain: `Authentication`, `Network`, `Audio`, `Display`, `Power`, `Applications`, `Configuration`, `Notifications` |
-| `System/Graphics/` | the wlroots compositor: outputs, input, application windows, Skia layers |
-| `System/Interface/Toolkit/` | the mechanisms for graphical interfaces: views, layout, animation, input, typography, theme, icons |
-| `System/Interface/Components/` | generic controls, and the system components (status bar, application header, QuickSettings, notifications) |
-| `System/Interface/Screens/` | the complete experiences: Home, LockScreen, SetupAssistant |
-| `System/Interface/Presentation.*` | the root presentation: layers, overlays, navigation and transitions |
+| `System/Graphics/` | the wlroots compositor: outputs, input, the window registry, system gestures, window transitions, recents and the session lock |
+| `System/Interface/Toolkit/` | the mechanisms for graphical interfaces: views, layout, animation, input, typography, theme, icons, and the Wayland client side |
+| `System/Interface/Components/` | generic controls, and the system components (status bar, navigation bar, QuickSettings, notifications) |
+| `System/Interface/Screens/` | the complete experiences: Home, Recents, LockScreen, SetupAssistant |
+| `System/Interface/Presentation.*` | the `veyrune-interface` program: its surfaces, overlays and keyboard |
 | `Applications/` | first-party applications, Settings and Terminal, and what they share |
 | `Resources/` | pin of the Vetrio release |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
@@ -37,28 +37,37 @@ Redmi Note 10S (`rosemary`). No Android userspace.
 
 `greetd` starts `veyrune --greeter` as `_greetd`, which shows the lock screen, or
 the setup assistant when there is no account. After sign-in it starts `veyrune`
-as the user. That one process is the compositor, the core and the interface:
+as the user. Each runs as two processes:
 
-- `System/Core` owns the services. It decides when the system locks, blanks,
-  unlocks and shuts down, and it checks passwords. The interface asks it for
-  changes and shows the state it reports.
+- `veyrune` is the compositor and the core. It owns the windows, the system
+  gestures, the window transitions and the lock, decides when the system locks,
+  blanks, unlocks and shuts down, and checks passwords.
+- `veyrune-interface` is the graphical interface, a client that `veyrune` starts
+  over a connection of its own. Only it may draw over the system, lock the
+  screen or type for the user. If it ends, it is started again; applications
+  and the lock stay as they are.
+
+The interface, as on Android:
+
 - The status bar shows the time, notifications, connectivity, sound and the
-  battery. A tap on it opens QuickSettings, which drops down from the top edge.
-  QuickSettings also opens on the lock screen, with the controls that need no
-  unlock.
-- Applications are maximized below the status bar and an application header,
-  which holds the title, the keyboard control and the close control. There is no
-  application switcher and no system gesture.
+  battery. Pulling it down opens the notification shade with quick settings;
+  pulling further shows all controls. It also works on the lock screen, with
+  the controls that need no unlock.
+- Applications fill the area between the status bar and the navigation area.
+  A swipe up from the navigation area goes home, a swipe up and hold opens
+  recents, a sideways swipe there switches windows, and a swipe in from an edge
+  goes back. Windows are closed by swiping their card away in recents; there
+  are no title bars or close buttons.
+- The keyboard appears when a text field is tapped.
 - Settings and Terminal are first-party applications in `Applications/`, each a
   Wayland client in a process of its own. They link the Toolkit, the Components
-  and the services, not the compositor or the system's interface. Only the
-  system's process holds the password and pairing agents and serves
-  notifications; Settings lists them through `org.veyrune.Notifications1`.
+  and the services, not the interface or the compositor. Only the interface
+  holds the password and pairing agents and serves notifications; Settings
+  lists them through `org.veyrune.Notifications1`.
 
-Locking is the compositor's own state: while locked, applications are neither
-shown nor given input. If the process ends, so does the session, and `greetd`
-asks for the password again. A short press of the power key locks and turns the
-screen off; a long press opens the power menu.
+While locked, applications are neither shown nor given input. If `veyrune` ends,
+so does the session, and `greetd` asks for the password again. A short press of
+the power key locks and turns the screen off; a long press opens the power menu.
 
 First-run setup makes its changes in a root service (`veyrune-setup`), reached
 over a socket that only the login screen's user can open, and only until setup
@@ -66,9 +75,9 @@ is complete. A system that already has an account is not set up again.
 
 ### Limitations
 
-- The sign-in handoff still leaves the display without a compositor for a moment
-  between the login screen and the session (`Documentation/Hardware.md`). What the
-  panel shows then has not been observed.
+- What the panel shows between the login screen and the session has not been
+  observed on the phone (`Documentation/Hardware.md`). While `greetd` runs, the
+  kernel console is not shown on the display.
 - The camera opening comes from the phone's Android device trees and has not been
   checked on the panel.
 - The on-screen keyboard types ASCII only, and Veyrune's own screens are in
