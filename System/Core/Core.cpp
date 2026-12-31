@@ -153,7 +153,7 @@ void Core::completeSetup(std::string user, auth::Secret password) {
   greetd_->setUser(std::move(user));
   authenticator_->authenticate(std::move(password), [this](auth::Verdict verdict) {
     if (verdict == auth::Verdict::Success) {
-      loop_.quit();
+      startSession();
       return;
     }
     // The account exists now, so the login screen takes over.
@@ -161,6 +161,21 @@ void Core::completeSetup(std::string user, auth::Secret password) {
     execute(machine_.start(true));
     if (shell_) {
       shell_->showMessage("Sign in to continue");
+    }
+  });
+}
+
+void Core::startSession() {
+  greetd_->start([this](auth::Verdict verdict) {
+    if (verdict == auth::Verdict::Success) {
+      // greetd starts the session once the login screen ends.
+      loop_.quit();
+      return;
+    }
+    setupActive_ = false;
+    execute(machine_.start(true));
+    if (shell_) {
+      shell_->showMessage("Could not start the session");
     }
   });
 }
@@ -179,9 +194,8 @@ void Core::execute(const auth::LockMachine::Commands& commands) {
         execute(machine_.lockConfirmed());
         break;
       case auth::CommandType::Unlock:
-        if (options_.greeter) {
-          // greetd starts the session once the login screen ends.
-          loop_.quit();
+        if (greetd_) {
+          startSession();
         } else {
           shell_->hideLock();
           restartIdle();
@@ -206,13 +220,11 @@ void Core::execute(const auth::LockMachine::Commands& commands) {
         authenticator_->authenticate(std::move(secret),
                                      [this, attempt = command.attempt](auth::Verdict verdict) {
                                        shell_->setLockBusy(false);
-                                       // greetd accepted the session and starts it once this
-                                       // process ends, even if the attempt was dropped meanwhile.
-                                       if (greetd_ && verdict == auth::Verdict::Success) {
-                                         loop_.quit();
-                                         return;
-                                       }
                                        execute(machine_.authenticated(attempt, verdict));
+                                       // A session of a dropped attempt never starts.
+                                       if (greetd_ && locked()) {
+                                         greetd_->cancel();
+                                       }
                                      });
         break;
       }

@@ -130,6 +130,8 @@ class Core {
 
  private:
   void execute(const auth::LockMachine::Commands& commands);
+  // The login screen's: has greetd start the authenticated session, and ends.
+  void startSession();
   void setDisplay(bool on);
   void restartIdle();
   void connectSession();

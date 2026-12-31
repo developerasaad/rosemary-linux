@@ -169,8 +169,7 @@ LoginResult refused(const Reply& reply) {
   return failure(reply.authError ? Verdict::Rejected : Verdict::Error, reply.text);
 }
 
-LoginResult attempt(int socket, const std::string& user, const Secret& password,
-                    const SessionCommand& session) {
+LoginResult attempt(int socket, const std::string& user, const Secret& password) {
   Request create;
   if (!create.append(R"({"type":"create_session","username":)") || !quote(create, user) ||
       !create.append("}")) {
@@ -183,7 +182,7 @@ LoginResult attempt(int socket, const std::string& user, const Secret& password,
       return failure(Verdict::Error, "no valid reply from greetd");
     }
     if (reply->type == Reply::Type::Success) {
-      break;
+      return {Verdict::Success, {}};
     }
     if (reply->type == Reply::Type::Error) {
       return refused(*reply);
@@ -207,13 +206,15 @@ LoginResult attempt(int socket, const std::string& user, const Secret& password,
     }
     reply = exchange(socket, response);
   }
+}
 
+LoginResult startSession(int socket, const SessionCommand& session) {
   Request start;
   if (!start.append(R"({"type":"start_session","cmd":)") || !quoteList(start, session.command) ||
       !start.append(R"(,"env":)") || !quoteList(start, session.environment) || !start.append("}")) {
     return failure(Verdict::Error, "the session command is too long");
   }
-  reply = exchange(socket, start);
+  const std::optional<Reply> reply = exchange(socket, start);
   if (!reply) {
     return failure(Verdict::Error, "no valid reply to start_session");
   }
@@ -242,15 +243,26 @@ foundation::Result<foundation::UniqueFd> connectGreetd(const std::string& path) 
   return socketFd;
 }
 
-LoginResult greetdLogin(int socket, const std::string& user, const Secret& password,
-                        const SessionCommand& session) {
-  LoginResult result = attempt(socket, user, password, session);
+void greetdCancel(int socket) {
+  Request cancel;
+  if (cancel.append(R"({"type":"cancel_session"})")) {
+    // The reply does not matter; greetd may have dropped the attempt already.
+    exchange(socket, cancel);
+  }
+}
+
+LoginResult greetdAuthenticate(int socket, const std::string& user, const Secret& password) {
+  LoginResult result = attempt(socket, user, password);
   if (result.verdict != Verdict::Success) {
-    Request cancel;
-    if (cancel.append(R"({"type":"cancel_session"})")) {
-      // The reply does not matter; greetd may have dropped the attempt already.
-      exchange(socket, cancel);
-    }
+    greetdCancel(socket);
+  }
+  return result;
+}
+
+LoginResult greetdStart(int socket, const SessionCommand& session) {
+  LoginResult result = startSession(socket, session);
+  if (result.verdict != Verdict::Success) {
+    greetdCancel(socket);
   }
   return result;
 }
@@ -261,29 +273,75 @@ GreetdAuthenticator::GreetdAuthenticator(foundation::MainLoop& loop, std::string
 
 GreetdAuthenticator::~GreetdAuthenticator() = default;
 
-// The caller waits for each answer before asking again, so the previous worker
-// has finished.
-void GreetdAuthenticator::authenticate(Secret password, Done done) {
-  worker_ = std::jthread([loop = &loop_, alive = std::weak_ptr<bool>(alive_), socket = socket_,
-                          session = session_, user = user_, password = std::move(password),
-                          done = std::move(done)]() mutable {
-    LoginResult result;
-    if (auto connected = connectGreetd(socket)) {
-      result = greetdLogin(connected.value().get(), user, password, session);
-    } else {
-      result.message = connected.error().describe();
-    }
-    password.wipe();
-    loop->post([alive = std::move(alive), done = std::move(done), result = std::move(result)] {
+void GreetdAuthenticator::run(std::function<LoginResult()> work,
+                              std::function<void(LoginResult)> then) {
+  const auto worker = workers_.emplace(workers_.end());
+  *worker = std::jthread([this, worker, loop = &loop_, alive = std::weak_ptr<bool>(alive_),
+                          work = std::move(work), then = std::move(then)]() mutable {
+    LoginResult result = work();
+    loop->post([this, worker, alive = std::move(alive), then = std::move(then),
+                result = std::move(result)] {
       if (alive.expired()) {
         return;
       }
-      if (result.verdict != Verdict::Success) {
-        g_message("greetd: login failed: %s", result.message.c_str());
-      }
-      done(result.verdict);
+      workers_.erase(worker);  // joins, the thread being about to end
+      then(result);
     });
   });
+}
+
+void GreetdAuthenticator::authenticate(Secret password, Done done) {
+  cancel();
+  auto connection = std::make_shared<foundation::UniqueFd>();
+  // std::function needs a copyable closure, and a Secret only moves.
+  auto secret = std::make_shared<Secret>(std::move(password));
+  run(
+      [connection, secret, socket = socket_, user = user_] {
+        LoginResult result;
+        if (auto connected = connectGreetd(socket)) {
+          *connection = std::move(connected).value();
+          result = greetdAuthenticate(connection->get(), user, *secret);
+        } else {
+          result.message = connected.error().describe();
+        }
+        secret->wipe();
+        return result;
+      },
+      [this, connection, done = std::move(done)](const LoginResult& result) {
+        if (result.verdict == Verdict::Success) {
+          pending_ = connection;
+        } else {
+          g_message("greetd: login failed: %s", result.message.c_str());
+        }
+        done(result.verdict);
+      });
+}
+
+void GreetdAuthenticator::start(Done done) {
+  if (!pending_) {
+    done(Verdict::Error);
+    return;
+  }
+  run([connection = std::move(pending_),
+       session = session_] { return greetdStart(connection->get(), session); },
+      [done = std::move(done)](const LoginResult& result) {
+        if (result.verdict != Verdict::Success) {
+          g_message("greetd: %s", result.message.c_str());
+        }
+        done(result.verdict);
+      });
+}
+
+void GreetdAuthenticator::cancel() {
+  if (!pending_) {
+    return;
+  }
+  run(
+      [connection = std::move(pending_)] {
+        greetdCancel(connection->get());
+        return LoginResult{};
+      },
+      [](const LoginResult&) {});
 }
 
 }  // namespace veyrune::auth

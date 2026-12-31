@@ -28,6 +28,7 @@ struct Attempt {
   std::vector<Request> requests;
 };
 
+// Authenticates and, on success, starts the session, as the login screen does.
 Attempt login(const std::string& password, std::vector<std::string> replies) {
   int ends[2] = {-1, -1};
   EXPECT_EQ(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends), 0);
@@ -36,8 +37,11 @@ Attempt login(const std::string& password, std::vector<std::string> replies) {
   Secret secret;
   EXPECT_TRUE(secret.append(password));
   Attempt attempt;
-  attempt.result = greetdLogin(client.get(), "sam", secret,
-                               {.command = {"/usr/bin/start", "--now"}, .environment = {"A=1"}});
+  attempt.result = greetdAuthenticate(client.get(), "sam", secret);
+  if (attempt.result.verdict == Verdict::Success) {
+    attempt.result =
+        greetdStart(client.get(), {.command = {"/usr/bin/start", "--now"}, .environment = {"A=1"}});
+  }
   client.reset();
   attempt.requests = greetd.requests();
   return attempt;
@@ -120,6 +124,21 @@ TEST(Greetd, FailsWhenTheSessionDoesNotStart) {
   EXPECT_EQ(attempt.result.verdict, Verdict::Error);
   EXPECT_NE(attempt.result.message.find("no such file"), std::string::npos);
   EXPECT_EQ(attempt.requests.back().at("type"), "cancel_session");
+}
+
+TEST(Greetd, StartsNothingForADroppedAttempt) {
+  int ends[2] = {-1, -1};
+  ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends), 0);
+  foundation::UniqueFd client(ends[0]);
+  FakeGreetd greetd(foundation::UniqueFd(ends[1]), {kSecretPrompt, kSuccess, kSuccess});
+  Secret secret;
+  ASSERT_TRUE(secret.append("p"));
+  EXPECT_EQ(greetdAuthenticate(client.get(), "sam", secret).verdict, Verdict::Success);
+  greetdCancel(client.get());
+  client.reset();
+  EXPECT_EQ(
+      types(greetd.requests()),
+      (std::vector<std::string>{"create_session", "post_auth_message_response", "cancel_session"}));
 }
 
 TEST(Greetd, FailsWithoutASocket) {
