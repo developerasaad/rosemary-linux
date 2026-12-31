@@ -230,8 +230,8 @@ void Compositor::Impl::configureNew(Toplevel& window) {
   // No minimize, maximize or window menu controls for the client to draw.
   wlr_xdg_toplevel_set_wm_capabilities(window.handle, WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN);
   preferScale(base->surface);
-  if (!usableArea.isEmpty()) {
-    wlr_xdg_toplevel_set_bounds(window.handle, usableArea.width(), usableArea.height());
+  if (const SkIRect area = areaOf(window); !area.isEmpty()) {
+    wlr_xdg_toplevel_set_bounds(window.handle, area.width(), area.height());
   }
   // The answer to the first commit must be a configure.
   wlr_xdg_surface_schedule_configure(base);
@@ -266,6 +266,7 @@ void Compositor::Impl::place(Toplevel& window) {
     if (window.tree) {
       wlr_scene_node_set_position(&window.tree->node, left, top);
     }
+    updateStrips(window);
     return;
   }
   if (!window.handle->base->initialized) {
@@ -273,10 +274,14 @@ void Compositor::Impl::place(Toplevel& window) {
   }
   wlr_box geometry{};
   wlr_xdg_surface_get_geometry(window.handle->base, &geometry);
+  // Before the configure that they apply with.
+  sendSafeArea(window);
   if (!window.handle->parent) {
+    const SkIRect whole = areaOf(window);
     wlr_xdg_toplevel_set_maximized(window.handle, true);
-    wlr_xdg_toplevel_set_size(window.handle, area.width(), area.height());
-    wlr_scene_node_set_position(&window.tree->node, area.x(), area.y());
+    wlr_xdg_toplevel_set_size(window.handle, whole.width(), whole.height());
+    wlr_scene_node_set_position(&window.tree->node, whole.x(), whole.y());
+    updateStrips(window);
     return;
   }
   // A dialog keeps its own size, unless it does not fit.
@@ -305,10 +310,10 @@ void Compositor::Impl::checkReveal(Toplevel& window) {
     return;
   }
   // Dialogs and X11 windows keep their sizes; the others must fill the area.
-  if (!window.isChild() && !window.x11 && !usableArea.isEmpty()) {
+  if (const SkIRect area = areaOf(window); !window.isChild() && !window.x11 && !area.isEmpty()) {
     wlr_box geometry{};
     wlr_xdg_surface_get_geometry(window.handle->base, &geometry);
-    if (geometry.width != usableArea.width() || geometry.height != usableArea.height()) {
+    if (geometry.width != area.width() || geometry.height != area.height()) {
       if (!window.revealTimer) {
         Toplevel* waiting = &window;
         window.revealTimer = loop.after(kRevealWait, [this, waiting] {
@@ -330,6 +335,8 @@ void Compositor::Impl::reveal(Toplevel& window) {
   }
   window.revealTimer.reset();
   window.revealed = true;
+  // Its strips and the bars' tones are right from its first frame.
+  sampleEdges(window);
   if (locked) {
     windowsChanged();
     return;
@@ -381,7 +388,7 @@ void Compositor::Impl::onUnmap(Toplevel& window) {
     closeAnimated(window);
   } else if (stage->has(window.id)) {
     // Keep drawing it while it leaves.
-    stage->freeze(window.id, usableArea.size());
+    stage->freeze(window.id, logicalSize());
     // What is on its way into its tile on home goes on there.
     if (front != Front::Home || stage->linkedIcon(window.id).empty()) {
       const std::uint32_t id = window.id;
@@ -447,6 +454,9 @@ void Compositor::Impl::addToplevel(wlr_xdg_toplevel* handle) {
     checkReveal(*window);
     if (stage->has(window->id)) {
       stage->repaint();
+    }
+    if (window->revealed && window->id == active) {
+      requestSample(*window);
     }
   });
   window->map.connect(surface->events.map, [this, window](void*) { onMap(*window); });
@@ -521,8 +531,10 @@ void Compositor::Impl::addX11(wlr_xwayland_surface* surface) {
       onUnmap(*window);
     }
     if (window->tree) {
+      // The strips go with the tree that holds them.
       wlr_scene_node_destroy(&window->tree->node);
       window->tree = nullptr;
+      window->strips = {};
     }
   };
   // The Wayland surface of an X11 window arrives, and may leave, later.
@@ -575,6 +587,11 @@ void Compositor::Impl::addX11(wlr_xwayland_surface* surface) {
   toplevels.insert(toplevels.begin(), std::move(owned));
 }
 
+void Compositor::Impl::drawSurfaces(SkCanvas& canvas, wlr_surface* surface) const {
+  Draw draw{&canvas, layerRenderer.get(), 1};
+  wlr_surface_for_each_surface(surface, drawSurface, &draw);
+}
+
 void Compositor::Impl::drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRect& rect,
                                   float alpha) {
   const Toplevel* window = find(static_cast<std::uint32_t>(id));
@@ -591,13 +608,26 @@ void Compositor::Impl::drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRe
   canvas.save();
   canvas.clipRect(rect);
   canvas.translate(rect.left(), rect.top());
-  // The window area scaled to rect, with the window where the scene shows it in
-  // that area: a dialog keeps its place and size, and a window that refused the
-  // size it was given looks in a transition as it does at its end.
-  const float scaled = rect.width() / static_cast<float>(usableArea.width());
+  // The display scaled to rect, with the window where the scene shows it: a
+  // dialog keeps its place and size, and a window that refused the size it was
+  // given looks in a transition as it does at its end.
+  const float scaled = rect.width() / static_cast<float>(screenRect().width());
   canvas.scale(scaled, scaled);
-  canvas.translate(static_cast<float>(window->tree->node.x - usableArea.x() - geometry.x),
-                   static_cast<float>(window->tree->node.y - usableArea.y() - geometry.y));
+  const auto x = static_cast<float>(window->tree->node.x);
+  const auto y = static_cast<float>(window->tree->node.y);
+  if (window->strips[0] && window->strips[1]) {
+    for (const wlr_scene_rect* strip : window->strips) {
+      SkPaint paint;
+      paint.setColor4f(
+          {strip->color[0], strip->color[1], strip->color[2], strip->color[3] * alpha});
+      canvas.drawRect(
+          SkRect::MakeXYWH(x + static_cast<float>(strip->node.x),
+                           y + static_cast<float>(strip->node.y), static_cast<float>(strip->width),
+                           static_cast<float>(strip->height)),
+          paint);
+    }
+  }
+  canvas.translate(x - static_cast<float>(geometry.x), y - static_cast<float>(geometry.y));
   Draw draw{&canvas, layerRenderer.get(), alpha};
   wlr_surface_for_each_surface(window->surface(), drawSurface, &draw);
   canvas.restore();
@@ -630,7 +660,27 @@ void Compositor::Impl::drawBelowOverlay(SkCanvas& canvas) const {
       drawSurface(shown->surface, x, y, &surface);
     }
   };
-  for (wlr_scene_tree* tree : {backgroundTree, bottomTree, applications_, stageTree, topTree}) {
+  for (wlr_scene_tree* tree : {backgroundTree, bottomTree}) {
+    forEachBuffer(tree, draw);
+  }
+  // The strips are rectangles, which the walk over buffers leaves out.
+  for (const auto& window : toplevels) {
+    if (!applications_->node.enabled || !window->tree || !window->tree->node.enabled) {
+      continue;
+    }
+    for (const wlr_scene_rect* strip : window->strips) {
+      if (strip) {
+        SkPaint paint;
+        paint.setColor4f({strip->color[0], strip->color[1], strip->color[2], strip->color[3]});
+        canvas.drawRect(
+            SkRect::MakeXYWH(static_cast<float>(window->tree->node.x + strip->node.x),
+                             static_cast<float>(window->tree->node.y + strip->node.y),
+                             static_cast<float>(strip->width), static_cast<float>(strip->height)),
+            paint);
+      }
+    }
+  }
+  for (wlr_scene_tree* tree : {applications_, stageTree, topTree}) {
     forEachBuffer(tree, draw);
   }
 }
@@ -652,6 +702,11 @@ std::uint64_t Compositor::Impl::belowOverlayState() const {
   };
   for (wlr_scene_tree* tree : {backgroundTree, bottomTree, applications_, stageTree, topTree}) {
     forEachBuffer(tree, add);
+  }
+  for (const auto& window : toplevels) {
+    if (window->tree && window->tree->node.enabled && window->topColor && window->bottomColor) {
+      mix((static_cast<std::uint64_t>(*window->topColor) << 32) | *window->bottomColor);
+    }
   }
   return state;
 }

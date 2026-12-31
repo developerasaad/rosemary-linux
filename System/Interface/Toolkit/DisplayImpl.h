@@ -30,6 +30,7 @@
 #include "include/core/SkRefCnt.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "text-input-unstable-v3-client-protocol.h"
+#include "veyrune-safe-area-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -87,6 +88,7 @@ struct Surface::Impl final : SceneOutput {
   wp_fractional_scale_v1* fractional = nullptr;
   xdg_surface* shellSurface = nullptr;
   xdg_toplevel* toplevel = nullptr;
+  veyrune_safe_area_v1* safeArea = nullptr;
   zwlr_layer_surface_v1* layerSurface = nullptr;
   ext_session_lock_surface_v1* lockSurface = nullptr;
   ext_session_lock_v1* lock = nullptr;  // that the lock surface belongs to
@@ -101,6 +103,8 @@ struct Surface::Impl final : SceneOutput {
 
   SkISize size = SkISize::Make(360, 640);
   SkISize pending = SkISize::MakeEmpty();
+  Insets pendingInsets;  // applied with the next configure
+  Insets insets;
   float scale = 1;
   bool isConfigured = false;
   bool dirty = true;
@@ -113,6 +117,7 @@ struct Surface::Impl final : SceneOutput {
   std::function<void()> closed;
   std::function<void(float)> scaled;
   std::function<void()> firstFrame;
+  std::function<void(const Insets&)> insetsChanged;
 };
 
 struct Display::Impl {
@@ -157,6 +162,7 @@ struct Display::Impl {
   wl_output* output = nullptr;
   xdg_wm_base* shell = nullptr;
   zwlr_layer_shell_v1* layerShell = nullptr;
+  veyrune_safe_area_manager_v1* safeAreas = nullptr;
   ext_session_lock_manager_v1* lockManager = nullptr;
   xdg_activation_v1* activation = nullptr;
   wp_viewporter* viewporter = nullptr;

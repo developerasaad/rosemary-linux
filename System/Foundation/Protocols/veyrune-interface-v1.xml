@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="3">
+  <interface name="veyrune_interface_v1" version="4">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -126,7 +126,19 @@ SPDX-License-Identifier: BSD-3-Clause
       <arg name="hidden" type="uint"/>
       <arg name="serial" type="uint"/>
     </event>
-
+    <enum name="tone" since="4">
+      <entry name="appearance" value="0" summary="follows the system's appearance"/>
+      <entry name="dark" value="1" summary="dark content: draw light"/>
+      <entry name="light" value="2" summary="light content: draw dark"/>
+    </enum>
+    <event name="bar_tone" since="4">
+      <description summary="what lies behind the system bars">
+        The bars are drawn over the window in front; this says how dark its
+        content is behind the status bar and behind the navigation indicator.
+      </description>
+      <arg name="top" type="uint" enum="tone"/>
+      <arg name="bottom" type="uint" enum="tone"/>
+    </event>
     <request name="activate">
       <description summary="bring a window to the front"/>
       <arg name="id" type="uint"/>
@@ -239,6 +251,12 @@ SPDX-License-Identifier: BSD-3-Clause
         mapped.
       </description>
       <arg name="strength" type="fixed"/>
+    </request>
+    <request name="dismiss_keyboard" since="4">
+      <description summary="the user put the keyboard away">
+        The input method is deactivated until a text field is tapped again, as
+        after the back gesture.
+      </description>
     </request>
   </interface>
 </protocol>

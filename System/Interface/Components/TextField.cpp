@@ -207,7 +207,8 @@ bool TextField::handleKey(const KeyEvent& event) {
       }
       return true;
     default:
-      if (event.control || event.text.empty()) {
+      // A combination is not text.
+      if (event.control || event.alt || event.logo || event.text.empty()) {
         return false;
       }
       insert(event.text);

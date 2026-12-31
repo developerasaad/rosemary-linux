@@ -17,7 +17,8 @@ namespace {
 // The namespace of the interface's navigation bar, whose area takes the system
 // gestures.
 constexpr std::string_view kNavigation = "navigation";
-// The on-screen keyboard is above the overlays, so that their dialogs can type.
+// The on-screen keyboard is above the overlays, so that their dialogs can type,
+// and reaches the bottom edge, under the navigation indicator.
 constexpr std::string_view kKeyboard = "keyboard";
 // Home and recents.
 constexpr std::string_view kScreen = "screen";
@@ -40,9 +41,13 @@ void Compositor::Impl::addLayerSurface(wlr_layer_surface_v1* handle) {
     handle->output = wlr_output_layout_get_center_output(outputLayout);
   }
   const bool keyboard = handle->namespace_ == kKeyboard;
-  const auto treeOf = [this, keyboard](zwlr_layer_shell_v1_layer layer) {
+  const bool navigation = handle->namespace_ == kNavigation;
+  const auto treeOf = [this, keyboard, navigation](zwlr_layer_shell_v1_layer layer) {
     if (keyboard) {
       return keyboardTree;
+    }
+    if (navigation) {
+      return navigationTree;
     }
     switch (layer) {
       case ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:
@@ -132,6 +137,7 @@ void Compositor::Impl::arrangeLayers() {
   if (area != usableArea) {
     usableArea = area;
     placeAll();
+    updateBarTones();
   }
 }
 

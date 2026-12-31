@@ -9,6 +9,7 @@
 #include "Interface/Components/Context.h"
 #include "Interface/Toolkit/Icons/Images.h"
 #include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/Theme/Appearance.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "Interface/Toolkit/View.h"
 
@@ -20,7 +21,8 @@ namespace veyrune::interface {
 // it. It holds no application state.
 class StatusBar final : public toolkit::View {
  public:
-  static constexpr float kHeight = 44;
+  // Above the camera opening, which reaches 34 logical pixels down.
+  static constexpr float kHeight = 38;
 
   explicit StatusBar(Context& context);
 
@@ -29,10 +31,12 @@ class StatusBar final : public toolkit::View {
   // The part of the display that the bar leaves free, in logical pixels: a camera
   // opening, for example. Empty when the display has none.
   void setOpening(SkIRect opening);
+  // What it is drawn over, for its contrast.
+  void setTone(toolkit::BarTone tone);
   // A pull downwards from the bar: it begins, moves, and ends with the finger's
-  // velocity.
+  // velocity. left says on which side of the opening, or of the middle, it began.
   struct Pull {
-    std::function<void()> begin;
+    std::function<void(bool left)> begin;
     std::function<void(float translation)> move;
     std::function<void(float velocity)> end;
   };
@@ -61,6 +65,8 @@ class StatusBar final : public toolkit::View {
   std::array<Shown, 4> indicators_;
   std::array<bool, 4> present_{};
   Pull pull_;
+  toolkit::BarTone tone_ = toolkit::BarTone::Appearance;
+  float pressedAt_ = 0;  // across, where the finger that may pull went down
   toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 6, 1};
   std::array<services::Subscription, 4> subscriptions_;
   mutable toolkit::TextBlock timeBlock_;

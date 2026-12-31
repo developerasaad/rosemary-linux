@@ -190,8 +190,9 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   sceneLayout = wlr_scene_attach_output_layout(scene, outputLayout);
   // Clients learn the logical size of the output from this.
   wlr_xdg_output_manager_v1_create(display, outputLayout);
-  for (wlr_scene_tree** tree : {&backgroundTree, &bottomTree, &applications_, &stageTree, &topTree,
-                                &backdropTree, &overlayTree, &keyboardTree, &lockTree}) {
+  for (wlr_scene_tree** tree :
+       {&backgroundTree, &bottomTree, &applications_, &stageTree, &topTree, &backdropTree,
+        &overlayTree, &keyboardTree, &navigationTree, &lockTree}) {
     *tree = wlr_scene_tree_create(&scene->tree);
   }
   constexpr float kBlack[4] = {0, 0, 0, 1};
@@ -204,6 +205,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   initializeLayers();
   initializeLock();
   initializeWindows();
+  initializeSystemBars();
   initializeSeat();
   inputMethod = std::make_unique<InputMethodRelay>(
       display, seat, [this](wlr_input_device* device) { addInput(device); });
@@ -606,6 +608,12 @@ void Compositor::Impl::setBackdrop(float strength) {
   if (strength != backdropStrength) {
     backdropStrength = locked ? 0 : strength;
     scheduleFrame();
+  }
+}
+
+void Compositor::Impl::dismissKeyboard() {
+  if (inputMethod) {
+    inputMethod->dismiss();
   }
 }
 

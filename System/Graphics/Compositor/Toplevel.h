@@ -4,12 +4,15 @@
 // An application window, of Wayland or of X11. Internal to the compositor.
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "Foundation/MainLoop.h"
 #include "Graphics/Compositor/Listener.h"
 #include "Graphics/Compositor/Wlroots.h"
+#include "include/core/SkColor.h"
 
 namespace veyrune::graphics {
 
@@ -20,6 +23,13 @@ struct Toplevel {
   wlr_xwayland_surface* x11 = nullptr;
   wlr_scene_tree* tree = nullptr;  // of an X11 window, only while it is mapped
   wlr_xdg_toplevel_decoration_v1* decoration = nullptr;
+  // Set for a window that draws behind the system bars.
+  wl_resource* safeArea = nullptr;
+  // The colours of its top and bottom edges, and the strips that continue them
+  // above and below it.
+  std::optional<SkColor> topColor;
+  std::optional<SkColor> bottomColor;
+  std::array<wlr_scene_rect*, 2> strips{};
   bool mapped = false;
   // Its first frame at its size is ready, so that it may be shown.
   bool revealed = false;

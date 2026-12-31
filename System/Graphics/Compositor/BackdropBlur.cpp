@@ -22,7 +22,7 @@ namespace {
 constexpr float kResolution = 0.25F;
 // Below this strength a light blur fades in over the sharp picture, as the copy's
 // low resolution would show through less of a blur.
-constexpr float kFadeIn = 0.25F;
+constexpr float kFadeIn = 0.4F;
 
 }  // namespace
 

@@ -20,9 +20,11 @@ target_link_libraries(veyrune_system_components
 add_library(veyrune_interface STATIC
   Components/NavigationBar.cpp
   Components/Notifications/Banner.cpp
+  Components/Notifications/NotificationPanel.cpp
   Components/PowerMenu.cpp
   Components/QuickSettings/NetworkContent.cpp
   Components/QuickSettings/QuickSettings.cpp
+  Components/Shade.cpp
   Components/QuickSettings/Tile.cpp
   Components/StatusBar.cpp
   Components/VolumePanel.cpp

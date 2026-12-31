@@ -42,6 +42,7 @@ foreach(xml
     "${wayland_protocols}/unstable/text-input/text-input-unstable-v3.xml"
     "${protocols_of_veyrune}/input-method-unstable-v2.xml"
     "${protocols_of_veyrune}/veyrune-interface-v1.xml"
+    "${protocols_of_veyrune}/veyrune-safe-area-v1.xml"
     "${protocols_of_veyrune}/virtual-keyboard-unstable-v1.xml"
     "${protocols_of_veyrune}/wlr-layer-shell-unstable-v1.xml")
   get_filename_component(name "${xml}" NAME_WE)

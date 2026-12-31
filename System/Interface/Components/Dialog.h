@@ -82,10 +82,12 @@ class Dialogs final : public View {
   bool shown() const { return open_; }
   // How far the backdrop is dimmed and blurred, from 0 to 1.
   float backdrop() const;
-  // Whether the blur of what lies below the dialogs in their own surface is
-  // drawn here; otherwise whoever holds them sees to it.
-  void setBlurs(bool blurs) { blurs_ = blurs; }
-  // Room at the bottom that the card keeps clear of, such as a keyboard's.
+  // Whether the backdrop, the blur and dimming of what lies below, is drawn
+  // here; otherwise whoever holds the dialogs draws one for all it holds.
+  void setDrawsBackdrop(bool draws) { drawsBackdrop_ = draws; }
+  // Room at the top and bottom that the card keeps clear of, such as a status
+  // bar's or a keyboard's.
+  void setTopInset(float inset);
   void setBottomInset(float inset);
   // Called when a dialog appears or goes.
   void setOnChanged(std::function<void()> callback) { changed_ = std::move(callback); }
@@ -117,7 +119,8 @@ class Dialogs final : public View {
   Animator dim_{0, 0.002F};
   TapRecognizer tap_;
   bool open_ = false;
-  bool blurs_ = true;
+  bool drawsBackdrop_ = true;
+  float topInset_ = 0;
   float bottomInset_ = 0;
   std::uint64_t id_ = 0;
   std::function<void()> changed_;

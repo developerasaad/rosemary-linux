@@ -50,7 +50,7 @@ SkRect lerp(const SkRect& from, const SkRect& to, float part) {
 
 }  // namespace
 
-SkRect Compositor::Impl::windowRect() const { return SkRect::Make(usableArea); }
+SkRect Compositor::Impl::windowRect() const { return SkRect::Make(screenRect()); }
 
 Pose Compositor::Impl::fullPose() const { return {.rect = windowRect()}; }
 
@@ -59,7 +59,7 @@ Pose Compositor::Impl::tilePose(const std::string& appId) const {
   SkRect tile = known ? SkRect::Make(known->tile) : SkRect::MakeEmpty();
   if (tile.isEmpty()) {
     // Without a tile on home, towards the bottom centre.
-    const SkRect area = windowRect();
+    const SkRect area = SkRect::Make(usableArea);
     tile = SkRect::MakeXYWH(area.centerX() - 24, area.bottom() - 48, 48, 48);
   }
   // The corners of an icon's shape.
@@ -122,7 +122,7 @@ RecentsLayout Compositor::Impl::recentsLayout() const {
   if (area.isEmpty()) {
     area = windowRect().makeInset(0, 48);
   }
-  return {.window = usableArea.size(), .area = area};
+  return {.window = logicalSize(), .area = area};
 }
 
 Pose Compositor::Impl::cardPose(int index) const {
@@ -160,6 +160,7 @@ void Compositor::Impl::setFront(Front value) {
   channel->sendFront(static_cast<std::uint32_t>(value));
   updateVisibility();
   updateFocus();
+  updateBarTones();
 }
 
 void Compositor::Impl::updateVisibility() {
@@ -254,6 +255,9 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
     wlr_scene_node_raise_to_top(&window.tree->node);
   }
   active = window.id;
+  if (window.revealed) {
+    requestSample(window);
+  }
   if (animate && window.revealed && !stage->has(window.id)) {
     if (from == Front::Home) {
       Pose start = tilePose(window.appId());
@@ -357,7 +361,7 @@ void Compositor::Impl::layoutRecents(const Curve& curve) {
 
 void Compositor::Impl::closeAnimated(Toplevel& window) {
   stage->set(window.id, window.appId(), fullPose());
-  stage->freeze(window.id, usableArea.size());
+  stage->freeze(window.id, logicalSize());
   Pose gone = fullPose();
   gone.rect = gone.rect.makeInset(gone.rect.width() * 0.08F, gone.rect.height() * 0.08F);
   gone.radius = kCardRadius;

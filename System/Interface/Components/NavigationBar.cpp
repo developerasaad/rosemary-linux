@@ -4,7 +4,6 @@
 
 #include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
-#include "include/core/SkPaint.h"
 
 namespace veyrune::interface {
 
@@ -15,24 +14,19 @@ constexpr float kHandleHeight = 4;
 
 }  // namespace
 
-void NavigationBar::setFilled(bool filled) {
-  if (filled != filled_) {
-    filled_ = filled;
+void NavigationBar::setTone(toolkit::BarTone tone) {
+  if (tone != tone_) {
+    tone_ = tone;
     invalidate();
   }
 }
 
 void NavigationBar::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
-  if (filled_) {
-    SkPaint background;
-    background.setColor(appearance.color(toolkit::ColorRole::Background));
-    canvas.drawRect(localBounds(), background);
-  }
   const SkRect handle =
       SkRect::MakeXYWH((size().width() - kHandleWidth) / 2, (size().height() - kHandleHeight) / 2,
                        kHandleWidth, kHandleHeight);
   toolkit::fillRect(canvas, handle, kHandleHeight / 2,
-                    toolkit::withAlpha(appearance.color(toolkit::ColorRole::TextPrimary), 0.7F));
+                    toolkit::withAlpha(appearance.barForeground(tone_), 0.7F));
 }
 
 }  // namespace veyrune::interface

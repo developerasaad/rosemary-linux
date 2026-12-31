@@ -13,7 +13,8 @@
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
-
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
 namespace veyrune::apps {
 namespace {
 
@@ -62,15 +63,29 @@ bool Root::handleKey(const toolkit::KeyEvent& event) {
   return false;
 }
 
+void Root::setInsets(const toolkit::Insets& insets) {
+  insets_ = insets;
+  dialogs_->setTopInset(insets.top);
+  dialogs_->setBottomInset(insets.bottom);
+  requestLayout();
+}
+
+void Root::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
+  SkPaint paint;
+  paint.setColor(background_.value_or(appearance.color(toolkit::ColorRole::Background)));
+  canvas.drawRect(localBounds(), paint);
+}
+
 void Root::layoutChildren(const toolkit::Appearance& appearance) {
-  const SkRect all = localBounds();
-  content_->arrange(all, appearance);
-  dialogs_->arrange(all, appearance);
-  const float width = std::max(size().width() - 2 * kMessageMargin, 0.0F);
+  const SkRect safe = insets_.inside(size());
+  content_->arrange(safe, appearance);
+  // Its scrim covers the whole window.
+  dialogs_->arrange(localBounds(), appearance);
+  const float width = std::max(safe.width() - 2 * kMessageMargin, 0.0F);
   const SkSize wanted = message_->measure({width, 120}, appearance);
   message_->arrange(
-      SkRect::MakeXYWH(kMessageMargin, size().height() - wanted.height() - kMessageMargin, width,
-                       wanted.height()),
+      SkRect::MakeXYWH(safe.left() + kMessageMargin,
+                       safe.bottom() - wanted.height() - kMessageMargin, width, wanted.height()),
       appearance);
 }
 

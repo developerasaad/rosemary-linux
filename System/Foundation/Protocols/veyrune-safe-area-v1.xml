@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Copyright (c) 2026 Asaad Khan
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<protocol name="veyrune_safe_area_v1">
+  <interface name="veyrune_safe_area_manager_v1" version="1">
+    <description summary="windows that draw behind the system bars">
+      A window with a safe area covers the whole display: its background reaches
+      behind the status bar and the navigation indicator, which are drawn over
+      it, and its content keeps to the insets that the compositor sends. Windows
+      without one are placed between the bars.
+    </description>
+    <enum name="error">
+      <entry name="already_exists" value="0" summary="the surface has a safe area"/>
+    </enum>
+    <request name="destroy" type="destructor"/>
+    <request name="get_safe_area">
+      <description summary="draw a window behind the system bars">
+        Before the surface's first commit, so that the first configure has the
+        whole display.
+      </description>
+      <arg name="id" type="new_id" interface="veyrune_safe_area_v1"/>
+      <arg name="surface" type="object" interface="wl_surface" summary="of an xdg_toplevel"/>
+    </request>
+  </interface>
+
+  <interface name="veyrune_safe_area_v1" version="1">
+    <request name="destroy" type="destructor"/>
+    <event name="insets">
+      <description summary="what of the window the system covers">
+        In surface coordinates: the margins that content keeps clear of, for the
+        status bar, the camera opening, the navigation indicator and the
+        keyboard. Applied with the next xdg_surface.configure.
+      </description>
+      <arg name="top" type="int"/>
+      <arg name="right" type="int"/>
+      <arg name="bottom" type="int"/>
+      <arg name="left" type="int"/>
+    </event>
+  </interface>
+</protocol>

@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "Foundation/Handle.h"
@@ -20,7 +21,7 @@
 #include "Interface/Toolkit/Theme/Appearance.h"
 #include "Interface/Toolkit/Transient.h"
 #include "Interface/Toolkit/View.h"
-
+#include "include/core/SkColor.h"
 namespace veyrune::apps {
 
 // The content of an application's window, with its dialogs and messages above it.
@@ -33,10 +34,16 @@ class Root final : public toolkit::View {
     return static_cast<T&>(content_->add(std::move(content)));
   }
   toolkit::Dialogs& dialogs() { return *dialogs_; }
+  // What of the window the system covers. The content keeps clear of it; the
+  // background reaches behind it.
+  void setInsets(const toolkit::Insets& insets);
+  // The colour behind the content, when it is not the appearance's background.
+  void setBackground(SkColor color) { background_ = color; }
   void showMessage(const std::string& message);
 
   // Escape and the back gesture close a dialog first, then go back in the content.
   bool handleKey(const toolkit::KeyEvent& event) override;
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
 
  protected:
   void layoutChildren(const toolkit::Appearance& appearance) override;
@@ -47,6 +54,8 @@ class Root final : public toolkit::View {
   toolkit::Transient* message_ = nullptr;
   toolkit::Label* messageText_ = nullptr;
   toolkit::Dialogs* dialogs_ = nullptr;
+  toolkit::Insets insets_;
+  std::optional<SkColor> background_;
   foundation::Source timer_;
 };
 

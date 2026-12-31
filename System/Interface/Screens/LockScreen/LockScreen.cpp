@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "Interface/Components/Panel.h"
+#include "Interface/Components/StatusBar.h"
 #include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
@@ -24,7 +25,9 @@ namespace {
 constexpr float kMargin = 24;
 // Between the keyboard and the bottom edge.
 constexpr float kKeyboardGap = 12;
-constexpr float kStatusHeight = 44;
+// The account and its field are centred this far down the space between the
+// status bar and the keyboard: balanced, and near the thumbs that type.
+constexpr float kEntryPlace = 0.6F;
 constexpr float kFieldHeight = 52;
 // A release faster than this decides the direction, in logical pixels a second.
 constexpr float kFling = 600;
@@ -307,7 +310,7 @@ bool LockScreen::intercept(const toolkit::TouchEvent& event) {
     const bool typing =
         open_ && y >= keyboard_->bounds().top() && y >= size().height() + shutter_->offset().y();
     if (!dragging_) {
-      if (typing || y < kStatusHeight) {
+      if (typing || y < StatusBar::kHeight) {
         drag_.reset();
       } else {
         press(event);
@@ -376,7 +379,7 @@ void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
     view.arrange(bounds, appearance);
   };
   if (status_) {
-    place(*status_, SkRect::MakeWH(width, kStatusHeight));
+    place(*status_, SkRect::MakeWH(width, StatusBar::kHeight));
   }
   entry_->arrange(localBounds(), appearance);
   shutter_->arrange(localBounds(), appearance);
@@ -390,14 +393,14 @@ void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
   place(*lockMark_, SkRect::MakeXYWH(width / 2 - 12, height - 96, 24, 24));
   place(*hint_, SkRect::MakeXYWH(0, height - 64, width, 24));
 
-  // The keyboard is at the bottom; the field is half way between it and the
-  // status bar, with the account above it.
+  // The keyboard is at the bottom; above it the account over the field.
   const SkSize keys = keyboard_->measure({width, height / 2}, appearance);
   const float keyboardTop = height - keys.height() - kKeyboardGap;
   keyboard_->arrange(SkRect::MakeXYWH(0, keyboardTop, width, keys.height()), appearance);
   const float column = std::min(width - 2 * kMargin, 400.0F);
   const float left = std::round((width - column) / 2);
-  const float field = std::round((kStatusHeight + keyboardTop - kFieldHeight) / 2);
+  const float field =
+      std::round(StatusBar::kHeight + kEntryPlace * (keyboardTop - StatusBar::kHeight));
   place(*name_, SkRect::MakeXYWH(left, field - 52, column, 36));
   place(*password_, SkRect::MakeXYWH(left, field, column, kFieldHeight));
   apply();

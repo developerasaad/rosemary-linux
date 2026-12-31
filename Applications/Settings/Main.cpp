@@ -96,6 +96,7 @@ int run(const std::string& screen) {
   toolkit::Window& shown = *window.value();
   shownWindow = &shown;
   shown.setOnClose([&loop] { loop.quit(); });
+  shown.setOnInsets([view](const toolkit::Insets& insets) { view->setInsets(insets); });
   // Icons are loaded for the scale and the appearance they are shown with.
   shown.setOnScale([&images, &settings](float scale) {
     images.setScale(scale);

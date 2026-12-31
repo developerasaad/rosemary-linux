@@ -34,6 +34,18 @@ SkColor Appearance::color(ColorRole role) const {
   return colors.textPrimary;
 }
 
+SkColor Appearance::barForeground(BarTone tone) const {
+  switch (tone) {
+    case BarTone::Appearance:
+      break;
+    case BarTone::DarkContent:
+      return darkGraphite().colors.textPrimary;
+    case BarTone::LightContent:
+      return light().colors.textPrimary;
+  }
+  return colors.textPrimary;
+}
+
 const TextFormat& Appearance::format(TextRole role) const {
   switch (role) {
     case TextRole::Display:
@@ -65,7 +77,7 @@ Appearance Appearance::light() {
                      .accent = SkColorSetRGB(0xB4, 0x4D, 0x24),
                      .onAccent = SkColorSetRGB(0xFF, 0xF8, 0xF2),
                      .separator = SkColorSetRGB(0xDC, 0xD7, 0xCD),
-                     .scrim = SkColorSetARGB(0x66, 0x14, 0x15, 0x17),
+                     .scrim = SkColorSetARGB(0x42, 0x14, 0x15, 0x17),
                      .key = SkColorSetRGB(0xFF, 0xFE, 0xFB),
                      .keySpecial = SkColorSetRGB(0xD9, 0xD4, 0xCA),
                      .error = SkColorSetRGB(0xA8, 0x1C, 0x1C)}};
@@ -82,7 +94,7 @@ Appearance Appearance::darkGraphite() {
                      .accent = SkColorSetRGB(0xF0, 0x93, 0x66),
                      .onAccent = SkColorSetRGB(0x1C, 0x12, 0x0D),
                      .separator = SkColorSetRGB(0x36, 0x39, 0x3F),
-                     .scrim = SkColorSetARGB(0x99, 0x08, 0x09, 0x0A),
+                     .scrim = SkColorSetARGB(0x66, 0x08, 0x09, 0x0A),
                      .key = SkColorSetRGB(0x42, 0x45, 0x4C),
                      .keySpecial = SkColorSetRGB(0x2D, 0x30, 0x35),
                      .error = SkColorSetRGB(0xFF, 0x8A, 0x80)}};

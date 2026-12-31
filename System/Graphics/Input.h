@@ -33,6 +33,8 @@ struct KeyEvent {
   bool control = false;
   bool shift = false;
   bool repeated = false;  // the key is held down
+  bool alt = false;
+  bool logo = false;  // Super
 };
 
 // What a focused text field tells the input method through text-input-v3.

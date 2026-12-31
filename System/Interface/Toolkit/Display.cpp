@@ -469,6 +469,9 @@ void Display::Impl::bindGlobal(std::uint32_t name, std::string_view interface,
     output = static_cast<wl_output*>(bind(wl_output_interface, 1));
   } else if (is(xdg_wm_base_interface)) {
     shell = static_cast<xdg_wm_base*>(bind(xdg_wm_base_interface, 2));
+  } else if (is(veyrune_safe_area_manager_v1_interface)) {
+    safeAreas =
+        static_cast<veyrune_safe_area_manager_v1*>(bind(veyrune_safe_area_manager_v1_interface, 1));
   } else if (is(zwlr_layer_shell_v1_interface)) {
     layerShell = static_cast<zwlr_layer_shell_v1*>(bind(zwlr_layer_shell_v1_interface, 4));
   } else if (is(ext_session_lock_manager_v1_interface)) {
@@ -550,6 +553,8 @@ void Display::Impl::key(std::uint32_t code, bool down, bool repeated) {
       xkb_state_mod_name_is_active(keys, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0;
   event.shift =
       xkb_state_mod_name_is_active(keys, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0;
+  event.alt = xkb_state_mod_name_is_active(keys, XKB_MOD_NAME_ALT, XKB_STATE_MODS_EFFECTIVE) > 0;
+  event.logo = xkb_state_mod_name_is_active(keys, XKB_MOD_NAME_LOGO, XKB_STATE_MODS_EFFECTIVE) > 0;
   char text[64] = {};
   if (xkb_state_key_get_utf8(keys, code + 8, text, sizeof(text)) > 0 &&
       static_cast<unsigned char>(text[0]) >= 0x20 && text[0] != 0x7F) {

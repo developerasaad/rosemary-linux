@@ -5,12 +5,11 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <utility>
 
-#include "Interface/Components/Button.h"
 #include "Interface/Toolkit/Input.h"
-#include "Interface/Toolkit/Layout/Layouts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
@@ -23,13 +22,10 @@ namespace veyrune::interface {
 namespace {
 
 constexpr std::size_t kScrollback = 2000;
-constexpr float kToolbar = 40;
-constexpr float kKeys = 44;
 constexpr float kPadding = 6;
 constexpr float kFontSize = 13;
 
-// The background and text of the terminal, dark in both themes.
-constexpr SkColor kBackground = 0xFF101113;
+// The text of the terminal, on its dark background.
 constexpr SkColor kForeground = 0xFFE9E6E0;
 constexpr SkColor kSelection = 0x664C7DF0;
 
@@ -65,66 +61,16 @@ std::string utf8(std::uint32_t c) {
 }  // namespace
 
 TerminalView::TerminalView(foundation::MainLoop& loop, Clipboard clipboard,
-                           std::function<void()> exited, float topInset)
+                           std::function<void()> exited)
     : loop_(loop),
       clipboard_(std::move(clipboard)),
       exited_(std::move(exited)),
-      topInset_(topInset),
       font_(monospace(), kFontSize) {
   font_.setSubpixel(true);
   SkFontMetrics metrics{};
   cellHeight_ = std::ceil(font_.getMetrics(&metrics));
   baseline_ = std::ceil(-metrics.fAscent);
   cellWidth_ = std::max(font_.measureText("M", 1, SkTextEncoding::kUTF8), 4.0F);
-
-  toolbar_ =
-      &emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 8.0F, toolkit::Insets::symmetric(8, 2));
-  const auto tool = [](toolkit::Linear& row, const std::string& title,
-                       std::function<void()> click) -> toolkit::Button& {
-    toolkit::Button& button = row.emplace<toolkit::Button>(title, toolkit::ButtonStyle::Tonal);
-    button.setFlex(1);
-    button.setOnClick(std::move(click));
-    return button;
-  };
-  copy_ = &tool(*toolbar_, "Copy", [this] {
-    if (selection_) {
-      clipboard_.copy(selectedText());
-      selection_.reset();
-      copy_->setEnabled(false);
-      invalidate();
-    }
-  });
-  copy_->setEnabled(false);
-  tool(*toolbar_, "Paste", [this] {
-    clipboard_.paste([this, alive = std::weak_ptr<bool>(alive_)](const std::string& text) {
-      if (alive.expired() || !terminal_) {
-        return;
-      }
-      vterm_keyboard_start_paste(terminal_);
-      send(text);
-      vterm_keyboard_end_paste(terminal_);
-      flushOutput();
-    });
-  });
-
-  keys_ =
-      &emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 4.0F, toolkit::Insets::symmetric(4, 2));
-  const auto key = [this, &tool](const std::string& title, VTermKey code) {
-    tool(*keys_, title, [this, code] {
-      vterm_keyboard_key(terminal_, code, control_ ? VTERM_MOD_CTRL : VTERM_MOD_NONE);
-      flushOutput();
-    });
-  };
-  key("Esc", VTERM_KEY_ESCAPE);
-  key("Tab", VTERM_KEY_TAB);
-  controlKey_ = &tool(*keys_, "Ctrl", [this] {
-    control_ = !control_;
-    controlKey_->setTitle(control_ ? "CTRL" : "Ctrl");
-  });
-  key("\u2190", VTERM_KEY_LEFT);
-  key("\u2193", VTERM_KEY_DOWN);
-  key("\u2191", VTERM_KEY_UP);
-  key("\u2192", VTERM_KEY_RIGHT);
 }
 
 TerminalView::~TerminalView() {
@@ -135,23 +81,22 @@ TerminalView::~TerminalView() {
 }
 
 SkRect TerminalView::grid() const {
-  return SkRect::MakeLTRB(kPadding, topInset_ + kToolbar, size().width() - kPadding,
-                          size().height() - kKeys);
+  return SkRect::MakeLTRB(kPadding, 0, size().width() - kPadding, size().height());
 }
 
-void TerminalView::layoutChildren(const toolkit::Appearance& appearance) {
-  toolbar_->measure({size().width(), kToolbar}, appearance);
-  toolbar_->arrange(SkRect::MakeXYWH(0, topInset_, size().width(), kToolbar), appearance);
-  keys_->measure({size().width(), kKeys}, appearance);
-  keys_->arrange(SkRect::MakeXYWH(0, size().height() - kKeys, size().width(), kKeys), appearance);
+void TerminalView::layoutChildren(const toolkit::Appearance&) {
   const int rows = std::max(2, static_cast<int>(grid().height() / cellHeight_));
   const int columns = std::max(10, static_cast<int>(grid().width() / cellWidth_));
   if (rows == rows_ && columns == columns_) {
     return;
   }
+  // A selection stays where it is while only the number of rows changes, as the
+  // keyboard comes or goes; a new width moves the text.
+  if (columns != columns_) {
+    selection_.reset();
+  }
   rows_ = rows;
   columns_ = columns;
-  selection_.reset();
   if (terminal_) {
     vterm_set_size(terminal_, rows_, columns_);
     vterm_screen_flush_damage(screen_);
@@ -270,15 +215,31 @@ void TerminalView::send(const std::string& bytes) {
 }
 
 bool TerminalView::handleKey(const toolkit::KeyEvent& event) {
-  if (!terminal_) {
+  // Super belongs to the system.
+  if (!terminal_ || event.logo) {
     return false;
   }
   if (!event.pressed) {
     return true;
   }
-  const bool control = event.control || control_;
-  const VTermModifier modifier = control ? VTERM_MOD_CTRL : VTERM_MOD_NONE;
-  VTermKey code = VTERM_KEY_NONE;
+  // The on-screen keyboard types characters without a symbol.
+  std::uint32_t symbol =
+      event.keysym != 0 || event.text.size() != 1
+          ? event.keysym
+          : static_cast<std::uint32_t>(static_cast<unsigned char>(event.text.front()));
+  if (event.control && event.shift && (symbol == XKB_KEY_c || symbol == XKB_KEY_C)) {
+    copy();
+    return true;
+  }
+  if (event.control && event.shift && (symbol == XKB_KEY_v || symbol == XKB_KEY_V)) {
+    paste();
+    return true;
+  }
+
+  const auto modifier = static_cast<VTermModifier>((event.shift ? VTERM_MOD_SHIFT : 0) |
+                                                   (event.alt ? VTERM_MOD_ALT : 0) |
+                                                   (event.control ? VTERM_MOD_CTRL : 0));
+  int code = VTERM_KEY_NONE;
   switch (event.keysym) {
     case XKB_KEY_Return:
     case XKB_KEY_KP_Enter:
@@ -288,6 +249,7 @@ bool TerminalView::handleKey(const toolkit::KeyEvent& event) {
       code = VTERM_KEY_BACKSPACE;
       break;
     case XKB_KEY_Tab:
+    case XKB_KEY_ISO_Left_Tab:
       code = VTERM_KEY_TAB;
       break;
     case XKB_KEY_Escape:
@@ -311,6 +273,9 @@ bool TerminalView::handleKey(const toolkit::KeyEvent& event) {
     case XKB_KEY_End:
       code = VTERM_KEY_END;
       break;
+    case XKB_KEY_Insert:
+      code = VTERM_KEY_INS;
+      break;
     case XKB_KEY_Delete:
       code = VTERM_KEY_DEL;
       break;
@@ -321,30 +286,52 @@ bool TerminalView::handleKey(const toolkit::KeyEvent& event) {
       code = VTERM_KEY_PAGEDOWN;
       break;
     default:
+      if (event.keysym >= XKB_KEY_F1 && event.keysym <= XKB_KEY_F12) {
+        code = VTERM_KEY_FUNCTION(static_cast<int>(event.keysym - XKB_KEY_F1) + 1);
+      }
       break;
   }
-  // The on-screen keyboard types characters without a symbol.
-  const std::uint32_t symbol =
-      event.keysym != 0 || event.text.size() != 1
-          ? event.keysym
-          : static_cast<std::uint32_t>(static_cast<unsigned char>(event.text.front()));
+
   scroll_ = 0;
   if (code != VTERM_KEY_NONE) {
-    vterm_keyboard_key(terminal_, code, modifier);
-  } else if (control && symbol >= 0x20 && symbol < 0x7F) {
-    vterm_keyboard_unichar(terminal_, symbol, VTERM_MOD_CTRL);
+    vterm_keyboard_key(terminal_, static_cast<VTermKey>(code), modifier);
+  } else if ((event.control || event.alt) && symbol >= 0x20 && symbol < 0x7F) {
+    // Combinations take the character of the key: a letter in lower case with
+    // Ctrl, and as Shift makes it with Alt alone.
+    if (symbol < 0x80 && std::isalpha(static_cast<int>(symbol)) != 0) {
+      symbol = static_cast<std::uint32_t>(event.shift && !event.control
+                                              ? std::toupper(static_cast<int>(symbol))
+                                              : std::tolower(static_cast<int>(symbol)));
+    }
+    vterm_keyboard_unichar(terminal_, symbol, modifier);
   } else if (!event.text.empty()) {
     send(event.text);
   } else {
     return false;
   }
   flushOutput();
-  if (control_ && symbol < 0xFF00) {
-    control_ = false;
-    controlKey_->setTitle("Ctrl");
-  }
   invalidate();
   return true;
+}
+
+void TerminalView::copy() {
+  if (selection_) {
+    clipboard_.copy(selectedText());
+    selection_.reset();
+    invalidate();
+  }
+}
+
+void TerminalView::paste() {
+  clipboard_.paste([this, alive = std::weak_ptr<bool>(alive_)](const std::string& text) {
+    if (alive.expired() || !terminal_) {
+      return;
+    }
+    vterm_keyboard_start_paste(terminal_);
+    send(text);
+    vterm_keyboard_end_paste(terminal_);
+    flushOutput();
+  });
 }
 
 void TerminalView::handleTextInput(const toolkit::TextInputEvent& event) {
@@ -462,7 +449,6 @@ toolkit::EventResult TerminalView::handle(const toolkit::TouchEvent& event) {
         selecting_ = true;
         const Position start = positionAt(at);
         selection_ = {start, start};
-        copy_->setEnabled(true);
         invalidate();
       }
     });
@@ -484,7 +470,6 @@ toolkit::EventResult TerminalView::handle(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Up && !selecting_ &&
       state != toolkit::DragRecognizer::State::Finished) {
     selection_.reset();
-    copy_->setEnabled(false);
     // A tap on the terminal asks for the keyboard, as on a text field.
     typing_ = true;
     if (auto* target = host()) {
@@ -492,17 +477,22 @@ toolkit::EventResult TerminalView::handle(const toolkit::TouchEvent& event) {
     }
     invalidate();
   }
+  if (event.phase == toolkit::TouchPhase::Up && selecting_) {
+    // The keyboard has the keys that copy a selection.
+    typing_ = true;
+    if (auto* target = host()) {
+      target->focus(this);
+    }
+  }
   selecting_ = false;
   return toolkit::EventResult::Handled;
 }
 
-void TerminalView::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
+void TerminalView::paint(SkCanvas& canvas, const toolkit::Appearance&) const {
   SkPaint paint;
-  paint.setColor(appearance.color(toolkit::ColorRole::Background));
+  paint.setColor(kBackground);
   canvas.drawRect(localBounds(), paint);
   const SkRect area = grid();
-  paint.setColor(kBackground);
-  canvas.drawRect(SkRect::MakeLTRB(0, area.top(), size().width(), area.bottom()), paint);
   if (!terminal_) {
     return;
   }

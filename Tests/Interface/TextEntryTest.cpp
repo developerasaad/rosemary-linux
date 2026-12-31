@@ -177,7 +177,7 @@ TEST_F(TextEntry, TypesWithShiftAndTheSymbolPages) {
   key("Shift");
   key("C");
   key("D");
-  EXPECT_EQ(keyboard.shift(), Keyboard::Shift::Locked);
+  EXPECT_EQ(keyboard.latch(Keyboard::Modifier::Shift), Keyboard::Latch::Locked);
   key("Shift");
   key("Space");
   key("?123");
@@ -187,9 +187,14 @@ TEST_F(TextEntry, TypesWithShiftAndTheSymbolPages) {
   key("Return");
   key("Backspace");
   EXPECT_EQ(text(), "AbCD 1_");
-  ASSERT_GE(typed.size(), 2U);
-  EXPECT_EQ(typed[typed.size() - 2].keysym, static_cast<std::uint32_t>(XKB_KEY_Return));
-  EXPECT_EQ(typed.back().keysym, static_cast<std::uint32_t>(XKB_KEY_BackSpace));
+  // Keys that type no text are pressed and released.
+  ASSERT_GE(typed.size(), 4U);
+  const auto& enter = typed[typed.size() - 4];
+  EXPECT_EQ(enter.keysym, static_cast<std::uint32_t>(XKB_KEY_Return));
+  EXPECT_TRUE(enter.pressed);
+  EXPECT_FALSE(typed[typed.size() - 3].pressed);
+  EXPECT_EQ(typed[typed.size() - 2].keysym, static_cast<std::uint32_t>(XKB_KEY_BackSpace));
+  EXPECT_FALSE(typed.back().pressed);
 }
 
 TEST_F(TextEntry, LocksShiftOnlyOnADoubleTap) {
@@ -197,7 +202,7 @@ TEST_F(TextEntry, LocksShiftOnlyOnADoubleTap) {
   key("Shift");
   clock += std::chrono::milliseconds(400);
   key("Shift");
-  EXPECT_EQ(keyboard.shift(), Keyboard::Shift::Off);
+  EXPECT_EQ(keyboard.latch(Keyboard::Modifier::Shift), Keyboard::Latch::Off);
 }
 
 TEST_F(TextEntry, KeepsTheOrderOfTwoFingers) {
@@ -218,10 +223,40 @@ TEST_F(TextEntry, RepeatsAHeldBackspace) {
   runFor(std::chrono::milliseconds(650));
   touch(TouchPhase::Up, kWidth - 10, y);
   const std::size_t count = typed.size();
-  EXPECT_GE(count, 3U);
-  EXPECT_TRUE(typed.back().repeated);
+  ASSERT_GE(count, 3U);
+  EXPECT_TRUE(typed[count - 2].repeated);
+  EXPECT_FALSE(typed.back().pressed);
   runFor(std::chrono::milliseconds(200));
   EXPECT_EQ(typed.size(), count);
+}
+
+TEST_F(TextEntry, AppliesLatchedModifiersToTheNextKeyOnly) {
+  Keyboard& keyboard =
+      show(std::make_unique<Keyboard>([this](const KeyEvent& event) { typed.push_back(event); },
+                                      Keyboard::Options{.shortcuts = true}),
+           {kWidth, static_cast<int>(Keyboard::height(Metrics{}.keyHeight, {.shortcuts = true}))});
+  key("Ctrl");
+  EXPECT_EQ(keyboard.latch(Keyboard::Modifier::Control), Keyboard::Latch::Once);
+  key("c");
+  ASSERT_EQ(typed.size(), 2U);
+  EXPECT_EQ(typed[0].keysym, static_cast<std::uint32_t>(XKB_KEY_c));
+  EXPECT_TRUE(typed[0].control);
+  EXPECT_TRUE(typed[0].text.empty());
+  EXPECT_FALSE(typed[1].pressed);
+  EXPECT_EQ(keyboard.latch(Keyboard::Modifier::Control), Keyboard::Latch::Off);
+  key("c");
+  EXPECT_EQ(typed.back().text, "c");
+}
+
+TEST_F(TextEntry, ReleasesWhatIsHeldWhenItIsReset) {
+  Keyboard& keyboard = showKeyboard();
+  const float y = 6 + 3 * 44 + 22;  // the row of Backspace
+  touch(TouchPhase::Down, kWidth - 10, y);
+  keyboard.reset();
+  ASSERT_EQ(typed.size(), 2U);
+  EXPECT_FALSE(typed.back().pressed);
+  runFor(std::chrono::milliseconds(600));
+  EXPECT_EQ(typed.size(), 2U);
 }
 
 }  // namespace

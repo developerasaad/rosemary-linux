@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Graphics/Compositor/Compositor.h"
@@ -156,6 +157,23 @@ struct Compositor::Impl final : InterfaceHandler {
   void checkReveal(Toplevel& window);
   void place(Toplevel& window);
   void placeAll();
+  // The whole display, and where a window goes on it: the whole display for one
+  // with a safe area, between the system bars for any other.
+  SkIRect screenRect() const;
+  SkIRect areaOf(const Toplevel& window) const;
+  void drawSurfaces(SkCanvas& canvas, wlr_surface* surface) const;
+  // SystemBars.cpp: safe areas, the strips of other windows and the bar tones.
+  void initializeSystemBars();
+  bool addSafeArea(wlr_surface* surface, wl_resource* resource);
+  void removeSafeArea(std::uint32_t id, wl_resource* resource);
+  void sendSafeArea(const Toplevel& window);
+  void updateStrips(Toplevel& window);
+  void sampleEdges(Toplevel& window);
+  // Samples now, or once the sampling interval has passed.
+  void requestSample(Toplevel& window);
+  // The window in front, a dialog's parent for the dialog, or null.
+  const Toplevel* frontWindow() const;
+  void updateBarTones();
   Toplevel* find(std::uint32_t id) const;
   // Managed, mapped windows, the most recently used first.
   std::vector<Toplevel*> recentWindows() const;
@@ -220,6 +238,7 @@ struct Compositor::Impl final : InterfaceHandler {
   // Whether an overlay of the interface takes the whole screen and the keys.
   bool modalOverlay() const;
   void scheduleHold();
+  void forwardTap(int id, SkPoint point, std::uint32_t time);
   void recentsDown(int id, SkPoint point, std::chrono::milliseconds time);
   void recentsMotion(SkPoint point, std::chrono::milliseconds time);
   void recentsUp(SkPoint point, std::chrono::milliseconds time, bool cancelled);
@@ -239,6 +258,7 @@ struct Compositor::Impl final : InterfaceHandler {
   void interfaceDrawn() override { enableOutput(); }
   void acknowledgeIcons(std::uint32_t serial) override { iconsAcknowledged = serial; }
   void setBackdrop(float strength) override;
+  void dismissKeyboard() override;
   // An item reached its tile on home, which now draws the icon itself.
   void arriveHome(std::uint64_t id);
   void submitPassword(std::string user, foundation::UniqueFd password) override;
@@ -262,7 +282,8 @@ struct Compositor::Impl final : InterfaceHandler {
   wlr_output_layout* outputLayout = nullptr;
 
   // From the bottom: background, bottom, applications, stage, top, blur, overlay,
-  // keyboard, lock.
+  // keyboard, navigation, lock. The navigation indicator lies over all but the
+  // lock screen.
   wlr_scene_tree* backgroundTree = nullptr;
   wlr_scene_tree* bottomTree = nullptr;
   wlr_scene_tree* applications_ = nullptr;
@@ -270,6 +291,7 @@ struct Compositor::Impl final : InterfaceHandler {
   wlr_scene_tree* topTree = nullptr;
   wlr_scene_tree* backdropTree = nullptr;
   wlr_scene_tree* overlayTree = nullptr;
+  wlr_scene_tree* navigationTree = nullptr;
   wlr_scene_tree* keyboardTree = nullptr;  // above the overlays, whose dialogs type on it
   wlr_scene_tree* lockTree = nullptr;
   wlr_scene_rect* lockBackstop = nullptr;
@@ -284,6 +306,9 @@ struct Compositor::Impl final : InterfaceHandler {
   std::uint32_t iconsAcknowledged = 0;  // awaiting home's next buffer
   // Ends the wait for home to draw an icon, should it never commit.
   foundation::Source iconDeadline;
+  foundation::Source sampleTimer;
+  std::uint32_t samplePending = 0;  // a window to sample once the timer ends
+  std::pair<std::uint32_t, std::uint32_t> barTones = {0, 0};  // as last sent
   std::unique_ptr<OutputState> output;
   std::vector<SceneLayer*> layers;
   std::string socket;

@@ -103,10 +103,11 @@ void Compositor::Impl::setLocked(bool value) {
   locked = value;
   cancelTouches();
   wlr_scene_node_set_enabled(&lockBackstop->node, value);
-  for (wlr_scene_tree* tree :
-       {backgroundTree, bottomTree, topTree, backdropTree, overlayTree, keyboardTree}) {
+  for (wlr_scene_tree* tree : {backgroundTree, bottomTree, topTree, backdropTree, overlayTree,
+                               keyboardTree, navigationTree}) {
     wlr_scene_node_set_enabled(&tree->node, !value);
   }
+  updateBarTones();
   if (value) {
     unlockTimer.reset();
     // Nothing private remains on the stage or in a transition.

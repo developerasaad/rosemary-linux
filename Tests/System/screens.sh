@@ -118,6 +118,8 @@ sleep 1
 tell open home
 tell open quick
 shot quick-settings
+tell open notifications
+shot notifications
 tell open power
 shot power-menu
 tell open home

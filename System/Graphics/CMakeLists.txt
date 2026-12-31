@@ -17,7 +17,8 @@ set(protocol_headers)
 foreach(xml
     "${wayland_protocols}/stable/xdg-shell/xdg-shell.xml"
     "${PROJECT_SOURCE_DIR}/System/Foundation/Protocols/wlr-layer-shell-unstable-v1.xml"
-    "${PROJECT_SOURCE_DIR}/System/Foundation/Protocols/veyrune-interface-v1.xml")
+    "${PROJECT_SOURCE_DIR}/System/Foundation/Protocols/veyrune-interface-v1.xml"
+    "${PROJECT_SOURCE_DIR}/System/Foundation/Protocols/veyrune-safe-area-v1.xml")
   get_filename_component(name "${xml}" NAME_WE)
   set(header "${protocol_dir}/${name}-protocol.h")
   add_custom_command(OUTPUT "${header}"
@@ -27,15 +28,18 @@ foreach(xml
   list(APPEND protocol_headers "${header}")
 endforeach()
 
-# The message signatures of Veyrune's own protocol, without the warnings of
+# The message signatures of Veyrune's own protocols, without the warnings of
 # project code, which C does not take.
-set(interface_xml "${PROJECT_SOURCE_DIR}/System/Foundation/Protocols/veyrune-interface-v1.xml")
-add_custom_command(OUTPUT "${protocol_dir}/veyrune-interface-v1-protocol.c"
-  COMMAND "${wayland_scanner}" private-code "${interface_xml}"
-    "${protocol_dir}/veyrune-interface-v1-protocol.c"
-  DEPENDS "${interface_xml}"
-  VERBATIM)
-add_library(veyrune_server_protocols STATIC "${protocol_dir}/veyrune-interface-v1-protocol.c")
+set(protocol_code)
+foreach(name veyrune-interface-v1 veyrune-safe-area-v1)
+  set(xml "${PROJECT_SOURCE_DIR}/System/Foundation/Protocols/${name}.xml")
+  add_custom_command(OUTPUT "${protocol_dir}/${name}-protocol.c"
+    COMMAND "${wayland_scanner}" private-code "${xml}" "${protocol_dir}/${name}-protocol.c"
+    DEPENDS "${xml}"
+    VERBATIM)
+  list(APPEND protocol_code "${protocol_dir}/${name}-protocol.c")
+endforeach()
+add_library(veyrune_server_protocols STATIC ${protocol_code})
 target_link_libraries(veyrune_server_protocols PUBLIC PkgConfig::CompositorSystem)
 
 add_library(veyrune_compositor STATIC
@@ -50,6 +54,7 @@ add_library(veyrune_compositor STATIC
   Compositor/Navigation.cpp
   Compositor/Seat.cpp
   Compositor/Stage.cpp
+  Compositor/SystemBars.cpp
   Compositor/Windows.cpp
   ${protocol_headers})
 add_library(Veyrune::Compositor ALIAS veyrune_compositor)

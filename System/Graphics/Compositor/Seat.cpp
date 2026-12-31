@@ -362,6 +362,11 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
       const auto outcome = cancelled ? NavigationGesture::Outcome::Stay
                                      : navigation.release(navigation.last(), milliseconds(time));
       finishNavigation(outcome);
+      // A tap in the navigation area over the keyboard is the keyboard's, for
+      // its chevron.
+      if (!cancelled && navigation.direction() == NavigationGesture::Direction::Undecided) {
+        forwardTap(id, navigation.last(), time);
+      }
       break;
     }
     case TouchPoint::Owner::Recents:
@@ -418,6 +423,22 @@ void Compositor::Impl::cancelTouches() {
   for (const int id : ids) {
     touchUp(id, eventTime(), true);
   }
+}
+
+void Compositor::Impl::forwardTap(int id, SkPoint point, std::uint32_t time) {
+  double x = 0;
+  double y = 0;
+  wlr_scene_node* found = wlr_scene_node_at(&keyboardTree->node, point.x(), point.y(), &x, &y);
+  wlr_scene_surface* shown =
+      found && found->type == WLR_SCENE_NODE_BUFFER
+          ? wlr_scene_surface_try_from_buffer(wlr_scene_buffer_from_node(found))
+          : nullptr;
+  if (!shown || id == kPointerTouch) {
+    return;
+  }
+  wlr_seat_touch_notify_down(seat, shown->surface, time, id, x, y);
+  wlr_seat_touch_notify_up(seat, time, id);
+  wlr_seat_touch_notify_frame(seat);
 }
 
 void Compositor::Impl::scheduleHold() {

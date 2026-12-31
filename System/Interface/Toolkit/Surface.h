@@ -56,9 +56,10 @@ struct LayerOptions {
   std::uint32_t anchor = 0;
   std::int32_t width = 0;  // 0 spans the anchored edges
   std::int32_t height = 0;
-  std::int32_t exclusive = 0;  // -1 ignores other zones
-  bool keyboard = false;       // takes the keyboard while mapped
-  bool onDemand = false;       // may be given the keyboard by a touch
+  std::int32_t exclusive = 0;     // -1 ignores other zones
+  std::int32_t marginBottom = 0;  // negative reaches past what lies below
+  bool keyboard = false;          // takes the keyboard while mapped
+  bool onDemand = false;          // may be given the keyboard by a touch
   std::string name = {};
 };
 
@@ -93,6 +94,9 @@ class Surface {
   void setOnClose(std::function<void()> callback);
   // The scale of the display, now and as it changes.
   void setOnScale(std::function<void(float)> callback);
+  // What of a window the system bars and the keyboard cover, now and as it
+  // changes. A window draws behind them; its content keeps clear.
+  void setOnInsets(std::function<void(const Insets&)> callback);
   // Once, after the first frame was committed.
   void setOnDrawn(std::function<void()> callback);
 

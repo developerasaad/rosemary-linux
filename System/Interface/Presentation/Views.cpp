@@ -7,16 +7,17 @@
 #include <algorithm>
 #include <utility>
 
+#include "Interface/Components/StatusBar.h"
 #include "Interface/Toolkit/Backdrop.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
 
 namespace veyrune::interface {
 namespace {
 
-constexpr float kStatusBar = 44;
 constexpr float kMargin = 8;
 
 }  // namespace
@@ -77,9 +78,10 @@ OverlayRoot::OverlayRoot() {
   banner_ = &emplace<toolkit::Transient>(SkPoint{0, -48});
   dialogs_ = &emplace<toolkit::Dialogs>();
   power_ = &emplace<toolkit::Dialogs>();
-  // The overlay blurs once, below everything, rather than each dialog again.
-  dialogs_->setBlurs(false);
-  power_->setBlurs(false);
+  // The overlay draws one backdrop for everything it holds, so that a dialog
+  // over the shade neither blurs nor dims again.
+  dialogs_->setDrawsBackdrop(false);
+  power_->setDrawsBackdrop(false);
   message_ = &emplace<toolkit::Transient>(SkPoint{0, 8});
   auto panel = std::make_unique<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
                                                 toolkit::Insets::symmetric(16, 10));
@@ -89,7 +91,7 @@ OverlayRoot::OverlayRoot() {
   message_->set(std::move(panel));
 }
 
-QuickSettings& OverlayRoot::setShade(std::unique_ptr<QuickSettings> shade) {
+Shade& OverlayRoot::setShade(std::unique_ptr<Shade> shade) {
   shade_ = &shadeSlot_->add(std::move(shade));
   return *shade_;
 }
@@ -108,11 +110,18 @@ float OverlayRoot::backdrop() const {
   return std::max({shade_ ? shade_->backdrop() : 0.0F, dialogs_->backdrop(), power_->backdrop()});
 }
 
-void OverlayRoot::paint(SkCanvas& canvas, const toolkit::Appearance&) const {
+void OverlayRoot::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
+  const float shown = backdrop();
   if (blursSurface_) {
-    toolkit::blurBackdrop(canvas, localBounds(), backdrop());
+    toolkit::blurBackdrop(canvas, localBounds(), shown);
   } else if (backdropDrawn_) {
-    backdropDrawn_(backdrop());
+    backdropDrawn_(shown);
+  }
+  if (shown > 0) {
+    SkPaint dim;
+    dim.setColor(appearance.color(toolkit::ColorRole::Scrim));
+    dim.setAlphaf(dim.getAlphaf() * shown);
+    canvas.drawRect(localBounds(), dim);
   }
 }
 
@@ -155,11 +164,12 @@ void OverlayRoot::setBottomInset(float inset) {
 
 SkRect OverlayRoot::volumeArea() const {
   const float width = std::min(size().width() - 2 * kMargin, 260.0F);
-  return SkRect::MakeXYWH(size().width() - width - kMargin, kStatusBar + kMargin, width, 104);
+  return SkRect::MakeXYWH(size().width() - width - kMargin, StatusBar::kHeight + kMargin, width,
+                          104);
 }
 
 SkRect OverlayRoot::bannerArea() const {
-  return SkRect::MakeXYWH(0, kStatusBar, size().width(), bannerHeight_);
+  return SkRect::MakeXYWH(0, StatusBar::kHeight, size().width(), bannerHeight_);
 }
 
 bool OverlayRoot::handleKey(const toolkit::KeyEvent& event) {
@@ -217,7 +227,8 @@ KeyboardPanel::KeyboardPanel(std::function<void(const toolkit::KeyEvent&)> typed
   slide_->setMotion(toolkit::Curve::eased(0.28F, 0.05F, 0.7F, 0.1F, 1.0F),
                     toolkit::Curve::timed(0.2F), false);
   auto panel = std::make_unique<toolkit::Panel>(toolkit::ColorRole::Surface);
-  keyboard_ = &panel->emplace<toolkit::Keyboard>(std::move(typed));
+  keyboard_ = &panel->emplace<toolkit::Keyboard>(std::move(typed),
+                                                 toolkit::Keyboard::Options{.shortcuts = true});
   slide_->set(std::move(panel));
 }
 

@@ -97,14 +97,17 @@ class Presentation {
 
   // The on-screen keyboard and the overlay surface.
   void updateKeyboard();
-  float keyboardInset() const;
+  // The room that the navigation indicator keeps at the bottom.
+  int navigationInset() const;
+  void dismissKeyboard();
   void updateOverlay();
   void type(const toolkit::KeyEvent& event);
 
   // Overlays.
   Panels& front();
   bool sessionModal() const;
-  void beginPull(bool restricted);
+  // left: from the side of the notifications, rather than the controls.
+  void beginPull(bool restricted, bool left);
   void closeShade(bool restricted);
   void dismissSessionOverlays();
   // Closes what is on top, as the back gesture and Escape do.

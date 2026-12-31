@@ -59,7 +59,8 @@ int run() {
                                                  window->paste(std::move(done));
                                                }
                                              }},
-      [&loop] { loop.quit(); }, 0.0F));
+      [&loop] { loop.quit(); }));
+  view->setBackground(interface::TerminalView::kBackground);
 
   auto opened =
       toolkit::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
@@ -70,6 +71,7 @@ int run() {
   }
   window = std::move(opened).value();
   shown = window.get();
+  window->setOnInsets([view](const toolkit::Insets& insets) { view->setInsets(insets); });
   window->setOnClose([&loop, view] {
     view->dialogs().show({.title = "Close Terminal?",
                           .message = "Programs running in it stop.",

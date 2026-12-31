@@ -53,9 +53,17 @@ void StatusBar::setOpening(SkIRect opening) {
   }
 }
 
+void StatusBar::setTone(toolkit::BarTone tone) {
+  if (tone != tone_) {
+    tone_ = tone;
+    // The icons are tinted.
+    refresh();
+  }
+}
+
 void StatusBar::refresh() {
   const auto& appearance = this->appearance();
-  const SkColor color = appearance.color(toolkit::ColorRole::TextPrimary);
+  const SkColor color = appearance.barForeground(tone_);
   std::array<std::optional<Indicator>, 4> next;
   next[0] = wifiIndicator(context_.network.state());
   next[1] = bluetoothIndicator(context_.bluetooth.state());
@@ -83,8 +91,9 @@ void StatusBar::refresh() {
 void StatusBar::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   const float height = size().height();
   const float width = size().width();
-  const toolkit::TextStyle small =
+  toolkit::TextStyle small =
       toolkit::textStyle(appearance, toolkit::TextRole::Label, toolkit::ColorRole::TextPrimary);
+  small.color = appearance.barForeground(tone_);
   // The content lies in the parts of the bar on either side of an opening.
   const float leftLimit =
       opening_.isEmpty() ? width - kEdge : static_cast<float>(opening_.left()) - kGap;
@@ -129,11 +138,16 @@ toolkit::EventResult StatusBar::handle(const toolkit::TouchEvent& event) {
     return toolkit::EventResult::Ignored;
   }
   using State = toolkit::DragRecognizer::State;
+  if (event.phase == toolkit::TouchPhase::Down) {
+    pressedAt_ = event.position.x();
+  }
   const State before = drag_.state();
   const State state = drag_.handle(event);
   if (state == State::Dragging) {
     if (before != State::Dragging && pull_.begin) {
-      pull_.begin();
+      const float middle =
+          opening_.isEmpty() ? size().width() / 2 : static_cast<float>(opening_.centerX());
+      pull_.begin(pressedAt_ < middle);
     }
     if (pull_.move) {
       pull_.move(drag_.translation());

@@ -134,24 +134,32 @@ foundation::Result<void> InputMethod::start(toolkit::Display& display) {
 }
 
 void InputMethod::type(const toolkit::KeyEvent& event) {
-  if (!method_ || !event.pressed) {
-    return;
-  }
-  if (!event.text.empty() && !event.control &&
-      static_cast<unsigned char>(event.text.front()) >= 0x20) {
-    zwp_input_method_v2_commit_string(method_, event.text.c_str());
-    zwp_input_method_v2_commit(method_, serial_);
+  if (!method_) {
     return;
   }
   const std::uint32_t symbol =
       event.keysym != 0 || event.text.size() != 1
           ? event.keysym
           : static_cast<std::uint32_t>(static_cast<unsigned char>(event.text.front()));
-  sendKey(symbol, event.shift, event.control);
+  if (!event.pressed) {
+    release(symbol);
+    return;
+  }
+  // Text without a combination goes as text, so that it never arrives twice.
+  if (!event.text.empty() && !event.control && !event.alt && !event.logo &&
+      static_cast<unsigned char>(event.text.front()) >= 0x20) {
+    zwp_input_method_v2_commit_string(method_, event.text.c_str());
+    zwp_input_method_v2_commit(method_, serial_);
+    return;
+  }
+  if (!event.repeated) {
+    press(symbol, event);
+  }
 }
 
-void InputMethod::sendKey(std::uint32_t keysym, bool shift, bool control) {
+void InputMethod::press(std::uint32_t keysym, const toolkit::KeyEvent& event) {
   xkb_keycode_t code = 0;
+  bool shift = event.shift;
   for (xkb_keycode_t each = xkb_keymap_min_keycode(keymap_);
        each <= xkb_keymap_max_keycode(keymap_) && code == 0; ++each) {
     for (xkb_level_index_t level = 0; level < 2; ++level) {
@@ -167,23 +175,42 @@ void InputMethod::sendKey(std::uint32_t keysym, bool shift, bool control) {
   if (code == 0) {
     return;
   }
-  const auto mask = [this](const char* name) {
+  const auto mask = [this](bool wanted, const char* name) {
     const xkb_mod_index_t index = xkb_keymap_mod_get_index(keymap_, name);
-    return index == XKB_MOD_INVALID ? 0U : 1U << index;
+    return wanted && index != XKB_MOD_INVALID ? 1U << index : 0U;
   };
-  std::uint32_t modifiers = 0;
-  if (shift) {
-    modifiers |= mask(XKB_MOD_NAME_SHIFT);
-  }
-  if (control) {
-    modifiers |= mask(XKB_MOD_NAME_CTRL);
-  }
-  const auto time = static_cast<std::uint32_t>(g_get_monotonic_time() / 1000);
+  const std::uint32_t modifiers =
+      mask(shift, XKB_MOD_NAME_SHIFT) | mask(event.control, XKB_MOD_NAME_CTRL) |
+      mask(event.alt, XKB_MOD_NAME_ALT) | mask(event.logo, XKB_MOD_NAME_LOGO);
   zwp_virtual_keyboard_v1_modifiers(keyboard_, modifiers, 0, 0, 0);
+  held_[keysym] = code;
+  sendKeycode(code, true);
+}
+
+void InputMethod::release(std::uint32_t keysym) {
+  const auto found = held_.find(keysym);
+  if (found == held_.end()) {
+    return;
+  }
+  sendKeycode(found->second, false);
+  held_.erase(found);
+  if (held_.empty()) {
+    zwp_virtual_keyboard_v1_modifiers(keyboard_, 0, 0, 0, 0);
+  }
+}
+
+void InputMethod::releaseKeys() {
+  while (!held_.empty()) {
+    release(held_.begin()->first);
+  }
+}
+
+void InputMethod::sendKeycode(std::uint32_t code, bool down) {
+  const auto time = static_cast<std::uint32_t>(g_get_monotonic_time() / 1000);
   // The protocol counts keys as the kernel does, eight below XKB.
-  zwp_virtual_keyboard_v1_key(keyboard_, time, code - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
-  zwp_virtual_keyboard_v1_key(keyboard_, time, code - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
-  zwp_virtual_keyboard_v1_modifiers(keyboard_, 0, 0, 0, 0);
+  zwp_virtual_keyboard_v1_key(
+      keyboard_, time, code - 8,
+      down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
 }
 
 }  // namespace veyrune::interface

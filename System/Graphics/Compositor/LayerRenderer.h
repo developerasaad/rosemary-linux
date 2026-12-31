@@ -13,6 +13,7 @@
 #include "include/core/SkSize.h"
 
 class SkCanvas;
+class SkPixmap;
 struct wlr_allocator;
 struct wlr_buffer;
 struct wlr_renderer;
@@ -38,6 +39,9 @@ class LayerRenderer {
   virtual void abandon() {}
   // A client's texture as an image, to draw within the paint() in progress only.
   virtual sk_sp<SkImage> image(wlr_texture* texture) = 0;
+  // Draws over black into an image the size of into, and reads it back. Waits
+  // for the graphics device: for small images, now and then.
+  virtual bool read(const SkPixmap& into, const std::function<void(SkCanvas&)>& content) = 0;
   // Draws into a new image that keeps its contents.
   virtual sk_sp<SkImage> snapshot(SkISize pixels,
                                   const std::function<void(SkCanvas&)>& content) = 0;

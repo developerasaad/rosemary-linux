@@ -50,16 +50,22 @@ as the user. Each runs as two processes:
 The interface, as on Android:
 
 - The status bar shows the time, notifications, connectivity, sound and the
-  battery. Pulling it down opens the notification shade with quick settings;
-  pulling further shows all controls. It also works on the lock screen, with
-  the controls that need no unlock.
-- Applications fill the area between the status bar and the navigation area.
-  A swipe up from the navigation area goes home, a swipe up and hold opens
+  battery. Swiping down from its right side opens quick settings, from its left
+  side the notifications, also on the lock screen, with only what needs no
+  unlock.
+- Applications draw over the whole display, behind the status bar and the
+  navigation indicator. Veyrune's own applications keep their content clear of
+  them; other applications are placed between them, with their edge colours
+  continued above and below.
+- A swipe up from the navigation area goes home, a swipe up and hold opens
   recents, a sideways swipe there switches windows, and a swipe in from an edge
   goes back. Windows are closed by swiping their card away in recents; there
   are no title bars or close buttons.
 - The keyboard appears when a text field is tapped, with a row of numbers
-  above the letters and one page of symbols.
+  above the letters, one page of symbols and a scrolling row of the keys of a
+  computer keyboard, whose modifiers apply to the next key or, tapped twice,
+  stay. The chevron below it puts it away. Terminal has no keys of its own:
+  Ctrl+Shift+C copies a selection and Ctrl+Shift+V pastes.
 - A swipe up on the lock screen moves it away with the finger, over the
   password field and its keyboard; the Enter key signs in.
 - Settings and Terminal are first-party applications in `Applications/`, each a

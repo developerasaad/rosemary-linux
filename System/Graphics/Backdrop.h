@@ -16,7 +16,7 @@
 namespace veyrune::graphics {
 
 // The standard deviation of the blur at full strength, in logical pixels.
-inline constexpr float kBackdropSigma = 18.0F;
+inline constexpr float kBackdropSigma = 10.0F;
 
 // The blur at this strength, from 0 to 1; null when there is too little to see.
 inline sk_sp<SkImageFilter> backdropFilter(float strength) {

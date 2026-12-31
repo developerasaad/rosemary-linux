@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string_view>
 
@@ -43,12 +44,18 @@ class InputMethod {
   bool active() const { return active_; }
   // What that field holds.
   toolkit::KeyboardPurpose purpose() const { return purpose_; }
-  // A key of the on-screen keyboard for the application.
+  // A key of the on-screen keyboard for the application: text goes through the
+  // input method, other keys and combinations through the virtual keyboard,
+  // pressed until their release arrives. The application repeats held keys.
   void type(const toolkit::KeyEvent& event);
+  // Releases every key still held, and the modifiers.
+  void releaseKeys();
 
  private:
   struct Listener;
-  void sendKey(std::uint32_t keysym, bool shift, bool control);
+  void press(std::uint32_t keysym, const toolkit::KeyEvent& event);
+  void release(std::uint32_t keysym);
+  void sendKeycode(std::uint32_t code, bool down);
 
   zwp_input_method_manager_v2* methods_ = nullptr;
   zwp_virtual_keyboard_manager_v1* keyboards_ = nullptr;
@@ -60,6 +67,7 @@ class InputMethod {
   // The state of the pending update and of the last one done.
   bool pending_ = false;
   bool active_ = false;
+  std::map<std::uint32_t, std::uint32_t> held_;  // XKB keycode of each keysym down
   toolkit::KeyboardPurpose pendingPurpose_ = toolkit::KeyboardPurpose::Text;
   toolkit::KeyboardPurpose purpose_ = toolkit::KeyboardPurpose::Text;
   std::uint32_t serial_ = 0;  // of done events, which commit() refers to

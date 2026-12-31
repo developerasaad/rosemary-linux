@@ -16,6 +16,7 @@
 
 #include "Graphics/SessionMode.h"
 #include "Interface/Toolkit/Display.h"
+#include "Interface/Toolkit/Theme/Appearance.h"
 #include "Services/Authentication/Secret.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkRect.h"
@@ -57,6 +58,8 @@ class CompositorLink {
     std::function<void()> ready;
     // Home is to leave out the icon of this name, or to draw it again.
     std::function<void(std::string appId, bool hidden, std::uint32_t serial)> tileIcon;
+    // What lies behind the system bars over the window in front.
+    std::function<void(toolkit::BarTone top, toolkit::BarTone bottom)> barTone;
   };
 
   CompositorLink() = default;
@@ -101,6 +104,8 @@ class CompositorLink {
   void acknowledgeIcons(std::uint32_t serial);
   // How far the compositor blurs what lies behind the overlay, from 0 to 1.
   void setBackdrop(float strength);
+  // Hides the keyboard of the application in front until its field is tapped.
+  void dismissKeyboard();
 
  private:
   struct Listener;

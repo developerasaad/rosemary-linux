@@ -121,6 +121,9 @@ struct InterfaceChannel::Requests {
         std::clamp(static_cast<float>(wl_fixed_to_double(strength)), 0.0F, 1.0F));
   }
 
+  static void dismissKeyboard(wl_client*, wl_resource* resource) {
+    handler(resource).dismissKeyboard();
+  }
   static void destroyed(wl_resource* resource) {
     InterfaceChannel* owner = channel(resource);
     if (owner && owner->resource_ == resource) {
@@ -152,6 +155,7 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .drawn = drawn,
     .acknowledge_icons = acknowledgeIcons,
     .set_backdrop = setBackdrop,
+    .dismiss_keyboard = dismissKeyboard,
 };
 
 InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* display,
@@ -162,7 +166,7 @@ InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* displ
       handler_(handler),
       command_(std::move(command)),
       testHooks_(testHooks) {
-  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 3, this, &bind);
+  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 4, this, &bind);
   wl_display_set_global_filter(display_, &filter, this);
   clientDestroy_.owner = this;
   clientDestroy_.listener.notify = [](wl_listener* listener, void*) {
@@ -384,6 +388,13 @@ void InterfaceChannel::sendTileIcon(const std::string& appId, bool hidden, std::
   if (resource_ &&
       wl_resource_get_version(resource_) >= VEYRUNE_INTERFACE_V1_TILE_ICON_SINCE_VERSION) {
     veyrune_interface_v1_send_tile_icon(resource_, appId.c_str(), hidden ? 1 : 0, serial);
+  }
+}
+
+void InterfaceChannel::sendBarTone(std::uint32_t top, std::uint32_t bottom) {
+  if (resource_ &&
+      wl_resource_get_version(resource_) >= VEYRUNE_INTERFACE_V1_BAR_TONE_SINCE_VERSION) {
+    veyrune_interface_v1_send_bar_tone(resource_, top, bottom);
   }
 }
 

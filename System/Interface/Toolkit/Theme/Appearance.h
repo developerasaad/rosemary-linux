@@ -61,6 +61,10 @@ struct Typography {
 };
 
 // Lengths in logical pixels, on an 8-point grid.
+// What lies behind a system bar that draws over content: the bar's foreground
+// follows the appearance, or contrasts with content that does not.
+enum class BarTone { Appearance, DarkContent, LightContent };
+
 struct Metrics {
   float grid = 8;
   float radiusSmall = 12;
@@ -99,6 +103,8 @@ struct Appearance {
 
   SkColor color(ColorRole role) const;
   const TextFormat& format(TextRole role) const;
+
+  SkColor barForeground(BarTone tone) const;
 
   static Appearance light();
   static Appearance darkGraphite();

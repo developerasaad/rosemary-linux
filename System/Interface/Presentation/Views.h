@@ -15,7 +15,7 @@
 #include "Interface/Components/Keyboard.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
-#include "Interface/Components/QuickSettings/QuickSettings.h"
+#include "Interface/Components/Shade.h"
 #include "Interface/Screens/LockScreen/LockScreen.h"
 #include "Interface/Toolkit/ScreenStack.h"
 #include "Interface/Toolkit/Transient.h"
@@ -61,8 +61,8 @@ class OverlayRoot final : public toolkit::View {
  public:
   OverlayRoot();
 
-  QuickSettings& setShade(std::unique_ptr<QuickSettings> shade);
-  QuickSettings* shade() { return shade_; }
+  Shade& setShade(std::unique_ptr<Shade> shade);
+  Shade* shade() { return shade_; }
   toolkit::Transient& volume() { return *volume_; }
   toolkit::Transient& banner() { return *banner_; }
   toolkit::Dialogs& dialogs() { return *dialogs_; }
@@ -104,7 +104,7 @@ class OverlayRoot final : public toolkit::View {
   SkRect bannerArea() const;
 
   toolkit::View* shadeSlot_ = nullptr;
-  QuickSettings* shade_ = nullptr;
+  Shade* shade_ = nullptr;
   toolkit::Transient* volume_ = nullptr;
   toolkit::Transient* banner_ = nullptr;
   toolkit::Dialogs* dialogs_ = nullptr;
@@ -144,7 +144,8 @@ class LockRoot final : public toolkit::View {
 // surface and out again.
 class KeyboardPanel final : public toolkit::View {
  public:
-  static constexpr float kHeight = toolkit::Keyboard::height(toolkit::Metrics{}.keyHeight);
+  static constexpr float kHeight =
+      toolkit::Keyboard::height(toolkit::Metrics{}.keyHeight, {.shortcuts = true});
 
   explicit KeyboardPanel(std::function<void(const toolkit::KeyEvent&)> typed);
 

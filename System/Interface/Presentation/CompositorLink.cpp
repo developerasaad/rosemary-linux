@@ -155,6 +155,17 @@ struct CompositorLink::Listener {
     }
   }
 
+  static void barTone(void* data, veyrune_interface_v1*, std::uint32_t top, std::uint32_t bottom) {
+    const auto tone = [](std::uint32_t value) {
+      return value == VEYRUNE_INTERFACE_V1_TONE_DARK    ? toolkit::BarTone::DarkContent
+             : value == VEYRUNE_INTERFACE_V1_TONE_LIGHT ? toolkit::BarTone::LightContent
+                                                        : toolkit::BarTone::Appearance;
+    };
+    if (self(data)->events_.barTone) {
+      self(data)->events_.barTone(tone(top), tone(bottom));
+    }
+  }
+
   static const veyrune_interface_v1_listener kListener;
 };
 
@@ -176,6 +187,7 @@ const veyrune_interface_v1_listener CompositorLink::Listener::kListener = {
     .redraw = redraw,
     .ready = ready,
     .tile_icon = tileIcon,
+    .bar_tone = barTone,
 };
 
 CompositorLink::~CompositorLink() {
@@ -189,7 +201,7 @@ toolkit::Display::Binder CompositorLink::binder() {
                 std::uint32_t version) {
     if (interface == veyrune_interface_v1_interface.name && !link_) {
       link_ = static_cast<veyrune_interface_v1*>(
-          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 3U)));
+          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 4U)));
       veyrune_interface_v1_add_listener(link_, &Listener::kListener, this);
     }
   };
@@ -293,6 +305,13 @@ void CompositorLink::acknowledgeIcons(std::uint32_t serial) {
   if (veyrune_interface_v1_get_version(link_) >=
       VEYRUNE_INTERFACE_V1_ACKNOWLEDGE_ICONS_SINCE_VERSION) {
     veyrune_interface_v1_acknowledge_icons(link_, serial);
+  }
+}
+
+void CompositorLink::dismissKeyboard() {
+  if (veyrune_interface_v1_get_version(link_) >=
+      VEYRUNE_INTERFACE_V1_DISMISS_KEYBOARD_SINCE_VERSION) {
+    veyrune_interface_v1_dismiss_keyboard(link_);
   }
 }
 

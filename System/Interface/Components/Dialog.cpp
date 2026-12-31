@@ -437,6 +437,13 @@ bool Dialogs::onFrame(Time now) {
 
 bool Dialogs::ownerGone() const { return request_.owner && request_.owner->expired(); }
 
+void Dialogs::setTopInset(float inset) {
+  if (inset != topInset_) {
+    topInset_ = inset;
+    requestLayout();
+  }
+}
+
 void Dialogs::setBottomInset(float inset) {
   if (inset != bottomInset_) {
     bottomInset_ = inset;
@@ -445,10 +452,11 @@ void Dialogs::setBottomInset(float inset) {
 }
 
 void Dialogs::paint(SkCanvas& canvas, const Appearance& appearance) const {
-  const float dim = backdrop();
-  if (blurs_) {
-    blurBackdrop(canvas, localBounds(), dim);
+  if (!drawsBackdrop_) {
+    return;
   }
+  const float dim = backdrop();
+  blurBackdrop(canvas, localBounds(), dim);
   SkPaint scrim;
   scrim.setColor(appearance.color(ColorRole::Scrim));
   scrim.setAlphaf(scrim.getAlphaf() * dim);
@@ -469,13 +477,13 @@ void Dialogs::layoutChildren(const Appearance& appearance) {
     return;
   }
   const float width = std::min(size().width() - 2 * kMargin, 420.0F);
-  const float height = std::max(size().height() - bottomInset_, 0.0F);
+  const float height = std::max(size().height() - topInset_ - bottomInset_, 0.0F);
   const float limit = std::max(height - 2 * kMargin, 0.0F);
   const float card =
       card_->fill() ? limit * 0.8F : std::min(card_->measure({width}, appearance).height(), limit);
   const SkRect before = card_->bounds();
   const SkRect target =
-      SkRect::MakeXYWH((size().width() - width) / 2, (height - card) / 2, width, card);
+      SkRect::MakeXYWH((size().width() - width) / 2, topInset_ + (height - card) / 2, width, card);
   card_->arrange(target, appearance);
   if (!before.isEmpty() && (before.x() != target.x() || before.y() != target.y())) {
     card_->moveFrom({before.x() - target.x(), before.y() - target.y()}, appearance);

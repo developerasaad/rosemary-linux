@@ -15,6 +15,7 @@
 #include "Interface/Components/NavigationBar.h"
 #include "Interface/Components/Notifications/Banner.h"
 #include "Interface/Components/Notifications/NotificationList.h"
+#include "Interface/Components/Notifications/NotificationPanel.h"
 #include "Interface/Components/PowerMenu.h"
 #include "Interface/Components/StatusBar.h"
 #include "Interface/Components/VolumePanel.h"
@@ -71,13 +72,15 @@ toolkit::LayerOptions overlayOptions(bool modal) {
           .name = "overlay"};
 }
 
-// reserve is false while the keyboard slides, over what stays as it is.
-toolkit::LayerOptions keyboardOptions(bool reserve) {
+// The keyboard reaches the bottom edge, behind the navigation indicator.
+// reserve is false while it slides, over what stays as it is.
+toolkit::LayerOptions keyboardOptions(bool reserve, int navigation) {
   const int height = static_cast<int>(KeyboardPanel::kHeight);
   return {.layer = kLayerTop,
           .anchor = kAnchorBottom | kAnchorSides,
           .height = height,
           .exclusive = reserve ? height : 0,
+          .marginBottom = -navigation,
           .name = "keyboard"};
 }
 
@@ -235,18 +238,19 @@ foundation::Result<void> Presentation::createSurfaces() {
   auto keyboard =
       std::make_unique<KeyboardPanel>([this](const toolkit::KeyEvent& event) { type(event); });
   keyboardPanel_ = keyboard.get();
+  keyboardPanel_->keyboard().setOnDismiss([this] { dismissKeyboard(); });
   keyboardPanel_->slide().setOnShown([this] {
     // In place: now what lies above makes room.
-    keyboard_->update(keyboardOptions(true));
-    screenRoot_->setBottomInset(keyboardInset());
+    keyboard_->update(keyboardOptions(true, navigationInset()));
+    screenRoot_->setBottomInset(KeyboardPanel::kHeight);
   });
   keyboardPanel_->slide().setOnHidden([this] { keyboard_->setMapped(false); });
-  return make(keyboardOptions(false), std::move(keyboard), keyboard_);
+  return make(keyboardOptions(false, navigationInset()), std::move(keyboard), keyboard_);
 }
 
 void Presentation::fill(Panels& panels, bool restricted) {
   OverlayRoot& root = *panels.root;
-  auto shade = std::make_unique<QuickSettings>(
+  auto controls = std::make_unique<QuickSettings>(
       *context_, flashlight_,
       QuickSettings::Actions{.settings =
                                  [this, restricted](const std::string& screen) {
@@ -264,15 +268,15 @@ void Presentation::fill(Panels& panels, bool restricted) {
                                  [this, restricted] {
                                    closeShade(restricted);
                                    showPowerMenu();
-                                 }},
-      std::make_unique<NotificationList>(*context_));
-  QuickSettings& added = root.setShade(std::move(shade));
-  auto status = makeStatusBar();
+                                 }});
+  Shade& added = root.setShade(
+      std::make_unique<Shade>(std::move(controls), std::make_unique<NotificationPanel>(*context_)));
+  // Its status bar pulls too, which turns it into the other panel.
+  auto status = makePullableStatusBar(restricted);
   panels.shadeStatus = status.get();
   added.setStatus(std::move(status));
   added.setLocked(restricted);
   added.setOnChanged([this] { updateOverlay(); });
-
   auto volume = std::make_unique<VolumePanel>(*context_);
   panels.volume = volume.get();
   volume->setOnUse([this] {
@@ -312,7 +316,7 @@ std::array<StatusBar*, 4> Presentation::statusBars() const {
 
 std::unique_ptr<StatusBar> Presentation::makePullableStatusBar(bool restricted) {
   auto status = makeStatusBar();
-  status->setOnPull({.begin = [this, restricted] { beginPull(restricted); },
+  status->setOnPull({.begin = [this, restricted](bool left) { beginPull(restricted, left); },
                      .move =
                          [this, restricted](float translation) {
                            OverlayRoot* root = restricted ? lockPanels_.root : session_.root;
@@ -393,6 +397,11 @@ void Presentation::connectLink() {
              }
              // Before home is drawn again, so that its next buffer is the one.
              link_.acknowledgeIcons(serial);
+           },
+       .barTone =
+           [this](toolkit::BarTone top, toolkit::BarTone bottom) {
+             session_.status->setTone(top);
+             navigationBar_->setTone(bottom);
            }});
 }
 
@@ -449,7 +458,7 @@ void Presentation::applyMode() {
   screen_->setMapped(session || setup);
   status_->setMapped(session || setup);
   navigation_->setMapped(session);
-  session_.root->setBottomInset(session ? static_cast<float>(kNavigationHeight) : 0);
+  session_.root->setBottomInset(static_cast<float>(navigationInset()));
   session_.status->refresh();
   session_.shadeStatus->refresh();
   if (session) {
@@ -459,9 +468,12 @@ void Presentation::applyMode() {
 }
 
 void Presentation::setFront(Front front) {
+  if (front != front_ && keyboardShown_) {
+    // Modifiers latched for one window do not reach another.
+    keyboardPanel_->keyboard().reset();
+  }
   front_ = front;
   screenRoot_->showRecents(front == Front::Recents);
-  navigationBar_->setFilled(front == Front::Application);
   if (front != Front::Home) {
     screen_->scene().focus(nullptr);
     session_.root->banner().hide();
@@ -532,7 +544,7 @@ void Presentation::hideLock() {
   overlay.dialogs().reject();
   overlay.power().reject(false);
   overlay.volume().hide(false);
-  overlay.shade()->settle(QuickSettings::kClosed, false);
+  overlay.shade()->close(false);
   unlockTimer_ = loop_.after(kUnlockDeadline, [this] { finishUnlock(); });
   // The surface goes outside the frame that ends the transition.
   lockRoot_->leave([this] { unlockTimer_ = loop_.after(0ms, [this] { finishUnlock(); }); });
@@ -565,7 +577,7 @@ void Presentation::displayChanged(bool on) {
   for (OverlayRoot* root : {session_.root, lockPanels_.root}) {
     if (root) {
       root->power().reject(false);
-      root->shade()->settle(QuickSettings::kClosed, false);
+      root->shade()->close(false);
     }
   }
   if (lockRoot_) {
@@ -610,25 +622,36 @@ void Presentation::updateKeyboard() {
     return;
   }
   keyboardShown_ = show;
-  const float navigation =
-      mode_ == graphics::SessionMode::Session ? static_cast<float>(kNavigationHeight) : 0.0F;
   // The dialogs move with the keyboard; the screen and applications make room
   // once it is in place, and get it back before it leaves.
-  session_.root->setBottomInset((show ? KeyboardPanel::kHeight : 0) + navigation);
+  session_.root->setBottomInset(show ? KeyboardPanel::kHeight
+                                     : static_cast<float>(navigationInset()));
   if (show) {
+    keyboard_->update(keyboardOptions(false, navigationInset()));
     keyboard_->setMapped(true);
     keyboardPanel_->slide().show();
   } else {
-    keyboard_->update(keyboardOptions(false));
+    keyboard_->update(keyboardOptions(false, navigationInset()));
     screenRoot_->setBottomInset(0);
+    // No key or modifier stays held by a keyboard that is gone.
     keyboardPanel_->keyboard().reset();
+    inputMethod_.releaseKeys();
     keyboardPanel_->slide().hide();
   }
 }
 
-float Presentation::keyboardInset() const {
-  return KeyboardPanel::kHeight +
-         (mode_ == graphics::SessionMode::Session ? static_cast<float>(kNavigationHeight) : 0.0F);
+int Presentation::navigationInset() const {
+  return mode_ == graphics::SessionMode::Session ? kNavigationHeight : 0;
+}
+
+void Presentation::dismissKeyboard() {
+  if (!sessionModal() && front_ == Front::Application) {
+    // The compositor hides it until the application's field is tapped again.
+    link_.dismissKeyboard();
+  } else {
+    (sessionModal() ? overlay_ : screen_)->scene().focus(nullptr);
+    updateKeyboard();
+  }
 }
 
 void Presentation::updateOverlay() {
@@ -655,6 +678,12 @@ void Presentation::updateOverlay() {
 }
 
 void Presentation::type(const toolkit::KeyEvent& event) {
+  // Only an application holds a key down: what takes presses in the interface
+  // ignores releases.
+  if (!event.pressed) {
+    inputMethod_.type(event);
+    return;
+  }
   if (locked_) {
     if (lockSurface_) {
       lockSurface_->scene().key(event);
@@ -674,7 +703,7 @@ Presentation::Panels& Presentation::front() {
   return locked_ && lockPanels_.root ? lockPanels_ : session_;
 }
 
-void Presentation::beginPull(bool restricted) {
+void Presentation::beginPull(bool restricted, bool left) {
   OverlayRoot* root = restricted ? lockPanels_.root : session_.root;
   if (!root || mode_ == graphics::SessionMode::Setup) {
     return;
@@ -682,13 +711,13 @@ void Presentation::beginPull(bool restricted) {
   pulling_ = true;
   root->banner().hide(false);
   root->shade()->setLocked(restricted);
-  root->shade()->beginPull();
+  root->shade()->beginPull(left ? Shade::Panel::Notifications : Shade::Panel::Controls);
   updateOverlay();
 }
 
 void Presentation::closeShade(bool restricted) {
   if (OverlayRoot* root = restricted ? lockPanels_.root : session_.root) {
-    root->shade()->settle(QuickSettings::kClosed);
+    root->shade()->close();
   }
   updateOverlay();
 }
@@ -704,15 +733,14 @@ void Presentation::dismissSessionOverlays() {
   root.power().reject(false);
   root.banner().hide(false);
   root.volume().hide(false);
-  root.shade()->settle(QuickSettings::kClosed, false);
+  root.shade()->close(false);
   root.toast().hide(false);
 }
 
 void Presentation::closeTop() {
   // First the keyboard, as on Android.
   if (!locked_ && keyboardShown_) {
-    (sessionModal() ? overlay_ : screen_)->scene().focus(nullptr);
-    updateKeyboard();
+    dismissKeyboard();
     return;
   }
   OverlayRoot& root = *front().root;
@@ -721,7 +749,7 @@ void Presentation::closeTop() {
   } else if (root.dialogs().shown()) {
     root.dialogs().reject();
   } else if (root.shade()->open()) {
-    root.shade()->settle(QuickSettings::kClosed);
+    root.shade()->close();
   } else if (locked_ && lockRoot_) {
     lockRoot_->screen().dismiss();
   } else if (assistant_) {
@@ -782,7 +810,7 @@ void Presentation::showPowerMenu() {
         break;
     }
   };
-  panels.root->shade()->settle(QuickSettings::kClosed, false);
+  panels.root->shade()->close(false);
   panels.root->power().show(
       {.content = [available, chosen] { return std::make_unique<PowerMenu>(available, chosen); },
        .reject = {},
@@ -984,6 +1012,7 @@ void Presentation::refreshLockNotifications() {
                                         : std::to_string(list->size()) + " notifications");
     }
   }
+  lockPanels_.root->shade()->notifications().setLockedLines(lines);
   lockRoot_->screen().setNotifications(std::move(lines));
 }
 
@@ -1107,7 +1136,12 @@ void Presentation::control(const std::string& line) {
     if (name == "quick") {
       OverlayRoot& root = *front().root;
       root.shade()->setLocked(locked_);
-      root.shade()->settle(QuickSettings::kShade);
+      root.shade()->show(Shade::Panel::Controls);
+      updateOverlay();
+    } else if (name == "notifications") {
+      OverlayRoot& root = *front().root;
+      root.shade()->setLocked(locked_);
+      root.shade()->show(Shade::Panel::Notifications);
       updateOverlay();
     } else if (name == "power") {
       showPowerMenu();
@@ -1143,6 +1177,8 @@ void Presentation::control(const std::string& line) {
     toolkit::KeyEvent event;
     event.pressed = true;
     event.keysym = XKB_KEY_Return;
+    type(event);
+    event.pressed = false;
     type(event);
   }
 }

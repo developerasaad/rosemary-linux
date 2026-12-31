@@ -18,6 +18,7 @@
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkGraphics.h"
 #include "include/core/SkImageInfo.h"
+#include "include/core/SkPixmap.h"
 #include "include/core/SkSurface.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
@@ -136,6 +137,26 @@ class GlRenderer final : public LayerRenderer {
     return SkImages::BorrowTextureFrom(
         skia_.get(), backend, kTopLeft_GrSurfaceOrigin, kRGBA_8888_SkColorType,
         attributes.has_alpha ? kPremul_SkAlphaType : kOpaque_SkAlphaType, nullptr);
+  }
+
+  bool read(const SkPixmap& into, const std::function<void(SkCanvas&)>& content) override {
+    const Current current(display_, context_);
+    if (!current) {
+      return false;
+    }
+    skia_->resetContext();
+    const sk_sp<SkSurface> surface =
+        SkSurfaces::RenderTarget(skia_.get(), skgpu::Budgeted::kYes,
+                                 SkImageInfo::Make(into.width(), into.height(),
+                                                   kRGBA_8888_SkColorType, kPremul_SkAlphaType));
+    bool done = false;
+    if (surface) {
+      surface->getCanvas()->clear(SK_ColorBLACK);
+      content(*surface->getCanvas());
+      done = surface->readPixels(into, 0, 0);
+    }
+    restoreDefaults();
+    return done;
   }
 
   sk_sp<SkImage> snapshot(SkISize pixels, const std::function<void(SkCanvas&)>& content) override {
@@ -292,6 +313,17 @@ class SoftwareRenderer final : public LayerRenderer {
     }
     pixels.setImmutable();
     return pixels.asImage();
+  }
+
+  bool read(const SkPixmap& into, const std::function<void(SkCanvas&)>& content) override {
+    const sk_sp<SkSurface> surface =
+        SkSurfaces::Raster(SkImageInfo::MakeN32Premul(into.width(), into.height()));
+    if (!surface) {
+      return false;
+    }
+    surface->getCanvas()->clear(SK_ColorBLACK);
+    content(*surface->getCanvas());
+    return surface->readPixels(into, 0, 0);
   }
 
   sk_sp<SkImage> snapshot(SkISize pixels, const std::function<void(SkCanvas&)>& content) override {

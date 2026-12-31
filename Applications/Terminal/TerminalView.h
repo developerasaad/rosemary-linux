@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // The terminal screen: libvterm emulates the terminal, this draws its cells with
-// scrollback and selection, and a row of the keys that a touch keyboard lacks.
+// scrollback and selection. Keys, the on-screen keyboard's included, reach it as
+// ordinary key events; Ctrl+Shift+C copies the selection and Ctrl+Shift+V pastes.
 #pragma once
 
 #include <vterm.h>
@@ -16,12 +17,10 @@
 #include <vector>
 
 #include "Applications/Terminal/Pty.h"
-#include "Interface/Components/Button.h"
 #include "Interface/Toolkit/Input.h"
-#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
+#include "include/core/SkColor.h"
 #include "include/core/SkFont.h"
-
 namespace veyrune::interface {
 
 class TerminalView final : public toolkit::View {
@@ -31,10 +30,11 @@ class TerminalView final : public toolkit::View {
     std::function<void(std::function<void(std::string)>)> paste;
   };
 
-  // topInset keeps the toolbar clear of the status bar; exited is called when
-  // the shell ends, and may destroy the view.
-  TerminalView(foundation::MainLoop& loop, Clipboard clipboard, std::function<void()> exited,
-               float topInset);
+  // Dark in both appearances, also behind the system bars.
+  static constexpr SkColor kBackground = 0xFF101113;
+
+  // exited is called when the shell ends, and may destroy the view.
+  TerminalView(foundation::MainLoop& loop, Clipboard clipboard, std::function<void()> exited);
   ~TerminalView() override;
 
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
@@ -59,6 +59,8 @@ class TerminalView final : public toolkit::View {
   const VTermScreenCell* cell(int line, int column, VTermScreenCell& storage) const;
   Position positionAt(SkPoint point) const;
   std::string selectedText() const;
+  void copy();
+  void paste();
   void send(const std::string& bytes);
   void flushOutput();
   void pushLine(int columns, const VTermScreenCell* cells);
@@ -67,7 +69,6 @@ class TerminalView final : public toolkit::View {
   foundation::MainLoop& loop_;
   Clipboard clipboard_;
   std::function<void()> exited_;
-  float topInset_;
   VTerm* terminal_ = nullptr;
   VTermScreen* screen_ = nullptr;
   std::unique_ptr<Pty> pty_;
@@ -81,13 +82,7 @@ class TerminalView final : public toolkit::View {
   int scroll_ = 0;  // lines above the bottom
   VTermPos cursor_ = {0, 0};
   bool cursorVisible_ = true;
-  bool control_ = false;  // the sticky Ctrl key
-  bool typing_ = false;   // the terminal was tapped
-
-  toolkit::Linear* toolbar_ = nullptr;
-  toolkit::Linear* keys_ = nullptr;
-  toolkit::Button* controlKey_ = nullptr;
-  toolkit::Button* copy_ = nullptr;
+  bool typing_ = false;  // the terminal was tapped
 
   toolkit::LongPressRecognizer longPress_;
   foundation::Source longPressTimer_;

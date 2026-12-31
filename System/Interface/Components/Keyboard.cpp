@@ -8,8 +8,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <tuple>
+#include <utility>
 
 #include "Interface/Components/Label.h"
+#include "Interface/Components/Scrolling.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -21,13 +25,19 @@ namespace {
 constexpr float kUnits = 10;  // a row is this many letter keys wide
 constexpr std::chrono::milliseconds kRepeatDelay{400};
 constexpr std::chrono::milliseconds kRepeatInterval{60};
-// A second tap on Shift within this locks it.
+// A second tap on a modifier within this locks it.
 constexpr std::chrono::milliseconds kDoubleTap{300};
+// A rail key held this long is pressed; before, the finger may scroll the rail.
+constexpr std::chrono::milliseconds kRailHold{150};
 // How long the highlight of a released key takes to fade.
 constexpr float kGlowSeconds = 0.12F;
 constexpr float kPressedShade = 0.18F;
+// The finger that taps a rail modifier for a moment.
+constexpr int kTapFinger = -1;
 
 using Action = Keyboard::Action;
+using Modifier = Keyboard::Modifier;
+using Latch = Keyboard::Latch;
 
 struct Spec {
   Action action;
@@ -46,6 +56,51 @@ Row characters(std::string_view labels) {
   return row;
 }
 
+struct RailSpec {
+  const char* label;
+  const char* name;
+  std::uint32_t keysym;  // 0 for a modifier
+  Modifier modifier;
+};
+
+constexpr RailSpec modifierKey(const char* label, Modifier modifier) {
+  return {label, label, 0, modifier};
+}
+
+constexpr RailSpec plainKey(const char* label, const char* name, std::uint32_t keysym) {
+  return {label, name, keysym, Modifier::Shift};
+}
+
+constexpr std::array<RailSpec, 27> kRailKeys = {{
+    plainKey("Esc", "Escape", XKB_KEY_Escape),
+    plainKey("Tab", "Tab", XKB_KEY_Tab),
+    modifierKey("Ctrl", Modifier::Control),
+    modifierKey("Alt", Modifier::Alt),
+    modifierKey("Shift", Modifier::Shift),
+    modifierKey("Super", Modifier::Super),
+    plainKey("\u2190", "Left", XKB_KEY_Left),
+    plainKey("\u2193", "Down", XKB_KEY_Down),
+    plainKey("\u2191", "Up", XKB_KEY_Up),
+    plainKey("\u2192", "Right", XKB_KEY_Right),
+    plainKey("Home", "Home", XKB_KEY_Home),
+    plainKey("End", "End", XKB_KEY_End),
+    plainKey("PgUp", "Page up", XKB_KEY_Page_Up),
+    plainKey("PgDn", "Page down", XKB_KEY_Page_Down),
+    plainKey("Del", "Delete", XKB_KEY_Delete),
+    plainKey("F1", "F1", XKB_KEY_F1),
+    plainKey("F2", "F2", XKB_KEY_F2),
+    plainKey("F3", "F3", XKB_KEY_F3),
+    plainKey("F4", "F4", XKB_KEY_F4),
+    plainKey("F5", "F5", XKB_KEY_F5),
+    plainKey("F6", "F6", XKB_KEY_F6),
+    plainKey("F7", "F7", XKB_KEY_F7),
+    plainKey("F8", "F8", XKB_KEY_F8),
+    plainKey("F9", "F9", XKB_KEY_F9),
+    plainKey("F10", "F10", XKB_KEY_F10),
+    plainKey("F11", "F11", XKB_KEY_F11),
+    plainKey("F12", "F12", XKB_KEY_F12),
+}};
+
 void arrow(SkPathBuilder& path, float x, float y) {
   // An upward arrow, centred on x, y.
   path.moveTo(x, y - 9);
@@ -58,7 +113,7 @@ void arrow(SkPathBuilder& path, float x, float y) {
   path.close();
 }
 
-enum class Glyphs { Shift, Backspace, Return, Go };
+enum class Glyphs { Shift, Backspace, Return, Go, Dismiss };
 
 // The drawings on the keys that type no character.
 void symbol(SkCanvas& canvas, Glyphs glyph, const SkRect& key, SkColor color, bool filled) {
@@ -96,6 +151,11 @@ void symbol(SkCanvas& canvas, Glyphs glyph, const SkRect& key, SkColor color, bo
       path.lineTo(x + 9, y);
       path.lineTo(x + 2, y + 7);
       break;
+    case Glyphs::Dismiss:
+      path.moveTo(x - 7, y - 3);
+      path.lineTo(x, y + 4);
+      path.lineTo(x + 7, y - 3);
+      break;
   }
   SkPaint paint;
   paint.setAntiAlias(true);
@@ -107,32 +167,164 @@ void symbol(SkCanvas& canvas, Glyphs glyph, const SkRect& key, SkColor color, bo
   canvas.drawPath(path.detach(), paint);
 }
 
+// The colours of a key that latches.
+std::pair<ColorRole, ColorRole> latchColors(Latch latch, ColorRole plain) {
+  switch (latch) {
+    case Latch::Off:
+      break;
+    case Latch::Once:
+      return {ColorRole::Key, ColorRole::Accent};
+    case Latch::Locked:
+      return {ColorRole::Accent, ColorRole::OnAccent};
+  }
+  return {plain, ColorRole::TextPrimary};
+}
+
 }  // namespace
+
+// A key of the rail. It acts when it is let go, or once held long enough that the
+// finger is not scrolling the rail.
+class Keyboard::RailKey final : public View {
+ public:
+  RailKey(Keyboard& keyboard, const RailSpec& spec) : keyboard_(keyboard), spec_(spec) {}
+
+  void paint(SkCanvas& canvas, const Appearance& appearance) const override {
+    const SkRect cap = localBounds().makeInset(2, 4);
+    const Latch latch = spec_.keysym == 0 ? keyboard_.latch(spec_.modifier) : Latch::Off;
+    const auto [back, ink] = latchColors(latch, ColorRole::KeySpecial);
+    fillRect(canvas, cap, appearance.metrics.grid, appearance.color(back));
+    if (finger_) {
+      fillRect(canvas, cap, appearance.metrics.grid,
+               withAlpha(appearance.color(ColorRole::TextPrimary), kPressedShade));
+    }
+    TextStyle style = textStyle(appearance, TextRole::Label, ink);
+    style.alignment = TextAlignment::Center;
+    block_.set(spec_.label, style);
+    block_.paint(canvas, cap);
+  }
+
+  EventResult handle(const TouchEvent& event) override {
+    if (event.phase == TouchPhase::Down) {
+      if (finger_) {
+        return EventResult::Handled;
+      }
+      finger_ = event.id;
+      held_ = false;
+      hold_ = after(kRailHold, [this, time = event.time] {
+        held_ = true;
+        if (spec_.keysym == 0) {
+          keyboard_.pressModifier(spec_.modifier, *finger_, time);
+        } else {
+          keyboard_.press(spec_.keysym);
+          keyboard_.repeat(spec_.keysym, kRepeatDelay);
+          keyboard_.flush();
+        }
+      });
+      invalidate();
+    } else if (finger_ == event.id && event.phase != TouchPhase::Motion) {
+      release(event.phase == TouchPhase::Up, event.time);
+    }
+    return EventResult::Handled;
+  }
+
+  // Forgets its finger; the keyboard has let go of whatever it pressed.
+  void cancel() {
+    finger_.reset();
+    hold_.reset();
+    held_ = false;
+    invalidate();
+  }
+
+  Semantics semantics() const override { return {.role = Role::Key, .label = spec_.name}; }
+
+ protected:
+  SkSize onMeasure(const Constraints&, const Appearance& appearance) override {
+    block_.set(spec_.label, textStyle(appearance, TextRole::Label, ColorRole::TextPrimary));
+    return {std::max(block_.measure(200).width() + 20, appearance.metrics.minTouch), kRail};
+  }
+
+ private:
+  void release(bool tapped, std::chrono::milliseconds time) {
+    hold_.reset();
+    const bool held = std::exchange(held_, false);
+    finger_.reset();
+    invalidate();
+    if (spec_.keysym == 0) {
+      if (held) {
+        keyboard_.releaseModifier(spec_.modifier);
+      } else if (tapped) {
+        keyboard_.pressModifier(spec_.modifier, kTapFinger, time);
+        keyboard_.releaseModifier(spec_.modifier);
+      }
+    } else if (held) {
+      keyboard_.letGo(spec_.keysym);
+    } else if (tapped) {
+      keyboard_.stroke(spec_.keysym);
+    }
+    keyboard_.flush();
+  }
+
+  Keyboard& keyboard_;
+  const RailSpec& spec_;
+  std::optional<int> finger_;
+  bool held_ = false;
+  foundation::Source hold_;
+  mutable TextBlock block_;
+};
+
+Keyboard::Keyboard(std::function<void(const KeyEvent&)> onKey, Options options)
+    : typed_(std::move(onKey)), options_(options) {
+  if (options_.shortcuts) {
+    buildRail();
+  }
+}
+
+void Keyboard::buildRail() {
+  auto& rail = emplace<ScrollView>(Axis::Horizontal);
+  auto& row = rail.setContent(std::make_unique<Linear>(Axis::Horizontal, 2.0F));
+  for (const RailSpec& spec : kRailKeys) {
+    railKeys_.push_back(&row.emplace<RailKey>(*this, spec));
+  }
+  rail_ = &rail;
+}
 
 SkSize Keyboard::onMeasure(const Constraints& constraints, const Appearance& appearance) {
   const float width = std::isfinite(constraints.maxWidth) ? constraints.maxWidth : 360;
-  return {width, height(appearance.metrics.keyHeight)};
+  if (rail_) {
+    rail_->measure({width, kRail}, appearance);
+  }
+  return {width, height(appearance.metrics.keyHeight, options_)};
 }
 
 void Keyboard::layoutChildren(const Appearance& appearance) {
   keyHeight_ = appearance.metrics.keyHeight;
+  if (rail_) {
+    rail_->measure({size().width(), kRail}, appearance);
+    rail_->arrange(SkRect::MakeXYWH(4, 0, size().width() - 8, kRail), appearance);
+  }
   rebuild();
 }
 
 void Keyboard::setPurpose(KeyboardPurpose purpose) {
   purpose_ = purpose;
-  shift_ = Shift::Off;
-  shiftTapped_.reset();
   reset();
   showLayer(KeyLayer::Letters);
 }
 
 void Keyboard::reset() {
+  repeat_.reset();
   presses_.clear();
   glows_.clear();
-  shiftFinger_.reset();
-  repeat_.reset();
+  for (RailKey* key : railKeys_) {
+    key->cancel();
+  }
+  // Released before the modifiers go, as they were pressed with them.
+  for (const std::uint32_t keysym : std::set<std::uint32_t>(down_)) {
+    letGo(keysym);
+  }
+  mods_ = {};
   invalidate();
+  flush();
 }
 
 void Keyboard::rebuild() {
@@ -171,7 +363,9 @@ void Keyboard::rebuild() {
 
   keys_.clear();
   const float unit = size().width() / kUnits;
-  float y = kPadding;
+  const float first = options_.shortcuts ? kRail : 0;
+  const float end = options_.shortcuts ? size().height() - kStrip : size().height();
+  float y = first + kPadding;
   for (std::size_t line = 0; line < rows.size(); ++line) {
     const Row& row = rows[line];
     float units = 0;
@@ -179,9 +373,9 @@ void Keyboard::rebuild() {
       units += key.units;
     }
     float x = (kUnits - units) / 2 * unit;
-    // The first and last rows can be touched up to the top and bottom edges.
-    const float top = line == 0 ? 0 : y;
-    const float bottom = line + 1 == rows.size() ? size().height() : y + keyHeight_;
+    // The first and last rows can be touched up to the edges of the keys' part.
+    const float top = line == 0 ? first : y;
+    const float bottom = line + 1 == rows.size() && !options_.shortcuts ? end : y + keyHeight_;
     for (std::size_t i = 0; i < row.size(); ++i) {
       const float width = row[i].units * unit;
       // The outer keys of a short row can be touched up to the sides.
@@ -192,6 +386,10 @@ void Keyboard::rebuild() {
       x += width;
     }
     y += keyHeight_;
+  }
+  if (options_.shortcuts) {
+    keys_.push_back({Action::Dismiss, "", SkRect::MakeLTRB(0, y, 72, size().height()),
+                     SkRect::MakeXYWH(14, end + 3, 44, kStrip - 6)});
   }
 }
 
@@ -208,7 +406,7 @@ std::string Keyboard::name(const Key& key) const {
   switch (key.action) {
     case Action::Type: {
       std::string label = key.label;
-      if (shift_ != Shift::Off && label.size() == 1) {
+      if (latch(Modifier::Shift) != Latch::Off && label.size() == 1) {
         label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
       }
       return label;
@@ -221,6 +419,8 @@ std::string Keyboard::name(const Key& key) const {
       return "Space";
     case Action::Return:
       return "Return";
+    case Action::Dismiss:
+      return "Hide keyboard";
     case Action::Letters:
     case Action::Symbols:
       return key.label;
@@ -234,114 +434,173 @@ void Keyboard::showLayer(KeyLayer layer) {
   presses_.clear();
   glows_.clear();
   repeat_.reset();
+  for (const std::uint32_t keysym : std::set<std::uint32_t>(down_)) {
+    letGo(keysym);
+  }
   rebuild();
   invalidate();
 }
 
-void Keyboard::pressShift(int finger, std::chrono::milliseconds time) {
-  const bool twice = shiftTapped_ && time - *shiftTapped_ < kDoubleTap;
-  shift_ = shift_ == Shift::Off             ? Shift::Once
-           : shift_ == Shift::Once && twice ? Shift::Locked
-                                            : Shift::Off;
-  shiftTapped_ =
-      shift_ == Shift::Once ? std::optional<std::chrono::milliseconds>(time) : std::nullopt;
-  shiftFinger_ = finger;
-  shiftUsed_ = false;
+void Keyboard::pressModifier(Modifier modifier, int finger, std::chrono::milliseconds time) {
+  ModifierState& state = mods_[index(modifier)];
+  const bool twice = state.tapped && time - *state.tapped < kDoubleTap;
+  state.latch = state.latch == Latch::Off             ? Latch::Once
+                : state.latch == Latch::Once && twice ? Latch::Locked
+                                                      : Latch::Off;
+  state.tapped =
+      state.latch == Latch::Once ? std::optional<std::chrono::milliseconds>(time) : std::nullopt;
+  state.finger = finger;
+  state.used = false;
   invalidate();
 }
 
-void Keyboard::releaseShift() {
-  shiftFinger_.reset();
-  // Held while letters were typed, it was a shift for those only.
-  if (shiftUsed_) {
-    shift_ = Shift::Off;
-    shiftTapped_.reset();
+void Keyboard::releaseModifier(Modifier modifier) {
+  ModifierState& state = mods_[index(modifier)];
+  state.finger.reset();
+  // Held while keys were typed, it applied to those only.
+  if (std::exchange(state.used, false)) {
+    state.latch = Latch::Off;
+    state.tapped.reset();
     invalidate();
   }
 }
 
-void Keyboard::activate(const Key& key, std::vector<KeyEvent>& events) {
-  KeyEvent event;
-  event.pressed = true;
-  switch (key.action) {
-    case Action::Type:
-    case Action::Space:
-      event.text = key.action == Action::Space ? " " : name(key);
-      events.push_back(event);
-      shiftTapped_.reset();
-      if (shiftFinger_) {
-        shiftUsed_ = true;
-      } else if (key.action == Action::Type && shift_ == Shift::Once && key.label.size() == 1 &&
-                 std::isalpha(static_cast<unsigned char>(key.label.front())) != 0) {
-        // Once is for the next letter: digits and signs leave it.
-        shift_ = Shift::Off;
-        invalidate();
-      }
-      break;
-    case Action::Return:
-      event.keysym = XKB_KEY_Return;
-      events.push_back(event);
-      break;
-    case Action::Backspace:
-      event.keysym = XKB_KEY_BackSpace;
-      events.push_back(event);
-      break;
-    case Action::Shift:
-      break;  // acts as it is pressed
-    case Action::Letters:
-      showLayer(KeyLayer::Letters);
-      break;
-    case Action::Symbols:
-      showLayer(KeyLayer::Symbols);
-      break;
-  }
+bool Keyboard::active(Modifier modifier) const {
+  const ModifierState& state = mods_[index(modifier)];
+  return state.latch != Latch::Off || state.finger.has_value();
 }
 
-void Keyboard::send(const std::vector<KeyEvent>& events) const {
-  if (events.empty()) {
-    return;
-  }
-  // A copy, and nothing after it: the receiver may destroy the keyboard.
-  if (const auto callback = typed_) {
-    for (const KeyEvent& event : events) {
-      callback(event);
+void Keyboard::consume(bool shiftToo) {
+  for (std::size_t i = 0; i < mods_.size(); ++i) {
+    ModifierState& state = mods_[i];
+    state.tapped.reset();
+    if (state.finger) {
+      state.used = true;
+    } else if (state.latch == Latch::Once && (shiftToo || i != index(Modifier::Shift))) {
+      state.latch = Latch::Off;
+      invalidate();
     }
   }
 }
 
-void Keyboard::repeatBackspace(std::chrono::milliseconds delay) {
-  repeat_ = after(delay, [this] {
-    KeyEvent event;
-    event.keysym = XKB_KEY_BackSpace;
-    event.pressed = true;
-    event.repeated = true;
-    repeatBackspace(kRepeatInterval);
-    send({event});
+void Keyboard::flush() {
+  const std::vector<KeyEvent> events = std::exchange(pending_, {});
+  const bool hide = std::exchange(dismissed_, false);
+  if (events.empty() && !hide) {
+    return;
+  }
+  // Copies, and nothing of the keyboard is read after them.
+  const auto typed = typed_;
+  const auto dismiss = dismiss_;
+  if (typed) {
+    for (const KeyEvent& event : events) {
+      typed(event);
+    }
+  }
+  if (hide && dismiss) {
+    dismiss();
+  }
+}
+
+void Keyboard::press(std::uint32_t keysym, bool repeated) {
+  down_.insert(keysym);
+  send({.keysym = keysym,
+        .pressed = true,
+        .control = active(Modifier::Control),
+        .shift = active(Modifier::Shift),
+        .repeated = repeated,
+        .alt = active(Modifier::Alt),
+        .logo = active(Modifier::Super)});
+}
+
+void Keyboard::letGo(std::uint32_t keysym) {
+  repeat_.reset();
+  if (down_.erase(keysym) == 0) {
+    return;
+  }
+  const KeyEvent event{.keysym = keysym,
+                       .pressed = false,
+                       .control = active(Modifier::Control),
+                       .shift = active(Modifier::Shift),
+                       .alt = active(Modifier::Alt),
+                       .logo = active(Modifier::Super)};
+  // Backspace corrects what was typed: Shift waits for the next letter.
+  consume(keysym != XKB_KEY_BackSpace);
+  send(event);
+}
+
+void Keyboard::stroke(std::uint32_t keysym) {
+  press(keysym);
+  letGo(keysym);
+}
+
+void Keyboard::activate(const Key& key) {
+  switch (key.action) {
+    case Action::Type:
+    case Action::Space: {
+      if (active(Modifier::Control) || active(Modifier::Alt) || active(Modifier::Super)) {
+        // A combination is the key itself, as on a computer keyboard: the
+        // keysym of an ASCII character is its code.
+        stroke(key.action == Action::Space
+                   ? static_cast<std::uint32_t>(XKB_KEY_space)
+                   : static_cast<std::uint32_t>(static_cast<unsigned char>(key.label.front())));
+        return;
+      }
+      const std::string text = key.action == Action::Space ? " " : name(key);
+      // Once applies to the next letter: digits and signs leave Shift.
+      consume(key.action == Action::Type && key.label.size() == 1 &&
+              std::isalpha(static_cast<unsigned char>(key.label.front())) != 0);
+      send({.text = text, .pressed = true});
+      return;
+    }
+    case Action::Return:
+      stroke(XKB_KEY_Return);
+      return;
+    case Action::Dismiss:
+      dismissed_ = true;
+      return;
+    case Action::Letters:
+      showLayer(KeyLayer::Letters);
+      return;
+    case Action::Symbols:
+      showLayer(KeyLayer::Symbols);
+      return;
+    case Action::Shift:
+    case Action::Backspace:
+      return;  // act as they are pressed
+  }
+}
+
+// For the interface's own fields: applications repeat held keys themselves.
+void Keyboard::repeat(std::uint32_t keysym, std::chrono::milliseconds delay) {
+  repeat_ = after(delay, [this, keysym] {
+    repeat(keysym, kRepeatInterval);
+    press(keysym, true);
+    flush();
   });
 }
 
-void Keyboard::release(int key) {
-  std::erase_if(glows_, [key](const Glow& glow) { return glow.key == key; });
-  Glow glow{.key = key, .strength = Animator(1, 0.01F)};
-  glow.strength.to(0, Curve::timed(kGlowSeconds));
-  glows_.push_back(std::move(glow));
+void Keyboard::glow(int key) {
+  std::erase_if(glows_, [key](const Glow& each) { return each.key == key; });
+  Glow made{.key = key, .strength = Animator(1, 0.01F)};
+  made.strength.to(0, Curve::timed(kGlowSeconds));
+  glows_.push_back(std::move(made));
   animate();
 }
 
 bool Keyboard::onFrame(Time now) {
   bool moving = false;
-  for (Glow& glow : glows_) {
-    moving = glow.strength.advance(now) || moving;
-    invalidate(keys_[static_cast<std::size_t>(glow.key)].area);
+  for (Glow& each : glows_) {
+    moving = each.strength.advance(now) || moving;
+    invalidate(keys_[static_cast<std::size_t>(each.key)].area);
   }
-  std::erase_if(glows_, [](const Glow& glow) { return !glow.strength.running(); });
+  std::erase_if(glows_, [](const Glow& each) { return !each.strength.running(); });
   return moving;
 }
 
 EventResult Keyboard::handle(const TouchEvent& event) {
-  std::vector<KeyEvent> events;
   const auto found = std::find_if(presses_.begin(), presses_.end(),
-                                  [&event](const Press& press) { return press.id == event.id; });
+                                  [&event](const Press& each) { return each.id == event.id; });
   const auto redraw = [this](int key) {
     if (key >= 0 && static_cast<std::size_t>(key) < keys_.size()) {
       invalidate(keys_[static_cast<std::size_t>(key)].area);
@@ -354,29 +613,27 @@ EventResult Keyboard::handle(const TouchEvent& event) {
       return EventResult::Captured;
     }
     // A second finger types the key the first one still holds, in order.
-    for (Press& press : presses_) {
-      const Key& held = keys_[static_cast<std::size_t>(press.key)];
-      if (!press.done && (held.action == Action::Type || held.action == Action::Space)) {
-        press.done = true;
-        activate(held, events);
+    std::vector<Key> waiting;
+    for (Press& each : presses_) {
+      const Key& held = keys_[static_cast<std::size_t>(each.key)];
+      if (!each.done && (held.action == Action::Type || held.action == Action::Space)) {
+        each.done = true;
+        waiting.push_back(held);
       }
     }
     const Key touched = keys_[static_cast<std::size_t>(key)];
     const bool backspace = touched.action == Action::Backspace;
     presses_.push_back({event.id, key, backspace});
     redraw(key);
+    for (const Key& earlier : waiting) {
+      activate(earlier);
+    }
     if (backspace) {
-      activate(touched, events);
-      repeatBackspace(kRepeatDelay);
+      press(XKB_KEY_BackSpace);
+      repeat(XKB_KEY_BackSpace, kRepeatDelay);
     } else if (touched.action == Action::Shift) {
-      pressShift(event.id, event.time);
+      pressModifier(Modifier::Shift, event.id, event.time);
     }
-  } else if (shiftFinger_ == event.id && event.phase != TouchPhase::Motion) {
-    if (found != presses_.end()) {
-      release(found->key);
-      presses_.erase(found);
-    }
-    releaseShift();
   } else if (found != presses_.end()) {
     const Key held = keys_[static_cast<std::size_t>(found->key)];
     if (event.phase == TouchPhase::Motion) {
@@ -390,22 +647,24 @@ EventResult Keyboard::handle(const TouchEvent& event) {
       }
     } else {
       const bool act = event.phase == TouchPhase::Up && !found->done;
-      release(found->key);
+      glow(found->key);
       presses_.erase(found);
       if (held.action == Action::Backspace) {
-        repeat_.reset();
-      }
-      if (act) {
-        activate(held, events);
+        letGo(XKB_KEY_BackSpace);
+      } else if (held.action == Action::Shift) {
+        releaseModifier(Modifier::Shift);
+      } else if (act) {
+        activate(held);
       }
     }
   }
-  send(events);
+  flush();
   return EventResult::Captured;
 }
 
 void Keyboard::paint(SkCanvas& canvas, const Appearance& appearance) const {
   const float radius = appearance.metrics.grid;
+  const Latch shift = latch(Modifier::Shift);
   for (std::size_t i = 0; i < keys_.size(); ++i) {
     const Key& key = keys_[i];
     if (canvas.quickReject(key.area)) {
@@ -413,25 +672,28 @@ void Keyboard::paint(SkCanvas& canvas, const Appearance& appearance) const {
     }
     const SkRect& cap = key.cap;
     float pressed = 0;
-    for (const Glow& glow : glows_) {
-      if (glow.key == static_cast<int>(i)) {
-        pressed = std::clamp(glow.strength.value(), 0.0F, 1.0F);
+    for (const Glow& each : glows_) {
+      if (each.key == static_cast<int>(i)) {
+        pressed = std::clamp(each.strength.value(), 0.0F, 1.0F);
       }
     }
     if (std::any_of(presses_.begin(), presses_.end(),
-                    [i](const Press& press) { return press.key == static_cast<int>(i); })) {
+                    [i](const Press& each) { return each.key == static_cast<int>(i); })) {
       pressed = 1;
     }
     const bool types = key.action == Action::Type || key.action == Action::Space;
     ColorRole back = types ? ColorRole::Key : ColorRole::KeySpecial;
     ColorRole ink = ColorRole::TextPrimary;
-    if (key.action == Action::Return || (key.action == Action::Shift && shift_ == Shift::Locked)) {
+    if (key.action == Action::Return) {
       back = ColorRole::Accent;
       ink = ColorRole::OnAccent;
-    } else if (key.action == Action::Shift && shift_ == Shift::Once) {
-      back = ColorRole::Key;
+    } else if (key.action == Action::Shift) {
+      std::tie(back, ink) = latchColors(shift, ColorRole::KeySpecial);
     }
-    fillRect(canvas, cap, radius, appearance.color(back));
+    // The chevron shows without a cap until it is touched.
+    if (key.action != Action::Dismiss) {
+      fillRect(canvas, cap, radius, appearance.color(back));
+    }
     if (pressed > 0) {
       fillRect(canvas, cap, radius,
                withAlpha(appearance.color(ColorRole::TextPrimary), kPressedShade * pressed));
@@ -440,8 +702,8 @@ void Keyboard::paint(SkCanvas& canvas, const Appearance& appearance) const {
     const SkColor color = appearance.color(ink);
     switch (key.action) {
       case Action::Shift:
-        symbol(canvas, Glyphs::Shift, cap, color, shift_ != Shift::Off);
-        if (shift_ == Shift::Locked) {
+        symbol(canvas, Glyphs::Shift, cap, color, shift != Latch::Off);
+        if (shift == Latch::Locked) {
           // The bar under the arrow: caps lock.
           SkPaint bar;
           bar.setColor(color);
@@ -457,6 +719,9 @@ void Keyboard::paint(SkCanvas& canvas, const Appearance& appearance) const {
                    ? Glyphs::Go
                    : Glyphs::Return,
                cap, color, false);
+        continue;
+      case Action::Dismiss:
+        symbol(canvas, Glyphs::Dismiss, cap, appearance.color(ColorRole::TextSecondary), false);
         continue;
       case Action::Space:
         continue;

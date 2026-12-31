@@ -40,6 +40,9 @@ class Window {
   void setOnScale(std::function<void(float)> callback) {
     surface_->setOnScale(std::move(callback));
   }
+  void setOnInsets(std::function<void(const Insets&)> callback) {
+    surface_->setOnInsets(std::move(callback));
+  }
   void copy(std::string text) { display_->copy(std::move(text)); }
   // Calls done with the clipboard's text; not called when it holds none.
   void paste(std::function<void(std::string)> done) { display_->paste(std::move(done)); }

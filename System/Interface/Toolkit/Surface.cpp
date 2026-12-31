@@ -34,6 +34,14 @@ const xdg_surface_listener kShellSurface = {
           if (!impl->pending.isEmpty()) {
             impl->size = impl->pending;
           }
+          const Insets& next = impl->pendingInsets;
+          if (next.left != impl->insets.left || next.top != impl->insets.top ||
+              next.right != impl->insets.right || next.bottom != impl->insets.bottom) {
+            impl->insets = next;
+            if (impl->insetsChanged) {
+              impl->insetsChanged(impl->insets);
+            }
+          }
           impl->configured();
         },
 };
@@ -51,6 +59,15 @@ const xdg_toplevel_listener kToplevel = {
         },
     .configure_bounds = [](void*, xdg_toplevel*, std::int32_t, std::int32_t) {},
     .wm_capabilities = [](void*, xdg_toplevel*, wl_array*) {},
+};
+
+const veyrune_safe_area_v1_listener kSafeArea = {
+    .insets =
+        [](void* data, veyrune_safe_area_v1*, std::int32_t top, std::int32_t right,
+           std::int32_t bottom, std::int32_t left) {
+          self(data)->pendingInsets = {static_cast<float>(left), static_cast<float>(top),
+                                       static_cast<float>(right), static_cast<float>(bottom)};
+        },
 };
 
 const zwlr_layer_surface_v1_listener kLayerSurface = {
@@ -202,6 +219,11 @@ bool Surface::Impl::create() {
       xdg_toplevel_add_listener(toplevel, &kToplevel, this);
       xdg_toplevel_set_app_id(toplevel, appId.c_str());
       xdg_toplevel_set_title(toplevel, title.c_str());
+      // Before the first commit, so that the first configure covers the display.
+      if (display.safeAreas) {
+        safeArea = veyrune_safe_area_manager_v1_get_safe_area(display.safeAreas, surface);
+        veyrune_safe_area_v1_add_listener(safeArea, &kSafeArea, this);
+      }
       break;
     case Role::Layer: {
       if (!display.layerShell) {
@@ -214,6 +236,7 @@ bool Surface::Impl::create() {
       zwlr_layer_surface_v1_set_size(layerSurface, static_cast<std::uint32_t>(layerOptions.width),
                                      static_cast<std::uint32_t>(layerOptions.height));
       zwlr_layer_surface_v1_set_exclusive_zone(layerSurface, layerOptions.exclusive);
+      zwlr_layer_surface_v1_set_margin(layerSurface, 0, 0, layerOptions.marginBottom, 0);
       zwlr_layer_surface_v1_set_keyboard_interactivity(
           layerSurface,
           layerOptions.keyboard   ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
@@ -255,6 +278,10 @@ void Surface::Impl::destroyRole() {
     frameCallback = nullptr;
   }
   releaseEgl();
+  if (safeArea) {
+    veyrune_safe_area_v1_destroy(safeArea);
+    safeArea = nullptr;
+  }
   if (toplevel) {
     xdg_toplevel_destroy(toplevel);
     toplevel = nullptr;
@@ -524,6 +551,10 @@ void Surface::setOnScale(std::function<void(float)> callback) {
   impl_->scaled = std::move(callback);
   impl_->scaled(impl_->scale);
 }
+void Surface::setOnInsets(std::function<void(const Insets&)> callback) {
+  impl_->insetsChanged = std::move(callback);
+  impl_->insetsChanged(impl_->insets);
+}
 void Surface::setOnDrawn(std::function<void()> callback) {
   impl_->firstFrame = std::move(callback);
 }
@@ -551,6 +582,7 @@ void Surface::update(const LayerOptions& options) {
   zwlr_layer_surface_v1_set_size(impl_->layerSurface, static_cast<std::uint32_t>(options.width),
                                  static_cast<std::uint32_t>(options.height));
   zwlr_layer_surface_v1_set_exclusive_zone(impl_->layerSurface, options.exclusive);
+  zwlr_layer_surface_v1_set_margin(impl_->layerSurface, 0, 0, options.marginBottom, 0);
   zwlr_layer_surface_v1_set_keyboard_interactivity(
       impl_->layerSurface, options.keyboard ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
                            : options.onDemand
