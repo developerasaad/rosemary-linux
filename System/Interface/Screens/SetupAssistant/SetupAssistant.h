@@ -12,7 +12,7 @@
 #include <thread>
 
 #include "Interface/Components/Context.h"
-#include "Interface/Components/Widgets.h"
+#include "Interface/Components/ScreenHeader.h"
 #include "Interface/Toolkit/ScreenStack.h"
 #include "Interface/Toolkit/View.h"
 #include "Services/Authentication/Secret.h"

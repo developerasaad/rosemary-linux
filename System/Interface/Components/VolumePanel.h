@@ -5,7 +5,9 @@
 #include <functional>
 
 #include "Interface/Components/Context.h"
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Components/Slider.h"
 
 namespace veyrune::screens {
 

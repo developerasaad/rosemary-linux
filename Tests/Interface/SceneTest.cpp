@@ -8,8 +8,14 @@
 #include <string>
 
 #include "Harness.h"
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/ListRow.h"
+#include "Interface/Components/QuickSettings/Tile.h"
 #include "Interface/Components/Scrolling.h"
+#include "Interface/Components/Slider.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::ui {
 namespace {

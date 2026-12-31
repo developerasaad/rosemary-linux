@@ -13,10 +13,12 @@
 #include <string>
 #include <vector>
 
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Label.h"
 #include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Animation/Animator.h"
 #include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 #include "Services/Authentication/Secret.h"
 

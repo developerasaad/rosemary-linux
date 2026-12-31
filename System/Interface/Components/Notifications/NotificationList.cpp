@@ -6,8 +6,13 @@
 #include <string>
 #include <utility>
 
-#include "Interface/Components/Controls.h"
-#include "Interface/Components/Widgets.h"
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/ListRow.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Toolkit/Icons/Glyphs.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
+#include "Interface/Toolkit/Typography/Text.h"
 
 namespace veyrune::screens {
 

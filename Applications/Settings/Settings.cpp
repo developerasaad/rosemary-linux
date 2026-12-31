@@ -7,7 +7,10 @@
 #include <chrono>
 #include <utility>
 
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/ListRow.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Components/ScreenHeader.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 
 namespace veyrune::screens {

@@ -1,0 +1,75 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "Interface/Components/Pressable.h"
+#include "Interface/Components/Scrolling.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
+#include "Interface/Toolkit/Typography/Text.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkRefCnt.h"
+
+class SkCanvas;
+
+namespace veyrune::ui {
+
+// What a list row shows at its end.
+enum class Trailing { None, Chevron, SwitchOff, SwitchOn, Check };
+
+// One line of a list: an icon, a title, a subtitle and a trailing mark or image.
+class ListRow : public Pressable {
+ public:
+  explicit ListRow(std::string title) : title_(std::move(title)) {}
+
+  const std::string& title() const { return title_; }
+  void setTitle(std::string title);
+  void setSubtitle(std::string subtitle);
+  void setIcon(sk_sp<SkImage> icon);
+  void setAccessory(sk_sp<SkImage> accessory);
+  void setTrailing(Trailing trailing);
+  // Short text before the trailing mark, such as the value of a setting.
+  void setValue(std::string value);
+  // Marks the row that is in use, such as the connected network.
+  void setSelected(bool selected);
+
+  void paint(SkCanvas& canvas, const Appearance& appearance) const override;
+  Semantics semantics() const override;
+
+ protected:
+  SkSize onMeasure(const Constraints& constraints, const Appearance& appearance) override;
+
+ private:
+  std::string title_;
+  std::string subtitle_;
+  bool selected_ = false;
+  Trailing trailing_ = Trailing::None;
+  std::string value_;
+  mutable TextBlock valueBlock_;
+  sk_sp<SkImage> icon_;
+  sk_sp<SkImage> accessory_;
+  mutable TextBlock titleBlock_;
+  mutable TextBlock subtitleBlock_;
+};
+
+// Rows in a scrolling column. The scroll position stays when the rows change.
+class List : public ScrollView {
+ public:
+  List();
+
+  template <typename T>
+  T& addRow(std::unique_ptr<T> row) {
+    return rows_->add(std::move(row));
+  }
+  void clearRows() { rows_->clearChildren(); }
+
+  Semantics semantics() const override { return {.role = Role::List}; }
+
+ private:
+  Linear* rows_;
+};
+
+}  // namespace veyrune::ui

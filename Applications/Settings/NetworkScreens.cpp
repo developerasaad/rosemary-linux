@@ -10,7 +10,8 @@
 #include <utility>
 
 #include "Applications/Settings/Settings.h"
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Button.h"
+#include "Interface/Components/ListRow.h"
 #include "Interface/Components/Network/NetworkList.h"
 #include "Interface/Components/TextField.h"
 

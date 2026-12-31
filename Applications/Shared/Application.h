@@ -13,8 +13,9 @@
 
 #include "Foundation/Handle.h"
 #include "Foundation/MainLoop.h"
-#include "Interface/Components/Controls.h"
-#include "Interface/Components/Dialogs.h"
+#include "Interface/Components/Dialog.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Theme/Appearance.h"
 #include "Interface/Toolkit/View.h"
 

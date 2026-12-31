@@ -25,11 +25,11 @@ PRIVATE_KEY = b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----\n"
 class LayerTest(unittest.TestCase):
     def test_toolkit_does_not_use_components(self):
         errors = checks.check_layers("System/Interface/Toolkit/View.h",
-                                     b'#include "Interface/Components/Controls.h"\n')
+                                     b'#include "Interface/Components/Button.h"\n')
         self.assertEqual(len(errors), 1)
 
     def test_generic_components_do_not_use_system_components(self):
-        errors = checks.check_layers("System/Interface/Components/Dialogs.cpp",
+        errors = checks.check_layers("System/Interface/Components/Dialog.cpp",
                                      b'#include "Interface/Components/StatusBar.h"\n')
         self.assertEqual(len(errors), 1)
 

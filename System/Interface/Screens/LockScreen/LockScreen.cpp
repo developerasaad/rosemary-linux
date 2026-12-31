@@ -7,10 +7,15 @@
 #include <algorithm>
 #include <utility>
 
-#include "Interface/Components/Widgets.h"
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Icons/Glyphs.h"
+#include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
+#include "Interface/Toolkit/Typography/Text.h"
+#include "Interface/Toolkit/View.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 

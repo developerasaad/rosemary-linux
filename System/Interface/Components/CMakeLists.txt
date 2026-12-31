@@ -3,12 +3,21 @@
 # Generic components built on the Toolkit. They know nothing of the system: an
 # application may use them without the operating system's interface.
 add_library(veyrune_components STATIC
-  Controls.cpp
-  Dialogs.cpp
+  Button.cpp
+  Dialog.cpp
+  Icon.cpp
+  Label.cpp
+  ListRow.cpp
+  Panel.cpp
+  Pressable.cpp
+  Progress.cpp
+  ScreenHeader.cpp
+  ScreenIndicator.cpp
   Keyboard.cpp
   Scrolling.cpp
-  TextField.cpp
-  Widgets.cpp)
+  Skeleton.cpp
+  Slider.cpp
+  TextField.cpp)
 add_library(Veyrune::Components ALIAS veyrune_components)
 target_compile_features(veyrune_components PUBLIC cxx_std_20)
 target_include_directories(veyrune_components PUBLIC "${PROJECT_SOURCE_DIR}/System")

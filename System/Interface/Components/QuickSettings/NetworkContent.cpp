@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Interface/Components/QuickSettings/NetworkContent.h"
 
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/ListRow.h"
 #include "Interface/Components/Network/NetworkList.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::screens {
 namespace {

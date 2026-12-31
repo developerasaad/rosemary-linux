@@ -7,9 +7,14 @@
 #include <string>
 #include <vector>
 
+#include "Interface/Components/Button.h"
 #include "Interface/Components/Context.h"
-#include "Interface/Components/Controls.h"
-#include "Interface/Components/Widgets.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Components/QuickSettings/Tile.h"
+#include "Interface/Components/Slider.h"
+#include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/View.h"
 
 namespace veyrune::screens {
 

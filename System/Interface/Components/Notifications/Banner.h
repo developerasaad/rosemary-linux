@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Icon.h"
 #include "Interface/Components/Notifications/NotificationList.h"
 #include "Interface/Toolkit/View.h"
 #include "Services/Notifications/Notifications.h"

@@ -4,7 +4,8 @@
 
 #include <functional>
 
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 
 namespace veyrune::screens {

@@ -4,10 +4,20 @@
 
 #include <array>
 
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Icon.h"
 #include "Interface/Components/Keyboard.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/ListRow.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Components/QuickSettings/Tile.h"
+#include "Interface/Components/ScreenIndicator.h"
+#include "Interface/Components/Scrolling.h"
+#include "Interface/Components/Slider.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Shapes.h"
+#include "Interface/Toolkit/Typography/Text.h"
+#include "Interface/Toolkit/View.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkSurface.h"

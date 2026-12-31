@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "Applications/Settings/Settings.h"
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/ListRow.h"
 #include "Services/Authentication/Secret.h"
 #include "Services/Configuration/Setup/Setup.h"
 #include "Services/Configuration/SystemInfo.h"

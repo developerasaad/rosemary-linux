@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Components/Dialogs.h"
+#include "Interface/Components/Dialog.h"
 
 #include <string.h>
 
@@ -8,8 +8,11 @@
 #include <memory>
 #include <utility>
 
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Components/ListRow.h"
+#include "Interface/Components/Panel.h"
 #include "Interface/Components/Scrolling.h"
-#include "Interface/Components/Widgets.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"

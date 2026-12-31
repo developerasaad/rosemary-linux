@@ -6,8 +6,11 @@
 #include <optional>
 #include <utility>
 
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Button.h"
+#include "Interface/Components/Icon.h"
 #include "Interface/Components/Indicators.h"
+#include "Interface/Components/Label.h"
+#include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 

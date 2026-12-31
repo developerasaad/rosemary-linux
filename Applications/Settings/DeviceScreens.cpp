@@ -10,8 +10,10 @@
 #include <utility>
 
 #include "Applications/Settings/Settings.h"
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/ListRow.h"
 #include "Interface/Components/Notifications/NotificationList.h"
+#include "Interface/Components/Progress.h"
+#include "Interface/Components/Slider.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Services/Configuration/SystemInfo.h"
 #include "Services/Mapping.h"

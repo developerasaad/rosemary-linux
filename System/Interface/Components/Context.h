@@ -9,7 +9,7 @@
 #include <string>
 
 #include "Foundation/MainLoop.h"
-#include "Interface/Components/Dialogs.h"
+#include "Interface/Components/Dialog.h"
 #include "Interface/Toolkit/Icons/Images.h"
 #include "Services/Applications/Applications.h"
 #include "Services/Audio/Audio.h"

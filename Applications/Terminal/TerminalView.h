@@ -16,8 +16,9 @@
 #include <vector>
 
 #include "Applications/Terminal/Pty.h"
-#include "Interface/Components/Controls.h"
+#include "Interface/Components/Button.h"
 #include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 #include "include/core/SkFont.h"
 
