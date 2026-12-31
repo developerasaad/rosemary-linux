@@ -610,10 +610,10 @@ void Presentation::dismissSessionOverlays() {
   OverlayRoot& root = *session_.root;
   // A password request stays open with its service and is asked again later.
   if (!promptKey_.empty()) {
-    root.dialogs().close(prompt_);
+    root.dialogs().close(prompt_, false);
     promptKey_.clear();
   }
-  root.dialogs().reject();
+  root.dialogs().reject(false);
   root.power().hide(false);
   root.banner().hide(false);
   root.volume().hide(false);
@@ -660,7 +660,8 @@ void Presentation::showPowerMenu() {
     if (OverlayRoot* root = restricted ? lockPanels_.root : session_.root) {
       root->dialogs().show({.title = title,
                             .accept = accept,
-                            .accepted = [act = std::move(act)](const auto&) { act(); }});
+                            .accepted = [act = std::move(act)](const auto&) { act(); },
+                            .key = title});
     }
   };
   const auto close = [this, restricted] {

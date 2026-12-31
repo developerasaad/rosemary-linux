@@ -37,6 +37,7 @@ pkg_check_modules(Png REQUIRED IMPORTED_TARGET libpng)
 add_executable(interface_tests
   Interface/AnimatorTest.cpp
   Interface/CacheTest.cpp
+  Interface/DialogTest.cpp
   Interface/GeometryTest.cpp
   Interface/GesturesTest.cpp
   Interface/LayoutTest.cpp

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -15,6 +16,7 @@
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
+#include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 
@@ -22,20 +24,58 @@ namespace veyrune::toolkit {
 namespace {
 
 constexpr float kMargin = 20;
+constexpr float kRadius = 28;
+// Android's dialog launch and return.
+constexpr float kSeconds = 0.5F;
+// A dialog without an origin grows by this part of its size.
+constexpr float kGrowth = 0.05F;
+// The content shows once the card has nearly its place.
+constexpr float kContentFrom = 0.6F;
+
+float mix(float from, float to, float part) { return from + (to - from) * part; }
+
+SkColor mix(SkColor from, SkColor to, float part) {
+  const auto channel = [part](U8CPU a, U8CPU b) {
+    return static_cast<U8CPU>(std::lround(mix(static_cast<float>(a), static_cast<float>(b), part)));
+  };
+  return SkColorSetARGB(
+      channel(SkColorGetA(from), SkColorGetA(to)), channel(SkColorGetR(from), SkColorGetR(to)),
+      channel(SkColorGetG(from), SkColorGetG(to)), channel(SkColorGetB(from), SkColorGetB(to)));
+}
+
+bool contains(const View& root, const View* wanted) {
+  if (&root == wanted) {
+    return true;
+  }
+  for (const auto& child : root.children()) {
+    if (contains(*child, wanted)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 }  // namespace
 
 Dialogs::Dialogs() { setVisible(false); }
 
 std::uint64_t Dialogs::show(DialogRequest request) {
-  if (shown()) {
-    reject();
+  if (open_ && !request.key.empty() && request.key == request_.key) {
+    return id_;
   }
+  reject(false);
+  // A dialog still leaving goes at once.
+  finish();
+  previous_ = host() ? host()->focused() : nullptr;
   request_ = std::move(request);
+  origin_ = request_.origin;
   const std::uint64_t id = ++id_;
 
-  Panel& card = emplace<Panel>(ColorRole::Surface, 28.0F, Insets::all(20));
+  // The card's background is painted here, as it changes shape on the way.
+  Panel& card = emplace<Panel>(std::nullopt, kRadius, Insets::all(20));
+  card_ = &card;
   Linear& column = card.emplace<Linear>(Axis::Vertical, 12.0F);
+  content_ = &column;
   Label& title = column.emplace<Label>(request_.title, TextRole::Headline);
   title.setMaxLines(2);
   if (!request_.message.empty()) {
@@ -92,9 +132,13 @@ std::uint64_t Dialogs::show(DialogRequest request) {
       accept(std::move(values));
     });
   }
+  open_ = true;
   setVisible(true);
-  invalidate();
   requestLayout();
+  progress_.set(0);
+  progress_.to(1, foundation::Curve::emphasized(kSeconds));
+  animate();
+  apply();
   if (!fields_.empty()) {
     fields_.front()->focus();
   }
@@ -104,28 +148,36 @@ std::uint64_t Dialogs::show(DialogRequest request) {
   return id;
 }
 
-void Dialogs::close(std::uint64_t id) {
-  if (shown() && id == id_) {
-    clear();
+void Dialogs::close(std::uint64_t id, bool animated) {
+  if (open_ && id == id_) {
+    dismiss(animated);
+  } else if (!animated && !open_) {
+    finish();
   }
 }
 
-void Dialogs::reject() {
-  if (!shown()) {
+void Dialogs::reject(bool animated) {
+  if (!open_) {
+    if (!animated) {
+      finish();
+    }
     return;
   }
   const auto rejected = ownerGone() ? std::function<void()>() : std::move(request_.rejected);
-  clear();
+  dismiss(animated);
   if (rejected) {
     rejected();
   }
 }
 
 void Dialogs::accept(std::vector<std::string> values) {
-  // Copied first: the button or field that called this is destroyed below.
+  if (!open_) {
+    return;
+  }
+  // Copied first: the button or field that called this belongs to the dialog.
   const auto accepted = ownerGone() ? std::function<void(const std::vector<std::string>&)>()
                                     : std::move(request_.accepted);
-  clear();
+  dismiss(true);
   if (accepted) {
     accepted(values);
   }
@@ -135,22 +187,103 @@ void Dialogs::accept(std::vector<std::string> values) {
   }
 }
 
-bool Dialogs::ownerGone() const { return request_.owner && request_.owner->expired(); }
-
-void Dialogs::clear() {
-  fields_.clear();
+void Dialogs::dismiss(bool animated) {
+  open_ = false;
+  ViewHost* target = host();
+  if (target && card_ && target->focused() && contains(*card_, target->focused())) {
+    const View* root = this;
+    while (root->parent()) {
+      root = root->parent();
+    }
+    target->focus(previous_ && contains(*root, previous_) ? previous_ : nullptr);
+  }
+  previous_ = nullptr;
+  for (TextField* field : fields_) {
+    field->clear();
+  }
+  if (card_) {
+    card_->setEnabled(false);
+  }
   request_ = {};
-  clearChildren();
+  if (animated && target) {
+    progress_.to(0, foundation::Curve::emphasized(kSeconds));
+    animate();
+    if (changed_) {
+      changed_();
+    }
+  } else {
+    finish();
+  }
+}
+
+void Dialogs::finish() {
+  if (open_ || !visible()) {
+    return;
+  }
+  fields_.clear();
+  if (card_) {
+    remove(*std::exchange(card_, nullptr));
+    content_ = nullptr;
+  }
+  origin_ = {};
+  from_.reset();
+  progress_.set(0);
   setVisible(false);
   if (changed_) {
     changed_();
   }
 }
 
+bool Dialogs::onFrame(Time now) {
+  if (!progress_.running()) {
+    return false;
+  }
+  const bool running = progress_.advance(now);
+  apply();
+  if (!running && !open_) {
+    finish();
+  }
+  return running;
+}
+
+void Dialogs::apply() {
+  const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
+  from_ = origin_ ? origin_() : std::nullopt;
+  if (from_) {
+    const SkPoint own = originInSurface();
+    from_->bounds.offset(-own.x(), -own.y());
+  }
+  if (content_) {
+    content_->setOpacity(from_ ? std::clamp((p - kContentFrom) / (1 - kContentFrom), 0.0F, 1.0F)
+                               : p);
+  }
+  invalidate();
+}
+
+bool Dialogs::ownerGone() const { return request_.owner && request_.owner->expired(); }
+
 void Dialogs::paint(SkCanvas& canvas, const Appearance& appearance) const {
-  SkPaint paint;
-  paint.setColor(appearance.color(ColorRole::Scrim));
-  canvas.drawRect(localBounds(), paint);
+  const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
+  SkPaint scrim;
+  scrim.setColor(appearance.color(ColorRole::Scrim));
+  scrim.setAlphaf(scrim.getAlphaf() * p);
+  canvas.drawRect(localBounds(), scrim);
+  if (!card_) {
+    return;
+  }
+  const SkRect to = card_->bounds();
+  const SkColor surface = appearance.color(ColorRole::Surface);
+  if (from_) {
+    const SkRect& start = from_->bounds;
+    const SkRect now =
+        SkRect::MakeLTRB(mix(start.left(), to.left(), p), mix(start.top(), to.top(), p),
+                         mix(start.right(), to.right(), p), mix(start.bottom(), to.bottom(), p));
+    fillRect(canvas, now, mix(from_->radius, kRadius, p), mix(from_->color, surface, p));
+    return;
+  }
+  const float inset = kGrowth * (1 - p);
+  fillRect(canvas, to.makeInset(to.width() * inset, to.height() * inset), kRadius,
+           SkColorSetA(surface, static_cast<U8CPU>(std::lround(SkColorGetA(surface) * p))));
 }
 
 void Dialogs::layoutChildren(const Appearance& appearance) {

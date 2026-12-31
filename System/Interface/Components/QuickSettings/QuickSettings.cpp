@@ -265,7 +265,22 @@ void QuickSettings::showDetail(Detail detail) {
        .accept = "Settings",
        .reject = "Done",
        .accepted = [open = actions_.settings,
-                    wifi](const auto&) { open(wifi ? "wifi" : "bluetooth"); }});
+                    wifi](const auto&) { open(wifi ? "wifi" : "bluetooth"); },
+       .key = wifi ? "wifi" : "bluetooth",
+       // Out of the tile, and back into it while the shade shows it.
+       .origin = [this, wifi]() -> std::optional<toolkit::DialogOrigin> {
+         const toolkit::ToggleTile* tile = wifi ? wifi_ : bluetooth_;
+         if (!visible() || !open() || !tile->visible()) {
+           return std::nullopt;
+         }
+         const SkPoint at = tile->originInSurface();
+         return toolkit::DialogOrigin{
+             .bounds =
+                 SkRect::MakeXYWH(at.x(), at.y(), tile->size().width(), tile->size().height()),
+             .radius = appearance().metrics.radiusMedium,
+             .color = appearance().color(tile->checked() ? toolkit::ColorRole::Accent
+                                                         : toolkit::ColorRole::SurfaceRaised)};
+       }});
 }
 
 void QuickSettings::refresh() {

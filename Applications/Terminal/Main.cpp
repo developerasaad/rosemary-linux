@@ -74,7 +74,8 @@ int run() {
     view->dialogs().show({.title = "Close Terminal?",
                           .message = "Programs running in it stop.",
                           .accept = "Close",
-                          .accepted = [&loop](const auto&) { loop.quit(); }});
+                          .accepted = [&loop](const auto&) { loop.quit(); },
+                          .key = "close"});
   });
   const services::Subscription theme = preferences.changed().connect([&window, &preferences] {
     window->scene().setAppearance(apps::appearanceFor(preferences.state().dark));
