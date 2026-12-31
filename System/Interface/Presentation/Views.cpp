@@ -211,9 +211,14 @@ bool LockRoot::handleKey(const toolkit::KeyEvent& event) {
   return overlay_->modal() ? overlay_->handleKey(event) : screen_->handleKey(event);
 }
 
-KeyboardPanel::KeyboardPanel(std::function<void(const toolkit::KeyEvent&)> typed)
-    : toolkit::Panel(toolkit::ColorRole::Surface) {
-  emplace<toolkit::Keyboard>(std::move(typed));
+KeyboardPanel::KeyboardPanel(std::function<void(const toolkit::KeyEvent&)> typed) {
+  slide_ = &emplace<toolkit::Transient>(SkPoint{0, kHeight});
+  // Android's keyboard comes on a decelerating path and leaves faster.
+  slide_->setMotion(toolkit::Curve::eased(0.28F, 0.05F, 0.7F, 0.1F, 1.0F),
+                    toolkit::Curve::timed(0.2F), false);
+  auto panel = std::make_unique<toolkit::Panel>(toolkit::ColorRole::Surface);
+  keyboard_ = &panel->emplace<toolkit::Keyboard>(std::move(typed));
+  slide_->set(std::move(panel));
 }
 
 }  // namespace veyrune::interface

@@ -14,6 +14,7 @@
 
 #include "Foundation/UniqueFd.h"
 #include "input-method-unstable-v2-client-protocol.h"
+#include "text-input-unstable-v3-client-protocol.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 
 namespace veyrune::interface {
@@ -21,17 +22,38 @@ namespace veyrune::interface {
 struct InputMethod::Listener {
   static InputMethod* self(void* data) { return static_cast<InputMethod*>(data); }
 
-  static void activate(void* data, zwp_input_method_v2*) { self(data)->pending_ = true; }
+  static void activate(void* data, zwp_input_method_v2*) {
+    self(data)->pending_ = true;
+    // A newly focused field starts as plain text, as the protocol has it.
+    self(data)->pendingPurpose_ = toolkit::KeyboardPurpose::Text;
+  }
   static void deactivate(void* data, zwp_input_method_v2*) { self(data)->pending_ = false; }
   static void surroundingText(void*, zwp_input_method_v2*, const char*, std::uint32_t,
                               std::uint32_t) {}
   static void textChangeCause(void*, zwp_input_method_v2*, std::uint32_t) {}
-  static void contentType(void*, zwp_input_method_v2*, std::uint32_t, std::uint32_t) {}
+  static void contentType(void* data, zwp_input_method_v2*, std::uint32_t, std::uint32_t purpose) {
+    switch (purpose) {
+      case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD:
+      case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PIN:
+        self(data)->pendingPurpose_ = toolkit::KeyboardPurpose::Password;
+        break;
+      case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_EMAIL:
+        self(data)->pendingPurpose_ = toolkit::KeyboardPurpose::Email;
+        break;
+      case ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_URL:
+        self(data)->pendingPurpose_ = toolkit::KeyboardPurpose::Url;
+        break;
+      default:
+        self(data)->pendingPurpose_ = toolkit::KeyboardPurpose::Text;
+    }
+  }
   static void done(void* data, zwp_input_method_v2*) {
     InputMethod* method = self(data);
     ++method->serial_;
-    const bool changed = method->active_ != method->pending_;
+    const bool changed =
+        method->active_ != method->pending_ || method->purpose_ != method->pendingPurpose_;
     method->active_ = method->pending_;
+    method->purpose_ = method->pendingPurpose_;
     // Every update of an active field is reported, as a tap on it asks again.
     if ((changed || method->active_) && method->changed_) {
       method->changed_();

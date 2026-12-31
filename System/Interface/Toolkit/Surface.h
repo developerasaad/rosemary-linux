@@ -86,6 +86,8 @@ class Surface {
   float scale() const;
   // Whether the focused view takes text.
   bool wantsText() const;
+  // Whether the field that wants it holds a password.
+  bool wantsPassword() const;
   void setOnTextChanged(std::function<void()> callback);
   // The compositor asks the window to close, or removed the layer surface.
   void setOnClose(std::function<void()> callback);

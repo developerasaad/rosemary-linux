@@ -35,7 +35,7 @@ class TextEntry : public SceneTest {
   Keyboard& showKeyboard() {
     return show(
         std::make_unique<Keyboard>([this](const KeyEvent& event) { typed.push_back(event); }),
-        {kWidth, 224});
+        {kWidth, static_cast<int>(Keyboard::height(Metrics{}.keyHeight))});
   }
 
   // Taps the key with this accessible name.
@@ -159,9 +159,7 @@ TEST_F(TextEntry, TypesEveryPrintableAsciiCharacter) {
     }
   };
   collect();
-  key("123");
-  collect();
-  key("#+=");
+  key("?123");
   collect();
   for (char c = '!'; c <= '~'; ++c) {
     const bool upper = c >= 'A' && c <= 'Z';
@@ -182,9 +180,8 @@ TEST_F(TextEntry, TypesWithShiftAndTheSymbolPages) {
   EXPECT_EQ(keyboard.shift(), Keyboard::Shift::Locked);
   key("Shift");
   key("Space");
-  key("123");
+  key("?123");
   key("1");
-  key("#+=");
   key("_");
   key("ABC");
   key("Return");
@@ -195,9 +192,17 @@ TEST_F(TextEntry, TypesWithShiftAndTheSymbolPages) {
   EXPECT_EQ(typed.back().keysym, static_cast<std::uint32_t>(XKB_KEY_BackSpace));
 }
 
+TEST_F(TextEntry, LocksShiftOnlyOnADoubleTap) {
+  Keyboard& keyboard = showKeyboard();
+  key("Shift");
+  clock += std::chrono::milliseconds(400);
+  key("Shift");
+  EXPECT_EQ(keyboard.shift(), Keyboard::Shift::Off);
+}
+
 TEST_F(TextEntry, KeepsTheOrderOfTwoFingers) {
   showKeyboard();
-  const float y = 8 + 26;  // the middle of the first row
+  const float y = 6 + 44 + 22;  // the middle of the letters' first row
   touch(TouchPhase::Down, 10, y, 1);
   touch(TouchPhase::Down, 55, y, 2);
   touch(TouchPhase::Up, 55, y, 2);
@@ -207,7 +212,7 @@ TEST_F(TextEntry, KeepsTheOrderOfTwoFingers) {
 
 TEST_F(TextEntry, RepeatsAHeldBackspace) {
   showKeyboard();
-  const float y = 8 + 2 * 52 + 26;  // the third row
+  const float y = 6 + 3 * 44 + 22;  // the row of Backspace
   touch(TouchPhase::Down, kWidth - 10, y);
   EXPECT_EQ(typed.size(), 1U);
   runFor(std::chrono::milliseconds(650));

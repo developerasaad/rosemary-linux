@@ -97,6 +97,7 @@ class Presentation {
 
   // The on-screen keyboard and the overlay surface.
   void updateKeyboard();
+  float keyboardInset() const;
   void updateOverlay();
   void type(const toolkit::KeyEvent& event);
 
@@ -172,6 +173,9 @@ class Presentation {
   std::unique_ptr<toolkit::Surface> navigation_;
   std::unique_ptr<toolkit::Surface> overlay_;
   std::unique_ptr<toolkit::Surface> keyboard_;
+  KeyboardPanel* keyboardPanel_ = nullptr;
+  bool keyboardShown_ = false;  // or sliding in
+  toolkit::KeyboardPurpose keyboardPurpose_ = toolkit::KeyboardPurpose::Text;
   std::unique_ptr<toolkit::SessionLock> sessionLock_;
   std::unique_ptr<toolkit::Surface> lockSurface_;
 

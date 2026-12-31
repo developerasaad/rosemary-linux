@@ -71,6 +71,16 @@ toolkit::LayerOptions overlayOptions(bool modal) {
           .name = "overlay"};
 }
 
+// reserve is false while the keyboard slides, over what stays as it is.
+toolkit::LayerOptions keyboardOptions(bool reserve) {
+  const int height = static_cast<int>(KeyboardPanel::kHeight);
+  return {.layer = kLayerTop,
+          .anchor = kAnchorBottom | kAnchorSides,
+          .height = height,
+          .exclusive = reserve ? height : 0,
+          .name = "keyboard"};
+}
+
 }  // namespace
 
 foundation::Result<std::unique_ptr<Presentation>> Presentation::create(foundation::MainLoop& loop,
@@ -222,15 +232,16 @@ foundation::Result<void> Presentation::createSurfaces() {
     return made.error();
   }
 
-  const int keys = static_cast<int>(KeyboardPanel::kHeight);
-  return make(
-      {.layer = kLayerTop,
-       .anchor = kAnchorBottom | kAnchorSides,
-       .height = keys,
-       .exclusive = keys,
-       .name = "keyboard"},
-      std::make_unique<KeyboardPanel>([this](const toolkit::KeyEvent& event) { type(event); }),
-      keyboard_);
+  auto keyboard =
+      std::make_unique<KeyboardPanel>([this](const toolkit::KeyEvent& event) { type(event); });
+  keyboardPanel_ = keyboard.get();
+  keyboardPanel_->slide().setOnShown([this] {
+    // In place: now what lies above makes room.
+    keyboard_->update(keyboardOptions(true));
+    screenRoot_->setBottomInset(keyboardInset());
+  });
+  keyboardPanel_->slide().setOnHidden([this] { keyboard_->setMapped(false); });
+  return make(keyboardOptions(false), std::move(keyboard), keyboard_);
 }
 
 void Presentation::fill(Panels& panels, bool restricted) {
@@ -585,15 +596,38 @@ void Presentation::updateKeyboard() {
   const bool applicationText = !modal && front_ == Front::Application && inputMethod_.active();
   // The lock screen has a keyboard of its own.
   const bool show = ready_ && !locked_ && (overlayText || screenText || applicationText);
-  if (show == keyboard_->mapped()) {
+  if (show) {
+    const toolkit::KeyboardPurpose purpose = applicationText ? inputMethod_.purpose()
+                                             : (overlayText ? overlay_ : screen_)->wantsPassword()
+                                                 ? toolkit::KeyboardPurpose::Password
+                                                 : toolkit::KeyboardPurpose::Text;
+    if (!keyboardShown_ || purpose != keyboardPurpose_) {
+      keyboardPurpose_ = purpose;
+      keyboardPanel_->keyboard().setPurpose(purpose);
+    }
+  }
+  if (show == keyboardShown_) {
     return;
   }
-  keyboard_->setMapped(show);
-  const float keys = show ? KeyboardPanel::kHeight : 0;
+  keyboardShown_ = show;
   const float navigation =
       mode_ == graphics::SessionMode::Session ? static_cast<float>(kNavigationHeight) : 0.0F;
-  screenRoot_->setBottomInset(show ? keys + navigation : 0);
-  session_.root->setBottomInset(keys + navigation);
+  // The dialogs move with the keyboard; the screen and applications make room
+  // once it is in place, and get it back before it leaves.
+  session_.root->setBottomInset((show ? KeyboardPanel::kHeight : 0) + navigation);
+  if (show) {
+    keyboard_->setMapped(true);
+    keyboardPanel_->slide().show();
+  } else {
+    keyboard_->update(keyboardOptions(false));
+    screenRoot_->setBottomInset(0);
+    keyboardPanel_->slide().hide();
+  }
+}
+
+float Presentation::keyboardInset() const {
+  return KeyboardPanel::kHeight +
+         (mode_ == graphics::SessionMode::Session ? static_cast<float>(kNavigationHeight) : 0.0F);
 }
 
 void Presentation::updateOverlay() {
@@ -675,7 +709,7 @@ void Presentation::dismissSessionOverlays() {
 
 void Presentation::closeTop() {
   // First the keyboard, as on Android.
-  if (!locked_ && keyboard_->mapped()) {
+  if (!locked_ && keyboardShown_) {
     (sessionModal() ? overlay_ : screen_)->scene().focus(nullptr);
     updateKeyboard();
     return;

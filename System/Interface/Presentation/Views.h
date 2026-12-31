@@ -140,13 +140,20 @@ class LockRoot final : public toolkit::View {
   OverlayRoot* overlay_ = nullptr;
 };
 
-// The on-screen keyboard of the session.
-class KeyboardPanel final : public toolkit::Panel {
+// The on-screen keyboard of the session, which slides in from the bottom of its
+// surface and out again.
+class KeyboardPanel final : public toolkit::View {
  public:
-  // Four rows of keys and their padding.
-  static constexpr float kHeight = 4 * toolkit::Metrics{}.keyHeight + 2 * 8;
+  static constexpr float kHeight = toolkit::Keyboard::height(toolkit::Metrics{}.keyHeight);
 
   explicit KeyboardPanel(std::function<void(const toolkit::KeyEvent&)> typed);
+
+  toolkit::Keyboard& keyboard() { return *keyboard_; }
+  toolkit::Transient& slide() { return *slide_; }
+
+ private:
+  toolkit::Transient* slide_ = nullptr;
+  toolkit::Keyboard* keyboard_ = nullptr;
 };
 
 }  // namespace veyrune::interface

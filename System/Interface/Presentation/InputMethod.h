@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "Foundation/Result.h"
+#include "Interface/Components/Keyboard.h"
 #include "Interface/Toolkit/Display.h"
 #include "Interface/Toolkit/View.h"
 
@@ -40,6 +41,8 @@ class InputMethod {
   void setOnChanged(std::function<void()> callback) { changed_ = std::move(callback); }
   // Whether an application's text field wants the keyboard.
   bool active() const { return active_; }
+  // What that field holds.
+  toolkit::KeyboardPurpose purpose() const { return purpose_; }
   // A key of the on-screen keyboard for the application.
   void type(const toolkit::KeyEvent& event);
 
@@ -57,6 +60,8 @@ class InputMethod {
   // The state of the pending update and of the last one done.
   bool pending_ = false;
   bool active_ = false;
+  toolkit::KeyboardPurpose pendingPurpose_ = toolkit::KeyboardPurpose::Text;
+  toolkit::KeyboardPurpose purpose_ = toolkit::KeyboardPurpose::Text;
   std::uint32_t serial_ = 0;  // of done events, which commit() refers to
 };
 

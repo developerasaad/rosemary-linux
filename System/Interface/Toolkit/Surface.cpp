@@ -515,6 +515,7 @@ Scene& Surface::scene() { return *impl_->scene; }
 SkISize Surface::size() const { return impl_->size; }
 float Surface::scale() const { return impl_->scale; }
 bool Surface::wantsText() const { return impl_->textState.has_value(); }
+bool Surface::wantsPassword() const { return impl_->textState && impl_->textState->password; }
 void Surface::setOnTextChanged(std::function<void()> callback) {
   impl_->textChanged = std::move(callback);
 }

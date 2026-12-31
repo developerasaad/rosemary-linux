@@ -71,7 +71,7 @@ struct Metrics {
   float iconSmall = 24;
   float iconMedium = 24;
   float iconApplication = 48;
-  float keyHeight = 46;
+  float keyHeight = 44;
 };
 
 struct Motion {
