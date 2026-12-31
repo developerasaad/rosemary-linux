@@ -68,7 +68,7 @@ constexpr const char* kInterface = R"(<node>
 constexpr const char* kListPath = "/org/veyrune/Notifications";
 constexpr const char* kListInterface = "org.veyrune.Notifications1";
 constexpr const char* kListType = "(a(usssssba(ss)))";
-constexpr const char* kListXml = R"(<node>
+constexpr const char* kListXml = R"xml(<node>
   <interface name="org.veyrune.Notifications1">
     <method name="List">
       <arg type="a(usssssba(ss))" direction="out"/>
@@ -82,7 +82,7 @@ constexpr const char* kListXml = R"(<node>
     </method>
     <signal name="Changed"/>
   </interface>
-</node>)";
+</node>)xml";
 
 GVariant* packList(const std::optional<std::vector<Notification>>& list) {
   GVariantBuilder all;
