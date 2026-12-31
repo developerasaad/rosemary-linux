@@ -1,0 +1,5 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The compositor configuration of an earlier session, which nothing reads.
+rm_conffile /etc/veyrune/phoc.ini 1.0+1798720000~
