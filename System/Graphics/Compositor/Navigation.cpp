@@ -97,6 +97,9 @@ void Compositor::Impl::setFront(Front value) {
     return;
   }
   const Front from = front;
+  if (from == Front::Application) {
+    dismissPopups();
+  }
   front = value;
   recentsTouch.reset();
   if (value != Front::Recents) {
@@ -207,6 +210,9 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
     setActivated(*last, false);
   }
   setActivated(window, true);
+  if (previous != window.id) {
+    dismissPopups();
+  }
   if (window.tree) {
     wlr_scene_node_raise_to_top(&window.tree->node);
   }

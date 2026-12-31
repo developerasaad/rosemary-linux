@@ -160,6 +160,8 @@ struct Compositor::Impl final : InterfaceHandler {
   Toplevel& dialogOf(Toplevel& window) const;
   // The newest popup of the window in front, or null.
   wlr_xdg_popup* popupOfActive() const;
+  // Closes its menus, which would otherwise keep the keyboard after it is left.
+  void dismissPopups();
   void windowsChanged();
   void drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRect& rect, float alpha);
   const Application* application(const std::string& appId) const;

@@ -577,6 +577,13 @@ wlr_xdg_popup* Compositor::Impl::popupOfActive() const {
   return nullptr;
 }
 
+void Compositor::Impl::dismissPopups() {
+  // Newest first, so that a submenu goes before its menu; each leaves the list.
+  while (wlr_xdg_popup* popup = popupOfActive()) {
+    wlr_xdg_popup_destroy(popup);
+  }
+}
+
 void Compositor::Impl::back() {
   if (locked) {
     channel->sendBack();
