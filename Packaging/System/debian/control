@@ -20,9 +20,10 @@ Architecture: any
 # driver, fonts, icons, the login manager, the Bluetooth stack and the services
 # behind the screens. veyrune-device is provided by the device support package.
 Depends: ${shlibs:Depends}, ${misc:Depends}, accountsservice, bluez, dbus-user-session,
- fonts-dejavu-core, fonts-inter, greetd, gsettings-desktop-schemas, libegl-mesa0,
+ fonts-dejavu-core, fonts-inter, fonts-noto-core, greetd, gsettings-desktop-schemas,
+ hicolor-icon-theme, libegl-mesa0,
  libgl1-mesa-dri, libpam-runtime, libpam-systemd, locales, network-manager,
- pipewire-pulse, polkitd, sudo, systemd, tzdata, upower, veyrune-device, veyrune-vetrio,
+ pipewire-pulse, polkitd, rtkit, sudo, systemd, tzdata, upower, veyrune-device, veyrune-vetrio,
  wireplumber, xkb-data, xwayland
 Replaces: veyrune-shell, veyrune-session
 Conflicts: veyrune-shell, veyrune-session

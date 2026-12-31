@@ -14,6 +14,9 @@ wireless-regdb
 openssh-server
 systemd-timesyncd
 initramfs-tools
+busybox
+linux-sysctl-defaults
+libnss-systemd
 mkbootimg
 e2fsprogs
 zstd
