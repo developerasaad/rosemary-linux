@@ -58,7 +58,10 @@ The interface, as on Android:
   recents, a sideways swipe there switches windows, and a swipe in from an edge
   goes back. Windows are closed by swiping their card away in recents; there
   are no title bars or close buttons.
-- The keyboard appears when a text field is tapped.
+- The keyboard appears when a text field is tapped, with a row of numbers
+  above the letters and one page of symbols.
+- A swipe up on the lock screen moves it away with the finger, over the
+  password field and its keyboard; the Enter key signs in.
 - Settings and Terminal are first-party applications in `Applications/`, each a
   Wayland client in a process of its own. They link the Toolkit, the Components
   and the services, not the interface or the compositor. Only the interface
