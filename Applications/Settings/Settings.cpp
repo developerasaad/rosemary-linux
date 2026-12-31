@@ -16,6 +16,11 @@
 namespace veyrune::interface {
 namespace {
 
+// Settings' own navigation: a deeper screen slides over the one it came from,
+// which trails and dims.
+constexpr toolkit::ScreenMotion kNavigation{
+    .curve = foundation::Curve::spring(0.36F, 1.0F), .parallax = 0.3F, .shade = 0.12F};
+
 class RootScreen final : public SettingsScreen {
  public:
   explicit RootScreen(Settings& settings) : SettingsScreen(settings, "Settings", true) {
@@ -172,7 +177,7 @@ void SettingsScreen::choose(const std::string& title, std::vector<std::string> o
 }
 
 Settings::Settings(Context& context, float topInset) : context_(context), topInset_(topInset) {
-  stack_ = &emplace<toolkit::ScreenStack>();
+  stack_ = &emplace<toolkit::ScreenStack>(kNavigation);
   stack_->setOnLeft([this](std::unique_ptr<toolkit::View> left) { keep(std::move(left)); });
 }
 

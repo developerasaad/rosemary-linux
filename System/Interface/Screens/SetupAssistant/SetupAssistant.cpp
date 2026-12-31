@@ -19,6 +19,9 @@
 namespace veyrune::interface {
 namespace {
 
+// The setup assistant's steps follow one another, without depth between them.
+constexpr toolkit::ScreenMotion kSteps{.parallax = 0.2F};
+
 void text(toolkit::Linear& rows, const std::string& content, toolkit::ColorRole color) {
   auto& panel = rows.emplace<toolkit::Panel>(std::nullopt, 0.0F, toolkit::Insets::symmetric(16, 8));
   auto& label = panel.emplace<toolkit::Label>(content, toolkit::TextRole::Body, color);
@@ -38,7 +41,7 @@ toolkit::Button& action(toolkit::Linear& rows, const std::string& title,
 
 SetupAssistant::SetupAssistant(Context& context, float topInset, Finished finished)
     : context_(context), topInset_(topInset), finished_(std::move(finished)) {
-  stack_ = &emplace<toolkit::ScreenStack>();
+  stack_ = &emplace<toolkit::ScreenStack>(kSteps);
   go(Step::Language, toolkit::Transition::None);
 }
 

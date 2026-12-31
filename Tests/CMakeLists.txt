@@ -42,6 +42,7 @@ add_executable(interface_tests
   Interface/GesturesTest.cpp
   Interface/LayoutTest.cpp
   Interface/SceneTest.cpp
+  Interface/ScreenStackTest.cpp
   Interface/Screens.cpp
   Interface/ScreensTest.cpp
   Interface/TextEntryTest.cpp)
