@@ -18,6 +18,8 @@ cat >"$S/configuration/etc/veyrune/device.ini" <<EOF
 # Generated from the device profile; Veyrune reads it.
 [display]
 scale=$SYSTEM_SCALE
+[flashlight]
+led=$SYSTEM_FLASHLIGHT
 EOF
 
 cat > "$S/debian/changelog" <<EOF

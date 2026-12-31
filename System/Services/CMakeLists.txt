@@ -20,6 +20,7 @@ add_library(veyrune_services STATIC
   Configuration/SystemInfo.cpp
   Configuration/SystemSettings.cpp
   Display/Display.cpp
+  Flashlight/Flashlight.cpp
   Mapping.cpp
   Network/Bluetooth.cpp
   Network/Network.cpp

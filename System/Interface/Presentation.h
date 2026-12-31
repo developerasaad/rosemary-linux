@@ -29,6 +29,7 @@
 #include "Interface/Toolkit/Icons/Loader.h"
 #include "Interface/Toolkit/Surface.h"
 #include "Services/Authentication/Authorization.h"
+#include "Services/Flashlight/Flashlight.h"
 
 namespace veyrune::interface {
 
@@ -138,6 +139,7 @@ class Presentation {
   services::Audio audio_;
   services::Power power_;
   services::Display backlight_;
+  services::Flashlight flashlight_;
   services::Bluetooth bluetooth_;
   services::Login login_;
   services::Notifications notifications_;

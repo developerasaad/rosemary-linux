@@ -45,8 +45,9 @@ if [ "$name" = "veyrune-device-$DEVICE_CODENAME" ]; then
     [ "$(mode "$path")" = "$expected" ] || fail "$path has mode '$(mode "$path")', expected $expected"
   done < <(git -C "$ROOT" ls-files -s -- "$configuration")
   [ -n "$(mode /usr/share/alsa/ucm2/conf.d/mt6785_mt6359/mt6785_mt6359.conf)" ] || fail "audio profile missing"
-  dpkg-deb --fsys-tarfile "$deb" | tar -xO ./etc/veyrune/device.ini |
-    grep -xF "scale=$SYSTEM_SCALE" >/dev/null || fail "device.ini does not set the display scale"
+  device=$(dpkg-deb --fsys-tarfile "$deb" | tar -xO ./etc/veyrune/device.ini)
+  grep -xF "scale=$SYSTEM_SCALE" <<<"$device" >/dev/null || fail "device.ini does not set the display scale"
+  grep -xF "led=$SYSTEM_FLASHLIGHT" <<<"$device" >/dev/null || fail "device.ini does not name the flashlight"
 fi
 if [ "$name" = veyrune-vetrio ]; then
   dpkg-deb -x "$deb" "$control/files"

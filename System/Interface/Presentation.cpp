@@ -229,7 +229,7 @@ foundation::Result<void> Presentation::createSurfaces() {
 void Presentation::fill(Panels& panels, bool restricted) {
   OverlayRoot& root = *panels.root;
   auto shade = std::make_unique<QuickSettings>(
-      *context_,
+      *context_, flashlight_,
       QuickSettings::Actions{.settings =
                                  [this, restricted](const std::string& screen) {
                                    closeShade(restricted);
@@ -377,6 +377,12 @@ void Presentation::connectServices() {
   subscriptions_.push_back(network_.changed().connect([this] { refreshPrompts(); }));
   subscriptions_.push_back(bluetooth_.changed().connect([this] { refreshPrompts(); }));
   subscriptions_.push_back(login_.changed().connect([this] { createAuthorization(); }));
+  // A lit flashlight would drain the battery all through a sleep: it goes off
+  // before logind lets the system sleep.
+  login_.delaySleep();
+  subscriptions_.push_back(login_.sleepRequested().connect([this] {
+    flashlight_.set(false, [this](const foundation::Result<void>&) { login_.releaseSleepDelay(); });
+  }));
   // The notification server raises the sender's window with a token of ours.
   notifications_.setActivationTokens([this](const std::function<void(const std::string&)>& done) {
     link_.getToken({}, {}, [done](const std::string& token) { done(token); });

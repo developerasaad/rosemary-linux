@@ -65,9 +65,9 @@ class Reveal final : public toolkit::View {
   float height_ = 0;
 };
 
-QuickSettings::QuickSettings(Context& context, Actions actions,
+QuickSettings::QuickSettings(Context& context, services::Flashlight& flashlight, Actions actions,
                              std::unique_ptr<toolkit::View> notifications)
-    : context_(context), actions_(std::move(actions)) {
+    : context_(context), flashlight_(flashlight), actions_(std::move(actions)) {
   sheet_ = &emplace<toolkit::Panel>(toolkit::ColorRole::Surface, kCorner,
                                     toolkit::Insets{12, kCorner + StatusBar::kHeight, 12, 12});
   auto& column = sheet_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
@@ -106,6 +106,8 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
   bluetooth_->setOnToggle(
       [this](bool on) { context_.bluetooth.setPowered(on, context_.report("Bluetooth")); });
   bluetooth_->setOnDetails([this] { showDetail(Detail::Bluetooth); });
+  torch_ = &tiles.emplace<toolkit::ToggleTile>("Flashlight");
+  torch_->setOnToggle([this](bool) { flashlight_.toggle(context_.report("Flashlight")); });
   silent_ = &tiles.emplace<toolkit::ToggleTile>("Mute");
   silent_->setOnToggle([this](bool on) { context_.audio.setMuted(on, context_.report("Sound")); });
   dark_ = &tiles.emplace<toolkit::ToggleTile>("Dark theme");
@@ -139,6 +141,7 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
   subscriptions_.push_back(context_.audio.changed().connect(changed));
   subscriptions_.push_back(context_.backlight.changed().connect(changed));
   subscriptions_.push_back(context_.preferences.changed().connect(changed));
+  subscriptions_.push_back(flashlight_.changed().connect(changed));
   setVisible(false);
 }
 
@@ -186,6 +189,7 @@ void QuickSettings::appear() {
     return;
   }
   setVisible(true);
+  flashlight_.refresh();
   refresh();
   apply();
   notify();
@@ -334,6 +338,11 @@ void QuickSettings::refresh() {
           [this](sk_sp<SkImage> image) { bluetooth_->setIcon(std::move(image)); });
     }
   }
+
+  const auto& torch = flashlight_.state();
+  torch_->setVisible(torch.has_value());
+  torch_->setChecked(torch && torch->on);
+  torch_->setSubtitle(torch && torch->on ? "On" : "Off");
 
   const auto& volume = context_.audio.state();
   silent_->setVisible(volume.has_value());

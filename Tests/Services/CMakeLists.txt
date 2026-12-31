@@ -12,6 +12,7 @@ veyrune_add_test(services_tests
   AuthorizationTest.cpp
   BluetoothTest.cpp
   DisplayTest.cpp
+  FlashlightTest.cpp
   LoginTest.cpp
   MappingTest.cpp
   NetworkTest.cpp

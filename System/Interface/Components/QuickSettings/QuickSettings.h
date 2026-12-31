@@ -17,6 +17,7 @@
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
+#include "Services/Flashlight/Flashlight.h"
 
 namespace veyrune::interface {
 
@@ -40,7 +41,8 @@ class QuickSettings final : public toolkit::View {
     std::function<void()> power;
   };
 
-  QuickSettings(Context& context, Actions actions, std::unique_ptr<toolkit::View> notifications);
+  QuickSettings(Context& context, services::Flashlight& flashlight, Actions actions,
+                std::unique_ptr<toolkit::View> notifications);
 
   // The status indicators, at the top of the sheet.
   void setStatus(std::unique_ptr<toolkit::View> status);
@@ -80,6 +82,7 @@ class QuickSettings final : public toolkit::View {
   float valueFor(float translation) const;
 
   Context& context_;
+  services::Flashlight& flashlight_;
   Actions actions_;
   toolkit::Panel* sheet_ = nullptr;
   toolkit::View* status_ = nullptr;
@@ -92,6 +95,7 @@ class QuickSettings final : public toolkit::View {
   bool restricted_ = false;
   toolkit::ToggleTile* wifi_ = nullptr;
   toolkit::ToggleTile* bluetooth_ = nullptr;
+  toolkit::ToggleTile* torch_ = nullptr;
   toolkit::ToggleTile* silent_ = nullptr;
   toolkit::ToggleTile* dark_ = nullptr;
   toolkit::Slider* brightness_ = nullptr;
