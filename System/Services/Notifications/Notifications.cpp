@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <string_view>
 
 #include "Foundation/Gio.h"
@@ -58,6 +59,10 @@ constexpr const char* kInterface = R"(<node>
       <arg type="u"/>
     </signal>
     <signal name="ActionInvoked">
+      <arg type="u"/>
+      <arg type="s"/>
+    </signal>
+    <signal name="ActivationToken">
       <arg type="u"/>
       <arg type="s"/>
     </signal>
@@ -224,9 +229,26 @@ struct Notifications::Impl {
         notification.actions.end()) {
       return;
     }
-    emit("ActionInvoked", g_variant_new("(us)", id, actionKey.c_str()));
-    close(id, Reason::Dismissed);
+    if (!tokens) {
+      emit("ActionInvoked", g_variant_new("(us)", id, actionKey.c_str()));
+      close(id, Reason::Dismissed);
+      return;
+    }
+    // The sender may then raise its window.
+    tokens([this, alive = std::weak_ptr<bool>(alive), id, actionKey](const std::string& token) {
+      if (alive.expired() || !has(id)) {
+        return;
+      }
+      if (!token.empty()) {
+        emit("ActivationToken", g_variant_new("(us)", id, token.c_str()));
+      }
+      emit("ActionInvoked", g_variant_new("(us)", id, actionKey.c_str()));
+      close(id, Reason::Dismissed);
+    });
   }
+
+  ActivationTokens tokens;
+  std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
   ~Impl() {
     g_cancellable_cancel(cancellable.get());
@@ -421,6 +443,10 @@ void Notifications::invoke(std::uint32_t id, const std::string& actionKey) {
     return;
   }
   impl_->invoke(id, actionKey);
+}
+
+void Notifications::setActivationTokens(ActivationTokens tokens) {
+  impl_->tokens = std::move(tokens);
 }
 
 }  // namespace veyrune::services

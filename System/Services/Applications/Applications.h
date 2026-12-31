@@ -33,8 +33,12 @@ class Applications {
   const std::optional<std::vector<ApplicationEntry>>& entries() const;
   Signal& changed();
 
+  // Launches the desktop entry, passing an XDG activation token when given one.
   // The message of a failure names the application.
-  void launch(const std::string& id, Completion done);
+  void launch(const std::string& id, Completion done, const std::string& token = {});
+  // Runs a program of the application id with arguments, in a scope like launch().
+  void run(const std::string& id, const std::string& name, const std::vector<std::string>& command,
+           const std::string& token, Completion done);
 
  private:
   struct Impl;

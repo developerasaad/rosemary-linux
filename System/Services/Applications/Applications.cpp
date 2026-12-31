@@ -127,6 +127,9 @@ struct Applications::Impl {
               &properties, "(sv)", "PIDs",
               g_variant_new_fixed_array(G_VARIANT_TYPE_UINT32, &process, 1, sizeof(process)));
           g_variant_builder_add(&properties, "(sv)", "Slice", g_variant_new_string("app.slice"));
+          // Ends with the graphical session, and only with it.
+          const char* const session[] = {"graphical-session.target", nullptr};
+          g_variant_builder_add(&properties, "(sv)", "PartOf", g_variant_new_strv(session, -1));
           g_variant_builder_add(&properties, "(sv)", "CollectMode",
                                 g_variant_new_string("inactive-or-failed"));
           g_variant_builder_add(&properties, "(sv)", "Description",
@@ -158,7 +161,44 @@ struct Applications::Impl {
     }
   }
 
-  void launch(const std::string& id, Completion done) {
+  static foundation::GObjectPtr<GAppLaunchContext> contextFor(const std::string& token) {
+    foundation::GObjectPtr<GAppLaunchContext> context(g_app_launch_context_new());
+    if (!token.empty()) {
+      g_app_launch_context_setenv(context.get(), "XDG_ACTIVATION_TOKEN", token.c_str());
+      g_app_launch_context_setenv(context.get(), "DESKTOP_STARTUP_ID", token.c_str());
+    }
+    return context;
+  }
+
+  void run(const std::string& id, const std::string& name, const std::vector<std::string>& command,
+           const std::string& token, Completion done) {
+    std::vector<const char*> arguments;
+    for (const std::string& argument : command) {
+      arguments.push_back(argument.c_str());
+    }
+    arguments.push_back(nullptr);
+    gchar** environment = g_get_environ();
+    if (!token.empty()) {
+      environment = g_environ_setenv(environment, "XDG_ACTIVATION_TOKEN", token.c_str(), TRUE);
+    }
+    GPid pid = 0;
+    GError* error = nullptr;
+    const gboolean started = g_spawn_async(
+        nullptr, const_cast<char**>(arguments.data()), environment,
+        static_cast<GSpawnFlags>(G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr, &pid, &error);
+    g_strfreev(environment);
+    if (!started) {
+      const foundation::GErrorPtr reason(error);
+      complete(cancellable.get(), std::move(done),
+               foundation::Error{"applications", "Could not open " + name + ": " +
+                                                     (reason ? reason->message : "unknown error")});
+      return;
+    }
+    reap(pid);
+    enclose(id, name, pid, std::move(done));
+  }
+
+  void launch(const std::string& id, const std::string& token, Completion done) {
     const auto info = infos.find(id);
     if (info == infos.end()) {
       complete(cancellable.get(), std::move(done),
@@ -170,8 +210,9 @@ struct Applications::Impl {
         displayText(g_app_info_get_display_name(G_APP_INFO(info->second.get())), kNameBytes);
     std::vector<GPid> processes;
     GError* error = nullptr;
+    const auto context = contextFor(token);
     const gboolean started = g_desktop_app_info_launch_uris_as_manager(
-        info->second.get(), nullptr, nullptr,
+        info->second.get(), nullptr, context.get(),
         static_cast<GSpawnFlags>(static_cast<unsigned>(G_SPAWN_SEARCH_PATH) |
                                  static_cast<unsigned>(G_SPAWN_DO_NOT_REAP_CHILD)),
         nullptr, nullptr,
@@ -212,8 +253,14 @@ const std::optional<std::vector<ApplicationEntry>>& Applications::entries() cons
 
 Signal& Applications::changed() { return impl_->changed; }
 
-void Applications::launch(const std::string& id, Completion done) {
-  impl_->launch(id, std::move(done));
+void Applications::launch(const std::string& id, Completion done, const std::string& token) {
+  impl_->launch(id, token, std::move(done));
+}
+
+void Applications::run(const std::string& id, const std::string& name,
+                       const std::vector<std::string>& command, const std::string& token,
+                       Completion done) {
+  impl_->run(id, name, command, token, std::move(done));
 }
 
 }  // namespace veyrune::services

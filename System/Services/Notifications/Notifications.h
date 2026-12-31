@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -52,6 +53,10 @@ class Notifications {
   void dismiss(std::uint32_t id);
   // Tells the sender that the user chose an action, and closes the notification.
   void invoke(std::uint32_t id, const std::string& actionKey);
+  // How the server gets a token to send with an action, so that the sender may
+  // raise its window.
+  using ActivationTokens = std::function<void(std::function<void(const std::string& token)>)>;
+  void setActivationTokens(ActivationTokens tokens);
 
  private:
   struct Impl;
