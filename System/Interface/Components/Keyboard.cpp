@@ -230,12 +230,13 @@ void Keyboard::showLayer(KeyLayer layer) {
   invalidate();
 }
 
-void Keyboard::pressShift(int finger, Time time) {
+void Keyboard::pressShift(int finger, std::chrono::milliseconds time) {
   const bool twice = shiftTapped_ && time - *shiftTapped_ < kDoubleTap;
   shift_ = shift_ == Shift::Off             ? Shift::Once
            : shift_ == Shift::Once && twice ? Shift::Locked
                                             : Shift::Off;
-  shiftTapped_ = shift_ == Shift::Once ? std::optional<Time>(time) : std::nullopt;
+  shiftTapped_ =
+      shift_ == Shift::Once ? std::optional<std::chrono::milliseconds>(time) : std::nullopt;
   shiftFinger_ = finger;
   shiftUsed_ = false;
   invalidate();

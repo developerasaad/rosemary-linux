@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <string>
@@ -78,7 +79,7 @@ class Keyboard : public View {
   int keyAt(SkPoint point) const;
   std::string name(const Key& key) const;
   void activate(const Key& key, std::vector<KeyEvent>& events);
-  void pressShift(int finger, Time time);
+  void pressShift(int finger, std::chrono::milliseconds time);
   void releaseShift();
   void showLayer(KeyLayer layer);
   void release(int key);
@@ -92,9 +93,9 @@ class Keyboard : public View {
   KeyLayer layer_ = KeyLayer::Letters;
   KeyboardPurpose purpose_ = KeyboardPurpose::Text;
   Shift shift_ = Shift::Off;
-  std::optional<int> shiftFinger_;  // on Shift
-  bool shiftUsed_ = false;          // letters were typed while it was held
-  std::optional<Time> shiftTapped_;
+  std::optional<int> shiftFinger_;                        // on Shift
+  bool shiftUsed_ = false;                                // letters were typed while it was held
+  std::optional<std::chrono::milliseconds> shiftTapped_;  // on the touch clock
   float keyHeight_ = 44;
   foundation::Source repeat_;
   mutable TextBlock block_;
