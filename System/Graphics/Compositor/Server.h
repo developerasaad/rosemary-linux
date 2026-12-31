@@ -103,6 +103,9 @@ struct Compositor::Impl final : InterfaceHandler {
   foundation::Result<void> start();
   void addOutput(wlr_output* output);
   void renderFrame();
+  // Replaces the renderer after a GPU reset; clients keep their windows.
+  void watchRenderer();
+  void recoverRenderer();
   void renderLayer(SceneLayer& layer);
   void scheduleFrame();
   void presented(std::uint32_t commit);
@@ -326,6 +329,7 @@ struct Compositor::Impl final : InterfaceHandler {
 
   struct Listeners {
     Listener newOutput;
+    Listener rendererLost;
     Listener newInput;
     Listener newToplevel;
     Listener newPopup;

@@ -372,7 +372,7 @@ void Surface::Impl::draw() {
     return;
   }
   if (!display.makeCurrent(eglSurface)) {
-    g_warning("window: cannot draw: EGL error %#x", static_cast<unsigned>(eglGetError()));
+    failed("cannot draw");
     return;
   }
   const int width = pixels(size.width());
@@ -404,7 +404,7 @@ void Surface::Impl::draw() {
   wl_callback_add_listener(frameCallback, &kFrame, this);
   if (!eglSwapBuffers(display.egl, eglSurface)) {
     // Nothing was committed, so the callback would never be done.
-    g_warning("window: cannot show a frame: EGL error %#x", static_cast<unsigned>(eglGetError()));
+    failed("cannot show a frame");
     wl_callback_destroy(frameCallback);
     frameCallback = nullptr;
     dirty = true;
@@ -421,6 +421,16 @@ void Surface::Impl::draw() {
       const auto done = std::exchange(firstFrame, nullptr);
       done();
     }
+  }
+}
+
+// A client cannot draw with a lost context again: it ends, and the compositor
+// starts the interface anew.
+void Surface::Impl::failed(const char* what) {
+  const EGLint error = eglGetError();
+  g_warning("window: %s: EGL error %#x", what, static_cast<unsigned>(error));
+  if (error == EGL_CONTEXT_LOST) {
+    display.loop.quit();
   }
 }
 

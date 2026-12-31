@@ -160,6 +160,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
     return painting.error();
   }
   layerRenderer = std::move(painting).value();
+  watchRenderer();
 
   // Before any client connects, so that the filter covers every global.
   channel = std::make_unique<InterfaceChannel>(loop, display, *this, options.interface,
@@ -340,6 +341,56 @@ void Compositor::Impl::preferScale(wlr_surface* surface) const {
   wlr_surface_set_preferred_buffer_scale(surface, static_cast<int>(std::ceil(scale)));
 }
 
+void Compositor::Impl::watchRenderer() {
+  listeners.rendererLost.connect(renderer->events.lost, [this](void*) {
+    // Outside the signal, which belongs to the renderer to be destroyed.
+    loop.post([this] { recoverRenderer(); });
+  });
+}
+
+void Compositor::Impl::recoverRenderer() {
+  g_warning("compositor: the GPU was reset");
+  wlr_renderer* fresh = wlr_renderer_autocreate(backend);
+  wlr_allocator* pool = fresh ? wlr_allocator_autocreate(backend, fresh) : nullptr;
+  std::unique_ptr<LayerRenderer> painting;
+  if (pool) {
+    if (auto made = createLayerRenderer(fresh, pool)) {
+      painting = std::move(made).value();
+    }
+  }
+  if (!painting) {
+    if (pool) {
+      wlr_allocator_destroy(pool);
+    }
+    if (fresh) {
+      wlr_renderer_destroy(fresh);
+    }
+    delegate_.graphicsFailed();
+    return;
+  }
+  listeners.rendererLost.disconnect();
+  layerRenderer->abandon();
+  for (SceneLayer* layer : layers) {
+    layer->buffers.reset();
+  }
+  stage->forgetSnapshots();
+  wlr_renderer* lost = std::exchange(renderer, fresh);
+  wlr_allocator* unused = std::exchange(allocator, pool);
+  layerRenderer = std::move(painting);
+  wlr_compositor_set_renderer(waylandCompositor, renderer);
+  if (output) {
+    wlr_output_init_render(output->output, allocator, renderer);
+  }
+  wlr_allocator_destroy(unused);
+  wlr_renderer_destroy(lost);
+  for (SceneLayer* layer : layers) {
+    layer->buffers = layerRenderer->createBuffers();
+    layer->damage(SkIRect::MakeSize(layer->bounds().size()));
+  }
+  watchRenderer();
+  scheduleFrame();
+}
+
 void Compositor::Impl::scheduleFrame() {
   if (output && displayOn && !enablePending) {
     wlr_output_schedule_frame(output->output);
@@ -516,26 +567,14 @@ Compositor::Impl::~Impl() {
   layerSurfaces.clear();
   sessionLock.reset();
   inputMethod.reset();
-  for (Listener* listener : {&listeners.newOutput,
-                             &listeners.newInput,
-                             &listeners.newToplevel,
-                             &listeners.newPopup,
-                             &listeners.newLayerSurface,
-                             &listeners.newLock,
-                             &listeners.newDecoration,
-                             &listeners.activate,
-                             &listeners.newInhibitor,
-                             &listeners.cursorMotion,
-                             &listeners.cursorMotionAbsolute,
-                             &listeners.cursorButton,
-                             &listeners.cursorAxis,
-                             &listeners.cursorFrame,
-                             &listeners.touchDown,
-                             &listeners.touchUp,
-                             &listeners.touchMotion,
-                             &listeners.touchCancel,
-                             &listeners.touchFrame,
-                             &listeners.setSelection}) {
+  for (Listener* listener :
+       {&listeners.newOutput,    &listeners.rendererLost,  &listeners.newInput,
+        &listeners.newToplevel,  &listeners.newPopup,      &listeners.newLayerSurface,
+        &listeners.newLock,      &listeners.newDecoration, &listeners.activate,
+        &listeners.newInhibitor, &listeners.cursorMotion,  &listeners.cursorMotionAbsolute,
+        &listeners.cursorButton, &listeners.cursorAxis,    &listeners.cursorFrame,
+        &listeners.touchDown,    &listeners.touchUp,       &listeners.touchMotion,
+        &listeners.touchCancel,  &listeners.touchFrame,    &listeners.setSelection}) {
     listener->disconnect();
   }
   keyboards.clear();

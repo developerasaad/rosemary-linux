@@ -64,6 +64,8 @@ class Stage final : public Content {
                std::function<void()> done = {});
   // Keeps drawing the window's present contents once the window has gone.
   void freeze(std::uint64_t id, SkISize size);
+  // Their pixels were on a GPU that was reset.
+  void forgetSnapshots();
   // Makes the splash item that of its window, at the same pose.
   void adopt(std::uint64_t window);
   void remove(std::uint64_t id);

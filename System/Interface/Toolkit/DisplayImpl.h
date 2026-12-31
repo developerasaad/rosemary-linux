@@ -68,6 +68,7 @@ struct Surface::Impl final : SceneOutput {
   void configured();
   void schedule();
   void draw();
+  void failed(const char* what);
   void applySize();
   void applyInputArea();
   int pixels(int logical) const;

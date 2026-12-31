@@ -42,6 +42,8 @@ class CompositorDelegate {
   virtual void logOutRequested() = 0;
   // The interface ended too often to be started again.
   virtual void interfaceFailed() = 0;
+  // The GPU was reset and no new renderer could be made.
+  virtual void graphicsFailed() = 0;
 };
 
 class Compositor {

@@ -139,6 +139,10 @@ class Session final : public core::Shell, public graphics::CompositorDelegate {
   void restartRequested() override { core_.restart(report("Restart")); }
   void powerOffRequested() override { core_.powerOff(report("Power off")); }
   void logOutRequested() override { core_.logOut(); }
+  void graphicsFailed() override {
+    g_critical("the graphics cannot be restored; ending the session");
+    loop_.quit();
+  }
   void interfaceFailed() override {
     g_critical("the graphical interface cannot run; ending the session");
     loop_.quit();

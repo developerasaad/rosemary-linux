@@ -104,6 +104,13 @@ void Stage::freeze(std::uint64_t id, SkISize size) {
   });
 }
 
+void Stage::forgetSnapshots() {
+  for (auto& [id, each] : items_) {
+    each.frozen.reset();
+  }
+  changed();
+}
+
 void Stage::adopt(std::uint64_t window) {
   const auto found = items_.find(kSplash);
   if (found == items_.end()) {

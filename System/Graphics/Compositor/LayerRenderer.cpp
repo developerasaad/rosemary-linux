@@ -117,6 +117,12 @@ class GlRenderer final : public LayerRenderer {
 
   std::unique_ptr<LayerBuffers> createBuffers() override;
 
+  void abandon() override {
+    if (skia_) {
+      skia_->abandonContext();
+    }
+  }
+
   sk_sp<SkImage> image(wlr_texture* texture) override {
     wlr_gles2_texture_attribs attributes{};
     wlr_gles2_texture_get_attribs(texture, &attributes);
@@ -203,6 +209,11 @@ class GlRenderer final : public LayerRenderer {
       }
       content(*surface->getCanvas());
       owner_.skia_->flushAndSubmit(surface.get());
+      // Out of GPU memory: gives up what the cache holds, for the next frame.
+      if (owner_.skia_->oomed()) {
+        g_warning("compositor: out of graphics memory");
+        owner_.skia_->freeGpuResources();
+      }
       // The buffer may be scanned out directly; implicit fencing orders that.
       glFlush();
       restoreDefaults();

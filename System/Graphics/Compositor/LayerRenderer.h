@@ -34,6 +34,8 @@ class LayerRenderer {
  public:
   virtual ~LayerRenderer() = default;
   virtual std::unique_ptr<LayerBuffers> createBuffers() = 0;
+  // The GPU was reset: forgets every GPU object without touching the context.
+  virtual void abandon() {}
   // A client's texture as an image, to draw within the paint() in progress only.
   virtual sk_sp<SkImage> image(wlr_texture* texture) = 0;
   // Draws into a new image that keeps its contents.
