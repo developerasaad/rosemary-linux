@@ -280,8 +280,23 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
   const TouchPoint point = found->second;
   touches.erase(found);
   if (point.client) {
-    if (id != kPointerTouch) {
+    if (id == kPointerTouch) {
+      return;
+    }
+    if (!cancelled) {
       wlr_seat_touch_notify_up(seat, time, id);
+      return;
+    }
+    // A cancel covers every touch of the client. A lift instead would make a
+    // pressed control act, as on the lock or as the display turns off.
+    if (const wlr_touch_point* touch = wlr_seat_touch_get_point(seat, id)) {
+      wlr_seat_client* client = touch->client;
+      std::erase_if(touches, [this, client](const auto& each) {
+        const wlr_touch_point* other =
+            each.second.client ? wlr_seat_touch_get_point(seat, each.first) : nullptr;
+        return other && other->client == client;
+      });
+      wlr_seat_touch_notify_cancel(seat, client);
     }
     return;
   }
