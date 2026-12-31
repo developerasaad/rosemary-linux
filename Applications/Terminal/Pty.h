@@ -42,7 +42,8 @@ class Pty {
   foundation::MainLoop& loop_;
   foundation::UniqueFd master_;
   pid_t child_;
-  bool exited_ = false;
+  // Set once the shell has been reaped.
+  std::shared_ptr<bool> reaped_ = std::make_shared<bool>(false);
   Callbacks callbacks_;
   std::string pending_;  // not yet accepted by the terminal
   foundation::Source readWatch_;

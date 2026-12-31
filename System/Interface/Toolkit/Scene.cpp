@@ -180,6 +180,8 @@ void Scene::touch(const TouchEvent& event) {
 
 void Scene::focus(View* view) {
   if (view == focus_) {
+    // Asked for again, as by a tap: the input method hears it once more.
+    sendTextInput();
     return;
   }
   View* const previous = std::exchange(focus_, view);

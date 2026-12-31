@@ -23,7 +23,13 @@ namespace {
 // A terminal that stops reading is not buffered for without end.
 constexpr std::size_t kMaxPending = 1024 * 1024;
 
-void reap(GPid pid, gint, gpointer) { g_spawn_close_pid(pid); }
+// Shared with the watch, which outlives the Pty so that the shell is always reaped.
+void reap(GPid pid, gint, gpointer reaped) {
+  **static_cast<std::shared_ptr<bool>*>(reaped) = true;
+  g_spawn_close_pid(pid);
+}
+
+void release(gpointer reaped) { delete static_cast<std::shared_ptr<bool>*>(reaped); }
 
 }  // namespace
 
@@ -65,7 +71,8 @@ foundation::Result<std::unique_ptr<Pty>> Pty::spawn(foundation::MainLoop& loop, 
 
 Pty::Pty(foundation::MainLoop& loop, foundation::UniqueFd master, pid_t child, Callbacks callbacks)
     : loop_(loop), master_(std::move(master)), child_(child), callbacks_(std::move(callbacks)) {
-  g_child_watch_add(child_, reap, nullptr);
+  g_child_watch_add_full(G_PRIORITY_DEFAULT, child_, reap, new std::shared_ptr<bool>(reaped_),
+                         release);
   readWatch_.reset(g_unix_fd_source_new(master_.get(),
                                         static_cast<GIOCondition>(G_IO_IN | G_IO_HUP | G_IO_ERR)));
   g_source_set_callback(
@@ -79,8 +86,8 @@ Pty::Pty(foundation::MainLoop& loop, foundation::UniqueFd master, pid_t child, C
 }
 
 Pty::~Pty() {
-  // After the shell exited, its process ID may belong to another process.
-  if (!exited_) {
+  // After the shell was reaped, its process ID may belong to another process.
+  if (!*reaped_) {
     kill(child_, SIGHUP);
   }
 }
@@ -95,7 +102,6 @@ bool Pty::read() {
   if (count < 0 && (errno == EAGAIN || errno == EINTR)) {
     return true;
   }
-  exited_ = true;
   // Copied: the callback may destroy the Pty.
   const auto exited = callbacks_.exited;
   loop_.post(exited);

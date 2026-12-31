@@ -82,6 +82,7 @@ class TerminalView final : public toolkit::View {
   VTermPos cursor_ = {0, 0};
   bool cursorVisible_ = true;
   bool control_ = false;  // the sticky Ctrl key
+  bool typing_ = false;   // the terminal was tapped
 
   toolkit::Linear* toolbar_ = nullptr;
   toolkit::Linear* keys_ = nullptr;

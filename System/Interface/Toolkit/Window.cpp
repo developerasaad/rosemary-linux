@@ -449,7 +449,17 @@ struct Window::Impl final : SceneOutput {
     }();
     frameCallback = wl_surface_frame(surface);
     wl_callback_add_listener(frameCallback, &listener, this);
-    eglSwapBuffers(egl, eglSurface);
+    if (!eglSwapBuffers(egl, eglSurface)) {
+      // Nothing was committed, so the callback would never be done.
+      g_warning("window: cannot show a frame: EGL error %#x", static_cast<unsigned>(eglGetError()));
+      wl_callback_destroy(frameCallback);
+      frameCallback = nullptr;
+      dirty = true;
+      drawTimer = loop.after(100ms, [this] {
+        drawTimer.reset();
+        draw();
+      });
+    }
   }
 
   void damage(const SkIRect&) override {

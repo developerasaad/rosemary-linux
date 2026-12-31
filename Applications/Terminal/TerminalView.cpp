@@ -106,11 +106,6 @@ TerminalView::TerminalView(foundation::MainLoop& loop, Clipboard clipboard,
       flushOutput();
     });
   });
-  tool(*toolbar_, "Keyboard", [this] {
-    if (auto* target = host()) {
-      target->focus(target->focused() == this ? nullptr : this);
-    }
-  });
 
   keys_ =
       &emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 4.0F, toolkit::Insets::symmetric(4, 2));
@@ -359,6 +354,11 @@ void TerminalView::handleTextInput(const toolkit::TextInputEvent& event) {
 }
 
 std::optional<toolkit::TextInputState> TerminalView::textInput() const {
+  // Focused from the start for a hardware keyboard, but without text input until
+  // tapped, so that the on-screen keyboard does not come up by itself.
+  if (!typing_) {
+    return std::nullopt;
+  }
   return toolkit::TextInputState{};
 }
 
@@ -485,6 +485,8 @@ toolkit::EventResult TerminalView::handle(const toolkit::TouchEvent& event) {
       state != toolkit::DragRecognizer::State::Finished) {
     selection_.reset();
     copy_->setEnabled(false);
+    // A tap on the terminal asks for the keyboard, as on a text field.
+    typing_ = true;
     if (auto* target = host()) {
       target->focus(this);
     }
