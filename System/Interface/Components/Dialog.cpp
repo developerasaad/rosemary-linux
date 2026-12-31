@@ -262,6 +262,13 @@ void Dialogs::apply() {
 
 bool Dialogs::ownerGone() const { return request_.owner && request_.owner->expired(); }
 
+void Dialogs::setBottomInset(float inset) {
+  if (inset != bottomInset_) {
+    bottomInset_ = inset;
+    requestLayout();
+  }
+}
+
 void Dialogs::paint(SkCanvas& canvas, const Appearance& appearance) const {
   const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
   SkPaint scrim;
@@ -288,13 +295,13 @@ void Dialogs::paint(SkCanvas& canvas, const Appearance& appearance) const {
 
 void Dialogs::layoutChildren(const Appearance& appearance) {
   const float width = std::min(size().width() - 2 * kMargin, 420.0F);
-  const float limit = std::max(size().height() - 2 * kMargin, 0.0F);
+  const float height = std::max(size().height() - bottomInset_, 0.0F);
+  const float limit = std::max(height - 2 * kMargin, 0.0F);
   for (const auto& child : children()) {
     const bool list = !request_.choices.empty() || request_.content;
     const SkSize wanted = child->measure({width, limit}, appearance);
-    const float height = list ? limit * 0.8F : std::min(wanted.height(), limit);
-    child->arrange(SkRect::MakeXYWH((size().width() - width) / 2, (size().height() - height) / 2,
-                                    width, height),
+    const float card = list ? limit * 0.8F : std::min(wanted.height(), limit);
+    child->arrange(SkRect::MakeXYWH((size().width() - width) / 2, (height - card) / 2, width, card),
                    appearance);
   }
 }

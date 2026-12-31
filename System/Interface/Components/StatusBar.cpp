@@ -124,6 +124,10 @@ void StatusBar::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) c
 }
 
 toolkit::EventResult StatusBar::handle(const toolkit::TouchEvent& event) {
+  // One that nothing is pulled from, as in the shade, leaves touches to what holds it.
+  if (!pull_.begin) {
+    return toolkit::EventResult::Ignored;
+  }
   using State = toolkit::DragRecognizer::State;
   const State before = drag_.state();
   const State state = drag_.handle(event);

@@ -9,6 +9,7 @@
 // changes. The compositor may end this process and start it again at any time.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <ctime>
 #include <map>
@@ -62,6 +63,7 @@ class Presentation {
   struct Panels {
     OverlayRoot* root = nullptr;
     StatusBar* status = nullptr;
+    StatusBar* shadeStatus = nullptr;  // at the top of the shade
     VolumePanel* volume = nullptr;
   };
 
@@ -71,7 +73,10 @@ class Presentation {
   foundation::Result<void> createSurfaces();
   // Fills an overlay with its shade and panels; restricted for the lock screen.
   void fill(Panels& panels, bool restricted);
-  std::unique_ptr<StatusBar> makeStatusBar(bool restricted);
+  std::unique_ptr<StatusBar> makeStatusBar();
+  // The status bar that the shade is pulled from.
+  std::unique_ptr<StatusBar> makePullableStatusBar(bool restricted);
+  std::array<StatusBar*, 4> statusBars() const;
   void connectLink();
   void connectServices();
 

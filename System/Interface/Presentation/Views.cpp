@@ -126,6 +126,7 @@ void OverlayRoot::setBannerHeight(float height) {
 void OverlayRoot::setBottomInset(float inset) {
   if (inset != bottomInset_) {
     bottomInset_ = inset;
+    dialogs_->setBottomInset(inset);
     requestLayout();
   }
 }
@@ -150,12 +151,12 @@ bool OverlayRoot::handleKey(const toolkit::KeyEvent& event) {
 void OverlayRoot::layoutChildren(const toolkit::Appearance& appearance) {
   const SkRect all = localBounds();
   const float bottom = std::max(size().height() - bottomInset_, 0.0F);
-  const SkRect above = SkRect::MakeWH(size().width(), bottom);
   shadeSlot_->arrange(all, appearance);
   volume_->arrange(volumeArea(), appearance);
   banner_->arrange(bannerArea(), appearance);
-  power_->arrange(above, appearance);
-  dialogs_->arrange(above, appearance);
+  // Their scrims cover the whole display.
+  power_->arrange(all, appearance);
+  dialogs_->arrange(all, appearance);
   const float width = std::max(size().width() - 48, 0.0F);
   const SkSize message = message_->measure({width, 120}, appearance);
   message_->arrange(SkRect::MakeXYWH(24, bottom - message.height() - 24, width, message.height()),

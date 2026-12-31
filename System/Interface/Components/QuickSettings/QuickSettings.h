@@ -42,6 +42,8 @@ class QuickSettings final : public toolkit::View {
 
   QuickSettings(Context& context, Actions actions, std::unique_ptr<toolkit::View> notifications);
 
+  // The status indicators, at the top of the sheet.
+  void setStatus(std::unique_ptr<toolkit::View> status);
   // While the device is locked, only the controls that need no unlock are shown.
   void setLocked(bool locked);
   float expansion() const { return progress_.value(); }
@@ -80,6 +82,7 @@ class QuickSettings final : public toolkit::View {
   Context& context_;
   Actions actions_;
   toolkit::Panel* sheet_ = nullptr;
+  toolkit::View* status_ = nullptr;
   toolkit::Label* date_ = nullptr;
   toolkit::GlyphButton* settingsButton_ = nullptr;
   toolkit::GlyphButton* lockButton_ = nullptr;

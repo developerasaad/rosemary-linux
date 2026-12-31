@@ -197,7 +197,7 @@ foundation::Result<void> Presentation::createSurfaces() {
                         .height = status,
                         .exclusive = status,
                         .name = "status"},
-                       makeStatusBar(false), status_);
+                       makePullableStatusBar(false), status_);
       !made) {
     return made.error();
   }
@@ -249,6 +249,9 @@ void Presentation::fill(Panels& panels, bool restricted) {
                                  }},
       std::make_unique<NotificationList>(*context_));
   QuickSettings& added = root.setShade(std::move(shade));
+  auto status = makeStatusBar();
+  panels.shadeStatus = status.get();
+  added.setStatus(std::move(status));
   added.setLocked(restricted);
   added.setOnChanged([this] { updateOverlay(); });
 
@@ -272,9 +275,18 @@ void Presentation::fill(Panels& panels, bool restricted) {
   }
 }
 
-std::unique_ptr<StatusBar> Presentation::makeStatusBar(bool restricted) {
+std::unique_ptr<StatusBar> Presentation::makeStatusBar() {
   auto status = std::make_unique<StatusBar>(*context_);
   status->setOpening(opening_);
+  return status;
+}
+
+std::array<StatusBar*, 4> Presentation::statusBars() const {
+  return {session_.status, session_.shadeStatus, lockPanels_.status, lockPanels_.shadeStatus};
+}
+
+std::unique_ptr<StatusBar> Presentation::makePullableStatusBar(bool restricted) {
+  auto status = makeStatusBar();
   status->setOnPull({.begin = [this, restricted] { beginPull(restricted); },
                      .move =
                          [this, restricted](float translation) {
@@ -392,6 +404,7 @@ void Presentation::applyMode() {
   navigation_->setMapped(session);
   session_.root->setBottomInset(session ? static_cast<float>(kNavigationHeight) : 0);
   session_.status->refresh();
+  session_.shadeStatus->refresh();
   if (session) {
     createAuthorization();
   }
@@ -435,7 +448,7 @@ void Presentation::showLock() {
   lockRoot_ = root.get();
   lockPanels_ = {.root = &lockRoot_->overlay()};
   fill(lockPanels_, true);
-  shown.setStatus(makeStatusBar(true));
+  shown.setStatus(makePullableStatusBar(true));
   shown.setUser(user_, false);
   shown.setWallpaper(preferences_.state().wallpaper);
   shown.setOnSubmit([this](const auth::Secret& password) {
@@ -456,6 +469,7 @@ void Presentation::showLock() {
     lockSurface_->setOnDrawn([this] { sendDrawn(); });
   }
   lockPanels_.status->refresh();
+  lockPanels_.shadeStatus->refresh();
   const std::time_t now = std::time(nullptr);
   std::tm local{};
   if (localtime_r(&now, &local)) {
@@ -735,7 +749,7 @@ void Presentation::showMessage(const std::string& message) {
 
 void Presentation::refreshBanner() {
   const auto& list = notifications_.list();
-  for (StatusBar* status : {session_.status, lockPanels_.status}) {
+  for (StatusBar* status : statusBars()) {
     if (status) {
       status->setNotifications(list && !list->empty());
     }
@@ -941,7 +955,7 @@ void Presentation::applyPreferences() {
     if (home_) {
       home_->refresh();
     }
-    for (StatusBar* status : {session_.status, lockPanels_.status}) {
+    for (StatusBar* status : statusBars()) {
       if (status) {
         status->refresh();
       }
@@ -958,7 +972,7 @@ void Presentation::applyPreferences() {
 
 void Presentation::tell(const std::tm& time) {
   const std::string clock = format(time, preferences_.state().hour24 ? "%H:%M" : "%-I:%M %p");
-  for (StatusBar* status : {session_.status, lockPanels_.status}) {
+  for (StatusBar* status : statusBars()) {
     if (status) {
       status->setTime(clock);
     }

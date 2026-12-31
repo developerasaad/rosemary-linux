@@ -70,6 +70,8 @@ class Dialogs final : public View {
   void reject(bool animated = true);
   // Shown, or on the way to being shown; not while it leaves.
   bool shown() const { return open_; }
+  // Room at the bottom that the card keeps clear of, such as a keyboard's.
+  void setBottomInset(float inset);
   // Called when a dialog appears or goes.
   void setOnChanged(std::function<void()> callback) { changed_ = std::move(callback); }
 
@@ -98,6 +100,7 @@ class Dialogs final : public View {
   std::vector<TextField*> fields_;
   Animator progress_{0, 0.002F};
   bool open_ = false;
+  float bottomInset_ = 0;
   std::uint64_t id_ = 0;
   std::function<void()> changed_;
 };

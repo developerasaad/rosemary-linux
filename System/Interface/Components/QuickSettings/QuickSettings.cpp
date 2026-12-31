@@ -142,6 +142,11 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
   setVisible(false);
 }
 
+void QuickSettings::setStatus(std::unique_ptr<toolkit::View> status) {
+  status_ = &add(std::move(status));
+  requestLayout();
+}
+
 void QuickSettings::setLocked(bool locked) {
   restricted_ = locked;
   settingsButton_->setVisible(!locked);
@@ -246,7 +251,11 @@ void QuickSettings::apply() {
   const float value = progress_.value();
   reveal_->setFraction(std::clamp(value - kShade, 0.0F, 1.0F));
   const float height = size().height() * kCoverage + kCorner;
-  sheet_->setOffset({0, -(1 - std::clamp(value, 0.0F, 1.0F)) * height});
+  const SkPoint offset = {0, -(1 - std::clamp(value, 0.0F, 1.0F)) * height};
+  sheet_->setOffset(offset);
+  if (status_) {
+    status_->setOffset(offset);
+  }
   // The scrim follows the progress.
   invalidate();
 }
@@ -412,6 +421,9 @@ void QuickSettings::layoutChildren(const toolkit::Appearance& appearance) {
   slidersHeight_ = sliders_->measure({width}, appearance).height();
   sheet_->measure({width, height + kCorner}, appearance);
   sheet_->arrange(SkRect::MakeXYWH(0, -kCorner, width, height + kCorner), appearance);
+  if (status_) {
+    status_->arrange(SkRect::MakeWH(width, StatusBar::kHeight), appearance);
+  }
   if (pulled_) {
     progress_.set(valueFor(*pulled_));
   }
