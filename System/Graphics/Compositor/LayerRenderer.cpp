@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Graphics/Compositor/Wlroots.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkGraphics.h"
@@ -21,6 +22,7 @@
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkImageGanesh.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
@@ -114,6 +116,43 @@ class GlRenderer final : public LayerRenderer {
   }
 
   std::unique_ptr<LayerBuffers> createBuffers() override;
+
+  sk_sp<SkImage> image(wlr_texture* texture) override {
+    wlr_gles2_texture_attribs attributes{};
+    wlr_gles2_texture_get_attribs(texture, &attributes);
+    GrGLTextureInfo info;
+    info.fTarget = attributes.target;
+    info.fID = attributes.tex;
+    info.fFormat = GL_RGBA8;
+    const GrBackendTexture backend =
+        GrBackendTextures::MakeGL(static_cast<int>(texture->width),
+                                  static_cast<int>(texture->height), skgpu::Mipmapped::kNo, info);
+    return SkImages::BorrowTextureFrom(
+        skia_.get(), backend, kTopLeft_GrSurfaceOrigin, kRGBA_8888_SkColorType,
+        attributes.has_alpha ? kPremul_SkAlphaType : kOpaque_SkAlphaType, nullptr);
+  }
+
+  sk_sp<SkImage> snapshot(SkISize pixels, const std::function<void(SkCanvas&)>& content) override {
+    const Current current(display_, context_);
+    if (!current) {
+      return nullptr;
+    }
+    skia_->resetContext();
+    const sk_sp<SkSurface> surface =
+        SkSurfaces::RenderTarget(skia_.get(), skgpu::Budgeted::kYes,
+                                 SkImageInfo::Make(pixels.width(), pixels.height(),
+                                                   kRGBA_8888_SkColorType, kPremul_SkAlphaType));
+    sk_sp<SkImage> taken;
+    if (surface) {
+      surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+      content(*surface->getCanvas());
+      taken = surface->makeImageSnapshot();
+      skia_->flushAndSubmit(surface.get());
+      glFlush();
+    }
+    restoreDefaults();
+    return taken;
+  }
 
  private:
   class Buffers final : public LayerBuffers {
@@ -221,6 +260,40 @@ const wlr_buffer_impl kMemoryBuffer = {
 
 class SoftwareRenderer final : public LayerRenderer {
  public:
+  // Only for tests, which may read the pixels back.
+  sk_sp<SkImage> image(wlr_texture* texture) override {
+    SkBitmap pixels;
+    if (!pixels.tryAllocPixels(SkImageInfo::Make(static_cast<int>(texture->width),
+                                                 static_cast<int>(texture->height),
+                                                 kBGRA_8888_SkColorType, kPremul_SkAlphaType))) {
+      return nullptr;
+    }
+    const wlr_texture_read_pixels_options options = {
+        .data = pixels.getPixels(),
+        .format = DRM_FORMAT_ARGB8888,
+        .stride = static_cast<std::uint32_t>(pixels.rowBytes()),
+        .dst_x = 0,
+        .dst_y = 0,
+        .src_box = {},
+    };
+    if (!wlr_texture_read_pixels(texture, &options)) {
+      return nullptr;
+    }
+    pixels.setImmutable();
+    return pixels.asImage();
+  }
+
+  sk_sp<SkImage> snapshot(SkISize pixels, const std::function<void(SkCanvas&)>& content) override {
+    const sk_sp<SkSurface> surface =
+        SkSurfaces::Raster(SkImageInfo::MakeN32Premul(pixels.width(), pixels.height()));
+    if (!surface) {
+      return nullptr;
+    }
+    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    content(*surface->getCanvas());
+    return surface->makeImageSnapshot();
+  }
+
   std::unique_ptr<LayerBuffers> createBuffers() override {
     class Buffers final : public LayerBuffers {
      public:

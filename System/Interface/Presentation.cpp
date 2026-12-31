@@ -3,43 +3,49 @@
 #include "Interface/Presentation.h"
 
 #include <glib.h>
-#include <string.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cmath>
-#include <ctime>
 #include <sstream>
 #include <utility>
 
-#include "Interface/Components/Dialog.h"
+#include "Graphics/DisplayGeometry.h"
+#include "Interface/Components/NavigationBar.h"
 #include "Interface/Components/Notifications/Banner.h"
 #include "Interface/Components/Notifications/NotificationList.h"
 #include "Interface/Components/PowerMenu.h"
-#include "Interface/Components/QuickSettings/QuickSettings.h"
 #include "Interface/Components/StatusBar.h"
 #include "Interface/Components/VolumePanel.h"
 #include "Interface/Screens/Home/Home.h"
-#include "Interface/Screens/LockScreen/LockScreen.h"
+#include "Interface/Screens/Recents/Recents.h"
 #include "Interface/Screens/SetupAssistant/SetupAssistant.h"
 #include "Interface/Toolkit/Theme/Appearance.h"
-#include "Services/Configuration/Setup/Setup.h"
-#include "Services/Mapping.h"
 
 namespace veyrune::interface {
 namespace {
 
 using namespace std::chrono_literals;
 
-constexpr float kStatusHeight = StatusBar::kHeight;
 constexpr auto kBannerTime = 5s;
 constexpr auto kVolumeTime = 2500ms;
 constexpr auto kMessageTime = 4s;
-constexpr auto kLaunchTime = 15s;
-constexpr auto kFrame = 16ms;
+// The unlock transition has ended by then, whether or not frames were drawn.
+constexpr auto kUnlockDeadline = 1s;
+// Icons of home load one after another: what changed is sent together.
+constexpr auto kApplicationsDelay = 50ms;
 constexpr double kVolumeStep = 0.05;
+constexpr int kNavigationHeight = NavigationBar::kHeight;
+
+// The layers and anchors of wlr-layer-shell.
+constexpr std::uint32_t kLayerBottom = 1;
+constexpr std::uint32_t kLayerTop = 2;
+constexpr std::uint32_t kLayerOverlay = 3;
+constexpr std::uint32_t kAnchorTop = 1;
+constexpr std::uint32_t kAnchorBottom = 2;
+constexpr std::uint32_t kAnchorSides = 4 | 8;
+constexpr std::uint32_t kAnchorAll = kAnchorTop | kAnchorBottom | kAnchorSides;
 
 toolkit::Appearance appearanceFor(bool dark) {
   return dark ? toolkit::Appearance::darkGraphite() : toolkit::Appearance::light();
@@ -51,118 +57,71 @@ std::string format(const std::tm& time, const char* pattern) {
   return std::string(text.data(), length);
 }
 
-std::string lowercase(std::string text) {
-  std::transform(text.begin(), text.end(), text.begin(),
-                 [](char c) { return static_cast<char>(g_ascii_tolower(c)); });
-  return text;
+toolkit::LayerOptions overlayOptions(bool modal) {
+  return {.layer = kLayerOverlay,
+          .anchor = kAnchorAll,
+          .exclusive = -1,
+          .keyboard = modal,
+          .name = "overlay"};
 }
 
 }  // namespace
 
 foundation::Result<std::unique_ptr<Presentation>> Presentation::create(foundation::MainLoop& loop,
-                                                                       Options options,
-                                                                       core::Core& systemCore) {
+                                                                       toolkit::Display& display,
+                                                                       CompositorLink& link,
+                                                                       InputMethod& inputMethod,
+                                                                       Options options) {
   std::unique_ptr<Presentation> presentation(
-      new Presentation(loop, std::move(options), systemCore));
+      new Presentation(loop, display, link, inputMethod, std::move(options)));
   if (auto ready = presentation->initialize(); !ready) {
     return ready.error();
   }
-  systemCore.attach(*presentation);
   return presentation;
 }
 
-Presentation::Presentation(foundation::MainLoop& loop, Options options, core::Core& systemCore)
+Presentation::Presentation(foundation::MainLoop& loop, toolkit::Display& display,
+                           CompositorLink& link, InputMethod& inputMethod, Options options)
     : loop_(loop),
+      display_(display),
+      link_(link),
+      inputMethod_(inputMethod),
       options_(std::move(options)),
-      core_(systemCore),
-      applications_(systemCore.services().applications),
-      network_(systemCore.services().network),
-      audio_(systemCore.services().audio),
-      power_(systemCore.services().power),
-      backlight_(systemCore.services().backlight),
-      bluetooth_(systemCore.services().bluetooth),
-      login_(systemCore.services().login),
-      notifications_(systemCore.services().notifications),
-      system_(systemCore.services().system),
-      preferences_(systemCore.services().preferences),
-      password_(systemCore.services().password) {}
+      network_(loop),
+      audio_(loop),
+      notifications_(loop),
+      preferences_(services::Preferences::userFile()) {
+  const foundation::DisplayConfig& config = options_.display;
+  opening_ = graphics::logicalOpening(SkIRect::MakeXYWH(config.openingX, config.openingY,
+                                                        config.openingWidth, config.openingHeight),
+                                      config.scale);
+  statusHeight_ =
+      static_cast<float>(graphics::statusBarHeight(static_cast<int>(StatusBar::kHeight), opening_));
+  preferences_.watch();
+  appearance_ = appearanceFor(preferences_.state().dark);
+}
 
 Presentation::~Presentation() {
-  // The compositor still reports closing windows as it goes.
-  closing_ = true;
+  link_.listen({});
+  inputMethod_.setOnChanged({});
   subscriptions_.clear();
   clock_.reset();
-  // The layers go before the compositor, and their views before the services.
-  home_ = nullptr;
-  keyboardLayer_.reset();
-  overlayLayer_.reset();
-  headerLayer_.reset();
-  barsLayer_.reset();
-  screenLayer_.reset();
 }
 
 foundation::Result<void> Presentation::initialize() {
-  auto compositor = graphics::Compositor::create(
-      loop_, *this, {.scale = options_.scale, .x11 = !core_.greeter()});
-  if (!compositor) {
-    return compositor.error();
-  }
-  compositor_ = std::move(compositor).value();
-
   auto resolver = icons::Resolver::open(icons::IconPaths::system());
   if (!resolver) {
     return resolver.error();
   }
   loader_ = std::make_unique<icons::Loader>(loop_, std::move(resolver).value());
   images_ = std::make_unique<Images>(*loader_);
-  images_->setScale(options_.scale);
-
-  createViews();
-  connectServices();
-  return {};
-}
-
-foundation::Result<void> Presentation::start() {
-  if (auto started = compositor_->start(); !started) {
-    return started.error();
-  }
-  clock_ = std::make_unique<Clock>(loop_, [this](const std::tm& time) { tell(time); });
-  applyPreferences();
-  if (core_.setupActive()) {
-    auto assistant = std::make_unique<SetupAssistant>(
-        *context_, kStatusHeight, [this](std::string user, auth::Secret password) {
-          core_.completeSetup(std::move(user), std::move(password));
-        });
-    screenRoot_->stack().show(std::move(assistant), toolkit::Transition::None);
-    front_ = Front::Setup;
-  } else if (!core_.greeter()) {
-    showHome(toolkit::Transition::None);
-    // Unlocking continues into the session: the lock screen leaves over Home.
-    overlay_->lock().show(false);
-    updateOverlay();
-    overlay_->lock().hide(true);
-  }
-  // The login screen locks here; a session starts its idle timer.
-  core_.start();
-  updateStatus();
-  updateOverlay();
-  return {};
-}
-
-void Presentation::createViews() {
-  const toolkit::Appearance appearance = appearanceFor(preferences_.state().dark);
-
-  auto screenRoot = std::make_unique<ScreenRoot>();
-  screenRoot_ = screenRoot.get();
-  screenRoot_->setOnEscape([this] { closeFront(); });
-  screenLayer_ =
-      std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Screen, appearance,
-                                           std::move(screenRoot), [this] { updateKeyboard(); });
-
-  auto overlayRoot = std::make_unique<OverlayRoot>();
-  overlay_ = overlayRoot.get();
-  overlay_->setOnEscape([this] { closeOverlays(); });
-
+  images_->setScale(options_.display.scale);
+  activation_ =
+      std::make_unique<Activation>(loop_, link_, applications_, options_.settingsProgram,
+                                   [this](const std::string& message) { showMessage(message); });
+  // Before the context, whose dialogs are the session overlay's.
+  auto overlay = std::make_unique<OverlayRoot>();
+  session_.root = overlay.get();
   context_ = std::make_unique<Context>(
       Context{.loop = loop_,
               .applications = applications_,
@@ -176,90 +135,212 @@ void Presentation::createViews() {
               .system = system_,
               .preferences = preferences_,
               .password = password_,
-              .dialogs = overlay_->dialogs(),
+              .dialogs = overlay->dialogs(),
               .images = *images_,
-              .message = [this](std::string message) { showMessage(message); }});
+              .message = [this](const std::string& message) { showMessage(message); }});
+  fill(session_, false);
+  if (auto surfaces = createSurfaces(); !surfaces) {
+    return surfaces.error();
+  }
+  auto surface = toolkit::Surface::layer(display_, overlayOptions(false), appearance_,
+                                         std::move(overlay), false);
+  if (!surface) {
+    return surface.error();
+  }
+  overlay_ = std::move(surface).value();
+  overlay_->setOnTextChanged([this] { updateKeyboard(); });
+  inputMethod_.setOnChanged([this] { updateKeyboard(); });
+  connectServices();
+  connectLink();
+  clock_ = std::make_unique<Clock>(loop_, [this](const std::tm& time) { tell(time); });
+  applyPreferences();
+  return {};
+}
 
-  auto status = std::make_unique<StatusBar>(*context_);
-  status_ = status.get();
-  status_->setOnOpen([this] { openQuickSettings(); });
-  status_->setOpening(graphics::DisplayGeometry::logicalOpening(options_.opening, options_.scale));
-  barsLayer_ = std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
-                                                    appearance, std::move(status));
+foundation::Result<void> Presentation::createSurfaces() {
+  const auto make = [this](toolkit::LayerOptions options, std::unique_ptr<toolkit::View> root,
+                           std::unique_ptr<toolkit::Surface>& into) -> foundation::Result<void> {
+    auto surface =
+        toolkit::Surface::layer(display_, std::move(options), appearance_, std::move(root), false);
+    if (!surface) {
+      return surface.error();
+    }
+    into = std::move(surface).value();
+    return {};
+  };
 
-  // The frame of an application or screen in front, below the status bar.
-  auto header = std::make_unique<ApplicationHeader>();
-  header_ = header.get();
-  header_->setOnClose([this] { closeFront(); });
-  header_->setOnKeyboard([this] {
-    keyboardManual_ = !keyboardShown_;
-    keyboardDismissed_ = keyboardShown_;
-    updateKeyboard();
+  auto screenRoot = std::make_unique<ScreenRoot>();
+  screenRoot_ = screenRoot.get();
+  auto recents = std::make_unique<Recents>(statusHeight_, static_cast<float>(kNavigationHeight),
+                                           [this] { link_.closeAll(); });
+  recents_ = recents.get();
+  recents_->setEmpty(true);
+  screenRoot_->setRecents(std::move(recents));
+  screenRoot_->setOnResized([this](SkISize size) {
+    link_.setRecentsArea(
+        Recents::cardArea(size, statusHeight_, static_cast<float>(kNavigationHeight)));
   });
-  headerLayer_ = std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Bars,
-                                                      appearance, std::move(header));
+  if (auto made = make({.layer = kLayerBottom,
+                        .anchor = kAnchorAll,
+                        .exclusive = -1,
+                        .onDemand = true,
+                        .name = "screen"},
+                       std::move(screenRoot), screen_);
+      !made) {
+    return made.error();
+  }
+  screen_->setOnTextChanged([this] { updateKeyboard(); });
 
-  // Overlays.
-  auto lock = std::make_unique<LockScreen>();
-  lock_ = lock.get();
-  auto lockStatus = std::make_unique<StatusBar>(*context_);
-  lockStatus_ = lockStatus.get();
-  lockStatus_->setOnOpen([this] { openQuickSettings(); });
-  lockStatus_->setOpening(
-      graphics::DisplayGeometry::logicalOpening(options_.opening, options_.scale));
-  lock_->setStatus(std::move(lockStatus));
-  lock_->setOnSubmit([this](auth::Secret secret) { unlockRequested(std::move(secret)); });
-  lock_->setOnRevealed([this] { updateKeyboard(); });
-  lock_->setUser(core_.lockUser(), false);
-  overlay_->lock().set(std::move(lock));
+  const int status = static_cast<int>(statusHeight_);
+  if (auto made = make({.layer = kLayerTop,
+                        .anchor = kAnchorTop | kAnchorSides,
+                        .height = status,
+                        .exclusive = status,
+                        .name = "status"},
+                       makeStatusBar(false), status_);
+      !made) {
+    return made.error();
+  }
 
-  auto notifications = std::make_unique<NotificationList>(*context_);
-  auto quickSettings = std::make_unique<QuickSettings>(
+  auto navigation = std::make_unique<NavigationBar>();
+  navigationBar_ = navigation.get();
+  // The compositor recognizes the system gestures over the surface of this name.
+  if (auto made = make({.layer = kLayerTop,
+                        .anchor = kAnchorBottom | kAnchorSides,
+                        .height = kNavigationHeight,
+                        .exclusive = kNavigationHeight,
+                        .name = "navigation"},
+                       std::move(navigation), navigation_);
+      !made) {
+    return made.error();
+  }
+
+  const int keys = static_cast<int>(KeyboardPanel::kHeight);
+  return make(
+      {.layer = kLayerTop,
+       .anchor = kAnchorBottom | kAnchorSides,
+       .height = keys,
+       .exclusive = keys,
+       .name = "keyboard"},
+      std::make_unique<KeyboardPanel>([this](const toolkit::KeyEvent& event) { type(event); }),
+      keyboard_);
+}
+
+void Presentation::fill(Panels& panels, bool restricted) {
+  OverlayRoot& root = *panels.root;
+  auto shade = std::make_unique<QuickSettings>(
       *context_,
-      QuickSettings::Actions{.close = [this] { closeQuickSettings(); },
-                             .settings =
-                                 [this](const std::string& screen) {
-                                   closeQuickSettings();
-                                   openSettings(screen);
+      QuickSettings::Actions{.settings =
+                                 [this, restricted](const std::string& screen) {
+                                   closeShade(restricted);
+                                   if (!restricted) {
+                                     activation_->openSettings(screen);
+                                   }
                                  },
                              .lock =
-                                 [this] {
-                                   closeQuickSettings();
-                                   core_.lock();
+                                 [this, restricted] {
+                                   closeShade(restricted);
+                                   link_.lock();
                                  },
                              .power =
-                                 [this] {
-                                   closeQuickSettings();
+                                 [this, restricted] {
+                                   closeShade(restricted);
                                    showPowerMenu();
                                  }},
-      std::move(notifications));
-  quickSettings_ = quickSettings.get();
-  overlay_->quickSettings().set(std::move(quickSettings));
+      std::make_unique<NotificationList>(*context_));
+  QuickSettings& added = root.setShade(std::move(shade));
+  added.setLocked(restricted);
+  added.setOnChanged([this] { updateOverlay(); });
 
   auto volume = std::make_unique<VolumePanel>(*context_);
-  volume_ = volume.get();
-  volume_->setOnUse(
-      [this] { volumeTimer_ = loop_.after(kVolumeTime, [this] { overlay_->volume().hide(); }); });
-  overlay_->volume().set(std::move(volume));
-
-  overlay_->quickSettings().setOnHidden([this] { updateOverlay(); });
-  overlay_->lock().setOnHidden([this] { updateOverlay(); });
-  overlay_->volume().setOnHidden([this] { updateOverlay(); });
-  overlay_->banner().setOnHidden([this] { updateOverlay(); });
-  overlay_->power().setOnHidden([this] { updateOverlay(); });
-  overlay_->dialogs().setOnChanged([this] {
-    updateOverlay();
-    updateKeyboard();
+  panels.volume = volume.get();
+  volume->setOnUse([this] {
+    volumeTimer_ = loop_.after(kVolumeTime, [this] { front().root->volume().hide(); });
   });
+  root.volume().set(std::move(volume));
+  for (toolkit::Transient* each : {&root.volume(), &root.banner(), &root.power()}) {
+    each->setOnHidden([this] { updateOverlay(); });
+  }
+  root.dialogs().setOnChanged([this] { updateOverlay(); });
+  root.setOnEscape([this] { closeTop(); });
+  if (!restricted) {
+    root.setOnArranged([this] {
+      if (overlay_ && overlay_->mapped()) {
+        overlay_->setInputArea(session_.root->inputArea());
+      }
+    });
+  }
+}
 
-  overlayLayer_ =
-      std::make_unique<toolkit::LayerHost>(loop_, *compositor_, graphics::Band::Overlay, appearance,
-                                           std::move(overlayRoot), [this] { updateKeyboard(); });
+std::unique_ptr<StatusBar> Presentation::makeStatusBar(bool restricted) {
+  auto status = std::make_unique<StatusBar>(*context_);
+  status->setOpening(opening_);
+  status->setOnPull({.begin = [this, restricted] { beginPull(restricted); },
+                     .move =
+                         [this, restricted](float translation) {
+                           OverlayRoot* root = restricted ? lockPanels_.root : session_.root;
+                           if (pulling_ && root) {
+                             root->shade()->pull(translation);
+                           }
+                         },
+                     .end =
+                         [this, restricted](float velocity) {
+                           OverlayRoot* root = restricted ? lockPanels_.root : session_.root;
+                           if (std::exchange(pulling_, false) && root) {
+                             root->shade()->endPull(velocity);
+                             updateOverlay();
+                           }
+                         }});
+  (restricted ? lockPanels_ : session_).status = status.get();
+  return status;
+}
 
-  keyboardLayer_ = std::make_unique<toolkit::LayerHost>(
-      loop_, *compositor_, graphics::Band::Keyboard, appearance,
-      std::make_unique<KeyboardPanel>([this](const toolkit::KeyEvent& event) { type(event); },
-                                      [this] { hideKeyboard(); }));
+void Presentation::connectLink() {
+  link_.listen(
+      {.mode =
+           [this](graphics::SessionMode mode, const std::string& user) {
+             mode_ = mode;
+             user_ = user;
+             if (ready_) {
+               applyMode();
+             }
+           },
+       .locked =
+           [this](bool locked) {
+             locked_ = locked;
+             if (ready_) {
+               locked ? showLock() : hideLock();
+             }
+           },
+       .display = [this](bool on) { displayChanged(on); },
+       .authentication =
+           [this](bool busy, const std::string& message) {
+             if (!lockRoot_) {
+               return;
+             }
+             lockRoot_->screen().setBusy(busy);
+             if (!busy) {
+               lockRoot_->screen().showMessage(message);
+             }
+           },
+       .windows = [this] { windowsChanged(); },
+       .front = [this](Front front) { setFront(front); },
+       .launchFailed = [this](const std::string& appId) { activation_->launchFailed(appId); },
+       .volumeKey = [this](int direction) { changeVolume(direction); },
+       .powerMenu = [this] { showPowerMenu(); },
+       .back = [this] { closeTop(); },
+       .message = [this](const std::string& message) { showMessage(message); },
+       .control = [this](const std::string& line) { control(line); },
+       .ready =
+           [this] {
+             ready_ = true;
+             applyMode();
+             if (locked_) {
+               showLock();
+             } else {
+               screen_->setOnDrawn([this] { sendDrawn(); });
+             }
+           }});
 }
 
 void Presentation::connectServices() {
@@ -270,371 +351,400 @@ void Presentation::connectServices() {
   }));
   subscriptions_.push_back(network_.changed().connect([this] { refreshPrompts(); }));
   subscriptions_.push_back(bluetooth_.changed().connect([this] { refreshPrompts(); }));
-  subscriptions_.push_back(core_.authorizationChanged().connect([this] { refreshPrompts(); }));
+  subscriptions_.push_back(login_.changed().connect([this] { createAuthorization(); }));
+  // The notification server raises the sender's window with a token of ours.
+  notifications_.setActivationTokens([this](const std::function<void(const std::string&)>& done) {
+    link_.getToken({}, {}, [done](const std::string& token) { done(token); });
+  });
 }
 
-// Layout.
+// The compositor's state.
 
-void Presentation::outputChanged(SkISize size, float scale) {
-  if (closing_) {
-    return;
+void Presentation::applyMode() {
+  const bool session = mode_ == graphics::SessionMode::Session;
+  const bool setup = mode_ == graphics::SessionMode::Setup;
+  if (session && !home_) {
+    auto home =
+        std::make_unique<Home>(*context_, statusHeight_, static_cast<float>(kNavigationHeight),
+                               [this](const std::string& id) { activation_->open(id); });
+    home_ = home.get();
+    home_->setOnTiles([this] {
+      applicationsTimer_ = loop_.after(kApplicationsDelay, [this] { sendApplications(); });
+    });
+    assistant_ = nullptr;
+    screenRoot_->stack().show(std::move(home), toolkit::Transition::None);
+  } else if (setup && !assistant_) {
+    auto assistant = std::make_unique<SetupAssistant>(
+        *context_, statusHeight_, [this](const std::string& user, const auth::Secret& password) {
+          link_.completeSetup(user, password);
+        });
+    assistant_ = assistant.get();
+    home_ = nullptr;
+    screenRoot_->stack().show(std::move(assistant), toolkit::Transition::None);
+  } else if (!session && !setup && (home_ || assistant_)) {
+    home_ = nullptr;
+    assistant_ = nullptr;
+    screenRoot_->stack().show(std::make_unique<toolkit::View>(), toolkit::Transition::None);
   }
-  size_ = size;
-  images_->setScale(scale);
-  screenLayer_->layer().setVisible(true);
-  barsLayer_->layer().setVisible(true);
-  arrange();
-  updateStatus();
+  // The login screen shows the lock screen alone.
+  screen_->setMapped(session || setup);
+  status_->setMapped(session || setup);
+  navigation_->setMapped(session);
+  session_.root->setBottomInset(session ? static_cast<float>(kNavigationHeight) : 0);
+  session_.status->refresh();
+  if (session) {
+    createAuthorization();
+  }
   updateOverlay();
 }
 
-graphics::DisplayGeometry Presentation::geometry() const {
-  return {.size = size_,
-          .opening = graphics::DisplayGeometry::logicalOpening(options_.opening, options_.scale),
-          .barHeight = static_cast<int>(kStatusHeight),
-          .headerHeight = static_cast<int>(ApplicationHeader::kHeight)};
-}
-
-void Presentation::arrange() {
-  if (size_.isEmpty()) {
-    return;
-  }
-  const graphics::DisplayGeometry display = geometry();
-  const int keyboard = keyboardShown_ ? static_cast<int>(KeyboardPanel::kHeight) : 0;
-  screenLayer_->layer().setBounds(display.screen(keyboard));
-  barsLayer_->layer().setBounds(display.statusBar());
-  headerLayer_->layer().setBounds(display.header());
-  overlayLayer_->layer().setBounds(display.screen(keyboard));
-  keyboardLayer_->layer().setBounds(display.keyboard(static_cast<int>(KeyboardPanel::kHeight)));
-  compositor_->setWindowArea(display.application(keyboard));
-}
-
-void Presentation::updateKeyboard() {
-  if (!overlayLayer_ || !keyboardLayer_) {
-    return;
-  }
-  const bool modal = overlay_->modal();
-  const bool overlayText = overlayLayer_->wantsText() && overlayLayer_->layer().visible();
-  const bool screenText = !modal && front_ != Front::Application && screenLayer_->wantsText();
-  bool appText = false;
-  if (!modal && front_ == Front::Application) {
-    const bool wanted = compositor_->textInputWanted();
-    if (!wanted) {
-      keyboardDismissed_ = false;
-    }
-    appText = (wanted && !keyboardDismissed_) || keyboardManual_;
-  }
-  const bool show = core_.displayOn() && (overlayText || screenText || appText);
-  if (show != keyboardShown_) {
-    keyboardShown_ = show;
-    keyboardLayer_->layer().setVisible(show);
-    arrange();
-  }
-}
-
-void Presentation::type(const toolkit::KeyEvent& event) {
-  core_.userActivity();
-  if (overlay_->modal()) {
-    overlayLayer_->scene().key(event);
-  } else if (front_ != Front::Application) {
-    screenLayer_->scene().key(event);
-  } else {
-    compositor_->type(event);
-  }
-}
-
-void Presentation::hideKeyboard() {
-  keyboardManual_ = false;
-  if (overlay_->modal()) {
-    overlayLayer_->scene().focus(nullptr);
-  } else if (front_ != Front::Application) {
-    screenLayer_->scene().focus(nullptr);
-  } else {
-    keyboardDismissed_ = true;
+void Presentation::setFront(Front front) {
+  front_ = front;
+  screenRoot_->showRecents(front == Front::Recents);
+  navigationBar_->setFilled(front == Front::Application);
+  if (front != Front::Home) {
+    screen_->scene().focus(nullptr);
+    session_.root->banner().hide();
   }
   updateKeyboard();
-}
-
-void Presentation::updateOverlay() {
-  if (!overlayLayer_) {
-    return;
-  }
-  const bool shown = overlay_->anything();
-  if (shown != overlayLayer_->layer().visible()) {
-    if (!shown) {
-      overlayLayer_->scene().focus(nullptr);
-    }
-    overlayLayer_->layer().setVisible(shown);
-  }
-  updateKeyboard();
-}
-
-void Presentation::updateStatus() {
-  std::string title;
-  bool keyboard = false;
-  if (front_ == Front::Application) {
-    for (const graphics::Window& window : compositor_->windows()) {
-      if (window.active) {
-        title = !window.title.empty() ? window.title : window.appId;
-      }
-    }
-    if (title.empty()) {
-      title = "Application";
-    }
-    keyboard = true;
-  }
-  header_->setTitle(title);
-  header_->setKeyboardControl(keyboard);
-  headerLayer_->layer().setVisible(!title.empty() && !core_.locked());
-}
-
-// Navigation.
-
-void Presentation::showHome(toolkit::Transition transition) {
-  compositor_->setWindowsVisible(false);
-  if (front_ == Front::Home) {
-    return;
-  }
-  auto home = std::make_unique<Home>(*context_, kStatusHeight,
-                                     [this](const std::string& id) { launch(id); });
-  home_ = home.get();
-  front_ = Front::Home;
-  keyboardManual_ = false;
-  screenLayer_->scene().focus(nullptr);
-  screenRoot_->stack().show(std::move(home), transition);
-  updateStatus();
-  updateKeyboard();
-}
-
-void Presentation::openSettings(const std::string& screen) {
-  // A window of Settings that is open already comes to the front; the program then
-  // hands the screen to it.
-  for (const graphics::Window& window : compositor_->windows()) {
-    if (window.appId == "org.veyrune.Settings") {
-      compositor_->activate(window.id);
-      showApplication(true);
-    }
-  }
-  const char* command[] = {options_.settingsProgram.c_str(), screen.c_str(), nullptr};
-  GError* error = nullptr;
-  if (!g_spawn_async(nullptr, const_cast<char**>(command), nullptr, G_SPAWN_DEFAULT, nullptr,
-                     nullptr, nullptr, &error)) {
-    showMessage(error->message);
-    g_error_free(error);
-  }
-}
-
-void Presentation::launch(const std::string& id) {
-  // A window of the application that is open already comes to the front.
-  std::string base = id.ends_with(".desktop") ? id.substr(0, id.size() - 8) : id;
-  for (const graphics::Window& window : compositor_->windows()) {
-    if (lowercase(window.appId) == lowercase(base)) {
-      compositor_->activate(window.id);
-      showApplication(true);
-      return;
-    }
-  }
-  std::string name = base;
-  if (const auto& entries = applications_.entries()) {
-    for (const services::ApplicationEntry& entry : *entries) {
-      if (entry.id == id) {
-        name = entry.name;
-      }
-    }
-  }
-  if (home_) {
-    home_->setOpening(name);
-  }
-  openingTimer_ = loop_.after(kLaunchTime, [this] {
-    if (home_) {
-      home_->setOpening({});
-    }
-  });
-  applications_.launch(id, [this](const foundation::Result<void>& result) {
-    if (!result) {
-      showMessage(result.error().message);
-      if (home_) {
-        home_->setOpening({});
-      }
-    }
-  });
-}
-
-void Presentation::showApplication(bool opening) {
-  if (front_ != Front::Application) {
-    keyboardManual_ = false;
-    keyboardDismissed_ = false;
-    screenLayer_->scene().focus(nullptr);
-  }
-  front_ = Front::Application;
-  if (home_) {
-    home_->setOpening({});
-  }
-  compositor_->setWindowsVisible(true);
-  if (opening) {
-    windowOpening_.set(0);
-    windowOpening_.to(1, toolkit::Motion{}.standard);
-    animateWindow();
-  }
-  updateStatus();
-  updateKeyboard();
-}
-
-void Presentation::animateWindow() {
-  const bool running = windowOpening_.advance(std::chrono::steady_clock::now());
-  const float progress = std::clamp(windowOpening_.value(), 0.0F, 1.0F);
-  compositor_->setWindowTransition(running ? 56 * (1 - progress) : 0, running ? progress : 1);
-  if (running) {
-    windowTimer_ = loop_.after(kFrame, [this] { animateWindow(); });
-  }
-}
-
-void Presentation::closeFront() {
-  if (front_ != Front::Application) {
-    return;
-  }
-  for (const graphics::Window& window : compositor_->windows()) {
-    if (window.active) {
-      compositor_->close(window.id);
-    }
-  }
 }
 
 void Presentation::windowsChanged() {
-  if (closing_) {
+  activation_->windowsChanged();
+  recents_->setEmpty(link_.windows().empty());
+}
+
+void Presentation::showLock() {
+  dismissSessionOverlays();
+  screen_->scene().focus(nullptr);
+  updateOverlay();
+  if (lockRoot_) {
+    // Locked again while the unlock transition ran.
+    unlockTimer_.reset();
+    lockRoot_->stay();
     return;
   }
-  std::set<std::uint64_t> current;
-  bool added = false;
-  for (const graphics::Window& window : compositor_->windows()) {
-    current.insert(window.id);
-    added = added || !knownWindows_.contains(window.id);
-  }
-  knownWindows_ = std::move(current);
-  if (core_.greeter()) {
+  sessionLock_ = toolkit::SessionLock::acquire(display_, [this] { dropLock(); });
+  if (!sessionLock_) {
+    g_critical("the compositor offers no session lock");
     return;
   }
-  if (added) {
-    showApplication(true);
-  } else if (knownWindows_.empty()) {
-    if (front_ == Front::Application) {
-      showHome(toolkit::Transition::Close);
+  auto screen = std::make_unique<LockScreen>();
+  LockScreen& shown = *screen;
+  auto root = std::make_unique<LockRoot>(std::move(screen));
+  lockRoot_ = root.get();
+  lockPanels_ = {.root = &lockRoot_->overlay()};
+  fill(lockPanels_, true);
+  shown.setStatus(makeStatusBar(true));
+  shown.setUser(user_, false);
+  shown.setWallpaper(preferences_.state().wallpaper);
+  shown.setOnSubmit([this](const auth::Secret& password) {
+    if (lockRoot_) {
+      link_.submitPassword(lockRoot_->screen().userName(), password);
     }
-  } else {
-    updateStatus();
+  });
+  refreshLockNotifications();
+  auto surface =
+      toolkit::Surface::lock(display_, sessionLock_->handle(), appearance_, std::move(root));
+  if (!surface) {
+    g_critical("%s", surface.error().describe().c_str());
+    dropLock();
+    return;
+  }
+  lockSurface_ = std::move(surface).value();
+  if (!drawnSent_) {
+    lockSurface_->setOnDrawn([this] { sendDrawn(); });
+  }
+  lockPanels_.status->refresh();
+  const std::time_t now = std::time(nullptr);
+  std::tm local{};
+  if (localtime_r(&now, &local)) {
+    tell(local);
   }
 }
 
-void Presentation::textInputChanged() {
-  if (!closing_) {
-    updateKeyboard();
+void Presentation::hideLock() {
+  if (!lockRoot_) {
+    return;
+  }
+  OverlayRoot& overlay = *lockPanels_.root;
+  overlay.dialogs().reject();
+  overlay.power().hide(false);
+  overlay.volume().hide(false);
+  overlay.shade()->settle(QuickSettings::kClosed, false);
+  unlockTimer_ = loop_.after(kUnlockDeadline, [this] { finishUnlock(); });
+  // The surface goes outside the frame that ends the transition.
+  lockRoot_->leave([this] { unlockTimer_ = loop_.after(0ms, [this] { finishUnlock(); }); });
+}
+
+void Presentation::finishUnlock() {
+  if (sessionLock_) {
+    sessionLock_->unlock();
+  }
+  dropLock();
+  refreshPrompts();
+  refreshBanner();
+}
+
+void Presentation::dropLock() {
+  unlockTimer_.reset();
+  lockRoot_ = nullptr;
+  lockPanels_ = {};
+  pulling_ = false;
+  lockSurface_.reset();
+  sessionLock_.reset();
+  updateOverlay();
+}
+
+void Presentation::displayChanged(bool on) {
+  if (on) {
+    return;
+  }
+  // Nothing typed and nothing open stays while the display is off.
+  for (OverlayRoot* root : {session_.root, lockPanels_.root}) {
+    if (root) {
+      root->power().hide(false);
+      root->shade()->settle(QuickSettings::kClosed, false);
+    }
+  }
+  if (lockRoot_) {
+    lockRoot_->screen().conceal();
+  }
+  updateOverlay();
+}
+
+void Presentation::sendDrawn() {
+  if (!drawnSent_) {
+    drawnSent_ = true;
+    link_.drawn();
+  }
+}
+
+// The keyboard and the overlay.
+
+bool Presentation::sessionModal() const { return session_.root->modal(); }
+
+void Presentation::updateKeyboard() {
+  if (!keyboard_ || !overlay_) {
+    return;
+  }
+  const bool modal = sessionModal();
+  const bool overlayText = modal && overlay_->mapped() && overlay_->wantsText();
+  const bool screenText =
+      !modal && front_ != Front::Application && screen_->mapped() && screen_->wantsText();
+  const bool applicationText = !modal && front_ == Front::Application && inputMethod_.active();
+  // The lock screen has a keyboard of its own.
+  const bool show = ready_ && !locked_ && (overlayText || screenText || applicationText);
+  if (show == keyboard_->mapped()) {
+    return;
+  }
+  keyboard_->setMapped(show);
+  const float keys = show ? KeyboardPanel::kHeight : 0;
+  const float navigation =
+      mode_ == graphics::SessionMode::Session ? static_cast<float>(kNavigationHeight) : 0.0F;
+  screenRoot_->setBottomInset(show ? keys + navigation : 0);
+  session_.root->setBottomInset(keys + navigation);
+}
+
+void Presentation::updateOverlay() {
+  if (!overlay_) {
+    return;
+  }
+  OverlayRoot& root = *session_.root;
+  if (!ready_ || locked_ || !root.anything()) {
+    if (overlay_->mapped()) {
+      overlay_->scene().focus(nullptr);
+      overlay_->setMapped(false);
+    }
+  } else {
+    if (const bool modal = root.modal(); modal != overlayModal_) {
+      overlayModal_ = modal;
+      overlay_->update(overlayOptions(modal));
+    }
+    overlay_->setInputArea(root.inputArea());
+    overlay_->setMapped(true);
+  }
+  updateKeyboard();
+}
+
+void Presentation::type(const toolkit::KeyEvent& event) {
+  if (locked_) {
+    if (lockSurface_) {
+      lockSurface_->scene().key(event);
+    }
+  } else if (sessionModal()) {
+    overlay_->scene().key(event);
+  } else if (front_ != Front::Application) {
+    screen_->scene().key(event);
+  } else {
+    inputMethod_.type(event);
   }
 }
 
 // Overlays.
 
-void Presentation::openQuickSettings() {
-  if (front_ == Front::Setup) {
+Presentation::Panels& Presentation::front() {
+  return locked_ && lockPanels_.root ? lockPanels_ : session_;
+}
+
+void Presentation::beginPull(bool restricted) {
+  OverlayRoot* root = restricted ? lockPanels_.root : session_.root;
+  if (!root || mode_ == graphics::SessionMode::Setup) {
     return;
   }
-  overlay_->banner().hide(false);
-  quickSettings_->reset(core_.locked());
-  overlay_->quickSettings().show();
+  pulling_ = true;
+  root->banner().hide(false);
+  root->shade()->setLocked(restricted);
+  root->shade()->beginPull();
   updateOverlay();
 }
 
-void Presentation::closeQuickSettings() {
-  overlay_->quickSettings().hide();
-  updateKeyboard();
+void Presentation::closeShade(bool restricted) {
+  if (OverlayRoot* root = restricted ? lockPanels_.root : session_.root) {
+    root->shade()->settle(QuickSettings::kClosed);
+  }
+  updateOverlay();
+}
+
+void Presentation::dismissSessionOverlays() {
+  OverlayRoot& root = *session_.root;
+  // A password request stays open with its service and is asked again later.
+  if (!promptKey_.empty()) {
+    root.dialogs().close(prompt_);
+    promptKey_.clear();
+  }
+  root.dialogs().reject();
+  root.power().hide(false);
+  root.banner().hide(false);
+  root.volume().hide(false);
+  root.shade()->settle(QuickSettings::kClosed, false);
+  root.setMessage({});
+}
+
+void Presentation::closeTop() {
+  // First the keyboard, as on Android.
+  if (!locked_ && keyboard_->mapped()) {
+    (sessionModal() ? overlay_ : screen_)->scene().focus(nullptr);
+    updateKeyboard();
+    return;
+  }
+  OverlayRoot& root = *front().root;
+  if (root.dialogs().shown()) {
+    root.dialogs().reject();
+  } else if (root.power().shown()) {
+    root.power().hide();
+  } else if (root.shade()->open()) {
+    root.shade()->settle(QuickSettings::kClosed);
+  } else if (locked_ && lockRoot_) {
+    lockRoot_->screen().conceal();
+  } else if (assistant_) {
+    assistant_->back();
+  }
+  updateOverlay();
 }
 
 void Presentation::showPowerMenu() {
-  const bool locked = core_.locked() || front_ == Front::Setup;
+  Panels& panels = front();
+  const bool restricted = &panels == &lockPanels_;
+  const bool locked = locked_ || mode_ == graphics::SessionMode::Setup;
   const auto& state = login_.state();
-  PowerMenu::Available available{
+  const PowerMenu::Available available{
       .lock = !locked,
       .suspend = state && state->canSuspend,
       .restart = state && state->canRestart,
       .powerOff = state && state->canPowerOff,
-      .logOut = !locked && !core_.greeter(),
+      .logOut = !locked && mode_ == graphics::SessionMode::Session,
   };
-  const auto confirm = [this](const std::string& title, const std::string& accept,
-                              std::function<void()> act) {
-    overlay_->dialogs().show({.title = title,
-                              .accept = accept,
-                              .accepted = [act = std::move(act)](const auto&) { act(); }});
+  const auto confirm = [this, restricted](const std::string& title, const std::string& accept,
+                                          std::function<void()> act) {
+    if (OverlayRoot* root = restricted ? lockPanels_.root : session_.root) {
+      root->dialogs().show({.title = title,
+                            .accept = accept,
+                            .accepted = [act = std::move(act)](const auto&) { act(); }});
+    }
+  };
+  const auto close = [this, restricted] {
+    if (OverlayRoot* root = restricted ? lockPanels_.root : session_.root) {
+      root->power().hide();
+    }
+    updateOverlay();
   };
   auto menu = std::make_unique<PowerMenu>(
       available,
-      [this, confirm](PowerMenu::Action action) {
-        overlay_->power().hide();
+      [this, confirm, close](PowerMenu::Action action) {
+        close();
         switch (action) {
           case PowerMenu::Action::Lock:
-            core_.lock();
+            link_.lock();
             break;
           case PowerMenu::Action::Suspend:
-            core_.suspend(context_->report("Sleep"));
+            link_.suspend();
             break;
           case PowerMenu::Action::Restart:
-            confirm("Restart the device?", "Restart",
-                    [this] { core_.restart(context_->report("Restart")); });
+            confirm("Restart the device?", "Restart", [this] { link_.restart(); });
             break;
           case PowerMenu::Action::PowerOff:
-            confirm("Power off the device?", "Power off",
-                    [this] { core_.powerOff(context_->report("Power off")); });
+            confirm("Power off the device?", "Power off", [this] { link_.powerOff(); });
             break;
           case PowerMenu::Action::LogOut:
-            // The session ends with this process, and greetd shows the lock screen.
-            confirm("Log out?", "Log out", [this] { core_.logOut(); });
+            confirm("Log out?", "Log out", [this] { link_.logOut(); });
             break;
         }
       },
-      [this] {
-        overlay_->power().hide();
-        updateKeyboard();
-      });
-  overlay_->quickSettings().hide(false);
-  overlay_->power().set(std::move(menu));
-  overlay_->power().show();
+      close);
+  panels.root->shade()->settle(QuickSettings::kClosed, false);
+  panels.root->power().set(std::move(menu));
+  panels.root->power().show();
   updateOverlay();
 }
 
-void Presentation::closeOverlays() {
-  overlay_->dialogs().reject();
-  overlay_->power().hide();
-  overlay_->quickSettings().hide();
-  if (overlay_->lock().shown()) {
-    lock_->conceal();
+void Presentation::changeVolume(int direction) {
+  const auto& volume = audio_.state();
+  if (!volume) {
+    return;
   }
-  updateKeyboard();
+  audio_.setVolume(std::clamp(volume->level + direction * kVolumeStep, 0.0, 1.0),
+                   context_->report("Volume"));
+  if (direction > 0 && volume->muted) {
+    audio_.setMuted(false, {});
+  }
+  showVolume();
 }
 
 void Presentation::showVolume() {
-  volume_->refresh();
-  overlay_->volume().show();
+  Panels& panels = front();
+  panels.volume->refresh();
+  panels.root->volume().show();
   updateOverlay();
-  volumeTimer_ = loop_.after(kVolumeTime, [this] { overlay_->volume().hide(); });
+  volumeTimer_ = loop_.after(kVolumeTime, [this] { front().root->volume().hide(); });
 }
 
 void Presentation::showMessage(const std::string& message) {
-  overlay_->setMessage(message);
+  front().root->setMessage(message);
   updateOverlay();
   messageTimer_ = loop_.after(kMessageTime, [this] {
-    overlay_->setMessage({});
+    for (OverlayRoot* root : {session_.root, lockPanels_.root}) {
+      if (root) {
+        root->setMessage({});
+      }
+    }
     updateOverlay();
   });
 }
 
 void Presentation::refreshBanner() {
   const auto& list = notifications_.list();
-  status_->setNotifications(list && !list->empty());
-  lockStatus_->setNotifications(list && !list->empty());
-  const bool allowed =
-      !core_.locked() && front_ != Front::Setup && !overlay_->quickSettings().shown();
+  for (StatusBar* status : {session_.status, lockPanels_.status}) {
+    if (status) {
+      status->setNotifications(list && !list->empty());
+    }
+  }
+  OverlayRoot& root = *session_.root;
   if (!list || list->empty()) {
-    overlay_->banner().hide();
+    root.banner().hide();
     return;
   }
+  const bool allowed = !locked_ && mode_ != graphics::SessionMode::Setup && !root.shade()->open();
   const services::Notification& newest = list->front();
   if (!allowed || newest.id == bannerShown_) {
     return;
@@ -645,7 +755,7 @@ void Presentation::refreshBanner() {
   banner->setNotification(newest);
   // The service changes within these calls; the banner goes afterwards.
   banner->setOnOpen([this, id = newest.id, actions = newest.actions] {
-    overlay_->banner().hide();
+    session_.root->banner().hide();
     for (const auto& action : actions) {
       if (action.key == kDefaultAction) {
         notifications_.invoke(id, kDefaultAction);
@@ -654,39 +764,38 @@ void Presentation::refreshBanner() {
     }
   });
   banner->setOnDismiss([this, id = newest.id] {
-    overlay_->banner().hide();
+    session_.root->banner().hide();
     notifications_.dismiss(id);
   });
   banner->setOnAction([this, id = newest.id](const std::string& key) {
-    overlay_->banner().hide();
+    session_.root->banner().hide();
     notifications_.invoke(id, key);
   });
-  overlay_->setBannerHeight(shown->height());
+  root.setBannerHeight(shown->height());
   // The slot forgets the previous banner before that one is destroyed.
-  overlay_->banner().set(std::move(banner));
+  root.banner().set(std::move(banner));
   bannerIcon_ = {};
   images_->application(bannerIcon_, newest.appIcon, Banner::kIconSize, preferences_.state().dark,
                        [shown](sk_sp<SkImage> image) { shown->setIcon(std::move(image)); });
-  overlay_->banner().show();
+  root.banner().show();
   updateOverlay();
   if (newest.critical) {
     bannerTimer_.reset();
   } else {
-    bannerTimer_ = loop_.after(kBannerTime, [this] { overlay_->banner().hide(); });
+    bannerTimer_ = loop_.after(kBannerTime, [this] { session_.root->banner().hide(); });
   }
 }
 
 // The password prompts of polkit, NetworkManager and Bluetooth pairing. One at a
 // time, and never over the lock screen.
 void Presentation::refreshPrompts() {
-  if (core_.locked()) {
+  if (locked_) {
     return;
   }
   std::string key;
   toolkit::DialogRequest dialog;
-  services::Authorization* agent = core_.authorization();
   const auto& authorization =
-      agent ? agent->state() : std::optional<services::AuthorizationState>();
+      authorization_ ? authorization_->state() : std::optional<services::AuthorizationState>();
   const auto& network = network_.state();
   const auto& bluetooth = bluetooth_.state();
   if (authorization && authorization->request && authorization->request->awaitingResponse) {
@@ -698,14 +807,14 @@ void Presentation::refreshPrompts() {
     dialog.accept = "Authorize";
     dialog.accepted = [this, id = request.id](const std::vector<std::string>& values) {
       promptKey_.clear();
-      if (services::Authorization* polkit = core_.authorization()) {
-        polkit->respond(id, values.front());
+      if (authorization_) {
+        authorization_->respond(id, values.front());
       }
     };
     dialog.rejected = [this, id = request.id] {
       promptKey_.clear();
-      if (services::Authorization* polkit = core_.authorization()) {
-        polkit->cancel(id);
+      if (authorization_) {
+        authorization_->cancel(id);
       }
     };
   } else if (network && network->secretRequest) {
@@ -748,87 +857,18 @@ void Presentation::refreshPrompts() {
   }
   // The request that the open dialog asked about is gone.
   if (!promptKey_.empty()) {
-    overlay_->dialogs().close(prompt_);
+    session_.root->dialogs().close(prompt_);
   }
   promptKey_ = key;
   if (!key.empty()) {
-    prompt_ = overlay_->dialogs().show(std::move(dialog));
+    prompt_ = session_.root->dialogs().show(std::move(dialog));
   }
-}
-
-void Presentation::applyPreferences() {
-  const services::PreferenceState& state = preferences_.state();
-  const toolkit::Appearance appearance = appearanceFor(state.dark);
-  const bool changed = screenLayer_->scene().appearance().dark != state.dark;
-  screenRoot_->setWallpaper(state.wallpaper);
-  lock_->setWallpaper(state.wallpaper);
-  if (changed) {
-    for (toolkit::LayerHost* layer : {screenLayer_.get(), barsLayer_.get(), headerLayer_.get(),
-                                      overlayLayer_.get(), keyboardLayer_.get()}) {
-      layer->scene().setAppearance(appearance);
-    }
-    if (home_) {
-      home_->refresh();
-    }
-    status_->refresh();
-    lockStatus_->refresh();
-  }
-  std::time_t now = std::time(nullptr);
-  std::tm local{};
-  if (localtime_r(&now, &local)) {
-    tell(local);
-  }
-}
-
-void Presentation::tell(const std::tm& time) {
-  const bool hour24 = preferences_.state().hour24;
-  const std::string clock = format(time, hour24 ? "%H:%M" : "%-I:%M %p");
-  status_->setTime(clock);
-  lockStatus_->setTime(clock);
-  lock_->setTime(clock, format(time, "%A, %-e %B"));
-  quickSettings_->setDate(format(time, "%a %-e %b"));
-}
-
-// Locking and power.
-
-void Presentation::showLock() {
-  compositor_->setLocked(true);
-  overlay_->dialogs().reject();
-  promptKey_.clear();
-  overlay_->quickSettings().hide(false);
-  overlay_->power().hide(false);
-  overlay_->banner().hide(false);
-  overlay_->setMessage({});
-  screenLayer_->scene().focus(nullptr);
-  keyboardManual_ = false;
-  lock_->conceal();
-  lock_->setBusy(false);
-  lock_->showMessage({});
-  refreshLockNotifications();
-  overlay_->lock().show(false);
-  // Nothing private stays behind the lock screen.
-  screenLayer_->layer().setVisible(core_.greeter());
-  barsLayer_->layer().setVisible(false);
-  headerLayer_->layer().setVisible(false);
-  updateOverlay();
-}
-
-void Presentation::hideLock() {
-  compositor_->setLocked(false);
-  screenLayer_->layer().setVisible(true);
-  barsLayer_->layer().setVisible(true);
-  updateStatus();
-  overlayLayer_->scene().focus(nullptr);
-  overlay_->lock().hide();
-  updateKeyboard();
-  refreshPrompts();
-}
-
-void Presentation::unlockRequested(auth::Secret password) {
-  core_.submitPassword(std::move(password), lock_->userName());
 }
 
 void Presentation::refreshLockNotifications() {
+  if (!lockRoot_) {
+    return;
+  }
   std::vector<std::string> lines;
   const auto& list = notifications_.list();
   if (list && !list->empty()) {
@@ -842,124 +882,131 @@ void Presentation::refreshLockNotifications() {
                                         : std::to_string(list->size()) + " notifications");
     }
   }
-  lock_->setNotifications(std::move(lines));
+  lockRoot_->screen().setNotifications(std::move(lines));
 }
 
-void Presentation::setDisplayOn(bool on) {
-  if (!on) {
-    lock_->conceal();
+// Settings of the system.
+
+void Presentation::createAuthorization() {
+  const auto& state = login_.state();
+  if (mode_ != graphics::SessionMode::Session || authorization_ || !state ||
+      state->session.empty()) {
+    return;
   }
-  compositor_->setDisplayOn(on);
-  updateKeyboard();
+  // The polkit agent of the session, once logind names it.
+  authorization_ = std::make_unique<services::Authorization>(loop_, state->session);
+  subscriptions_.push_back(authorization_->changed().connect([this] { refreshPrompts(); }));
+  refreshPrompts();
 }
 
-void Presentation::setLockBusy(bool busy) { lock_->setBusy(busy); }
-
-void Presentation::showLockMessage(const std::string& message) { lock_->showMessage(message); }
-
-bool Presentation::idleInhibited() const { return compositor_->idleInhibited(); }
-
-bool Presentation::userInput() {
-  // A touch does not wake the display; the power key does.
-  if (!core_.displayOn()) {
-    return false;
+void Presentation::sendApplications() {
+  if (!home_) {
+    return;
   }
-  core_.touchActivity();
-  return true;
-}
-
-bool Presentation::key(const graphics::KeyEvent& event) {
-  if (event.keysym == XKB_KEY_XF86PowerOff) {
-    if (!event.repeated) {
-      core_.powerKey(event.pressed);
-    }
-    return true;
-  }
-  if (event.keysym == XKB_KEY_XF86AudioRaiseVolume ||
-      event.keysym == XKB_KEY_XF86AudioLowerVolume) {
-    if (event.pressed) {
-      if (const auto& volume = audio_.state()) {
-        const double step =
-            event.keysym == XKB_KEY_XF86AudioRaiseVolume ? kVolumeStep : -kVolumeStep;
-        audio_.setVolume(std::clamp(volume->level + step, 0.0, 1.0), context_->report("Volume"));
-        if (step > 0 && volume->muted) {
-          audio_.setMuted(false, {});
-        }
-        if (core_.displayOn()) {
-          showVolume();
-        }
+  for (const Home::Tile& tile : home_->tiles()) {
+    const std::string appId =
+        tile.id.ends_with(".desktop") ? tile.id.substr(0, tile.id.size() - 8) : tile.id;
+    // Some windows are named after their startup class rather than their entry.
+    for (const std::string& name : {appId, tile.startupClass}) {
+      if (name.empty()) {
+        continue;
+      }
+      const Sent now = {.icon = tile.icon ? tile.icon->uniqueID() : 0, .area = tile.area};
+      Sent& last = sent_[name];
+      if (last.icon != now.icon || last.area != now.area) {
+        last = now;
+        link_.setApplication(display_, name, tile.icon, tile.area);
       }
     }
-    return true;
   }
-  if (!core_.displayOn()) {
-    return true;
-  }
-  if (event.pressed) {
-    core_.userActivity();
-  }
-  if (overlay_->modal()) {
-    overlayLayer_->scene().key(event);
-    return true;
-  }
-  if (front_ != Front::Application) {
-    screenLayer_->scene().key(event);
-    return true;
-  }
-  return false;
 }
 
-// Test control.
+void Presentation::applyPreferences() {
+  const services::PreferenceState& state = preferences_.state();
+  const bool changed = appearance_.dark != state.dark;
+  appearance_ = appearanceFor(state.dark);
+  screenRoot_->setWallpaper(state.wallpaper);
+  if (lockRoot_) {
+    lockRoot_->screen().setWallpaper(state.wallpaper);
+    refreshLockNotifications();
+  }
+  if (changed) {
+    for (toolkit::Surface* surface : {screen_.get(), status_.get(), navigation_.get(),
+                                      overlay_.get(), keyboard_.get(), lockSurface_.get()}) {
+      if (surface) {
+        surface->scene().setAppearance(appearance_);
+      }
+    }
+    if (home_) {
+      home_->refresh();
+    }
+    for (StatusBar* status : {session_.status, lockPanels_.status}) {
+      if (status) {
+        status->refresh();
+      }
+    }
+  }
+  // The splash behind an opening application.
+  link_.setTheme(appearance_.color(toolkit::ColorRole::Background));
+  const std::time_t now = std::time(nullptr);
+  std::tm local{};
+  if (localtime_r(&now, &local)) {
+    tell(local);
+  }
+}
+
+void Presentation::tell(const std::tm& time) {
+  const std::string clock = format(time, preferences_.state().hour24 ? "%H:%M" : "%-I:%M %p");
+  for (StatusBar* status : {session_.status, lockPanels_.status}) {
+    if (status) {
+      status->setTime(clock);
+    }
+  }
+  if (lockRoot_) {
+    lockRoot_->screen().setTime(clock, format(time, "%A, %-e %B"));
+  }
+  for (OverlayRoot* root : {session_.root, lockPanels_.root}) {
+    if (root) {
+      root->shade()->setDate(format(time, "%a %-e %b"));
+    }
+  }
+}
+
+// Test control, only in test setups of the system.
 
 void Presentation::control(const std::string& line) {
   std::istringstream words(line);
   std::string command;
   words >> command;
-  if (command == "tap") {
-    float x = 0;
-    float y = 0;
-    words >> x >> y;
-    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch());
-    compositor_->injectTouch({graphics::TouchPhase::Down, 9, {x, y}, now});
-    compositor_->injectTouch({graphics::TouchPhase::Up, 9, {x, y}, now});
-  } else if (command == "swipe") {
-    float x = 0;
-    float y = 0;
-    float endX = 0;
-    float endY = 0;
-    words >> x >> y >> endX >> endY;
-    auto time = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch());
-    compositor_->injectTouch({graphics::TouchPhase::Down, 9, {x, y}, time});
-    for (int step = 1; step <= 8; ++step) {
-      const float part = static_cast<float>(step) / 8;
-      time += 16ms;
-      compositor_->injectTouch(
-          {graphics::TouchPhase::Motion, 9, {x + (endX - x) * part, y + (endY - y) * part}, time});
-    }
-    compositor_->injectTouch({graphics::TouchPhase::Up, 9, {endX, endY}, time});
-  } else if (command == "open") {
+  if (command == "open") {
     std::string name;
     std::string detail;
     words >> name >> detail;
-    closeOverlays();
-    if (name == "home") {
-      showHome(toolkit::Transition::None);
-    } else if (name == "settings") {
-      openSettings(detail);
-    } else if (name == "terminal") {
-      launch("org.veyrune.Terminal.desktop");
-    } else if (name == "quick") {
-      openQuickSettings();
+    if (name == "quick") {
+      OverlayRoot& root = *front().root;
+      root.shade()->setLocked(locked_);
+      root.shade()->settle(QuickSettings::kShade);
+      updateOverlay();
     } else if (name == "power") {
       showPowerMenu();
     } else if (name == "volume") {
       showVolume();
     } else if (name == "lock") {
-      core_.lock();
+      link_.lock();
     } else if (name == "unlock-entry") {
-      lock_->reveal();
+      if (lockRoot_) {
+        lockRoot_->screen().reveal();
+      }
+    } else {
+      dismissSessionOverlays();
+      updateOverlay();
+      if (name == "home") {
+        link_.home();
+      } else if (name == "settings") {
+        activation_->openSettings(detail);
+      } else if (name == "terminal") {
+        activation_->open("org.veyrune.Terminal.desktop");
+      }
     }
   } else if (command == "type") {
     std::string text;
@@ -975,10 +1022,6 @@ void Presentation::control(const std::string& line) {
     event.pressed = true;
     event.keysym = XKB_KEY_Return;
     type(event);
-  } else if (command == "state") {
-    g_message("lock state: %s", !core_.locked() ? "unlocked" : "locked");
-  } else if (command == "quit") {
-    loop_.quit();
   }
 }
 

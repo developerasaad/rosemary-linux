@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,16 +15,25 @@
 #include "Interface/Components/QuickSettings/Tile.h"
 #include "Interface/Components/Slider.h"
 #include "Interface/Toolkit/Input.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 
 namespace veyrune::interface {
 
-// The panel of the controls used most, over whatever is in front. Each shows the
-// state of a system service and asks it to change; none of it is kept here.
+class Reveal;
+
+// The notification shade and quick settings, pulled down from the status bar as on
+// Android: first the quick tiles with the notifications, then, pulled further,
+// all controls. Each shows the state of a system service and asks it to change;
+// none of it is kept here.
 class QuickSettings final : public toolkit::View {
  public:
+  // How far the shade is pulled: closed, the tiles and notifications, everything.
+  static constexpr float kClosed = 0;
+  static constexpr float kShade = 1;
+  static constexpr float kExpanded = 2;
+
   struct Actions {
-    std::function<void()> close;
     // Opens a Settings screen: "", "wifi" or "bluetooth".
     std::function<void(const std::string&)> settings;
     std::function<void()> lock;
@@ -32,13 +42,26 @@ class QuickSettings final : public toolkit::View {
 
   QuickSettings(Context& context, Actions actions, std::unique_ptr<toolkit::View> notifications);
 
-  // Back to the main controls, as when the drawer opens. While the device is
-  // locked, only the controls that need no unlock are shown.
-  void reset(bool locked);
+  // While the device is locked, only the controls that need no unlock are shown.
+  void setLocked(bool locked);
+  float expansion() const { return progress_.value(); }
+  // Shown, or on the way to being shown.
+  bool open() const { return progress_.target() > kClosed; }
+  void settle(float stage, bool animated = true);
+  // A finger pulls from the status bar: translation downwards since it began,
+  // and its velocity as it lifts.
+  void beginPull();
+  void pull(float translation);
+  void endPull(float velocity);
+  // Called when the shade appears or leaves the screen, and when it starts to
+  // open or close.
+  void setOnChanged(std::function<void()> callback) { changed_ = std::move(callback); }
   void setDate(std::string date);
 
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
   toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
+  bool intercept(const toolkit::TouchEvent& event) override;
+  bool onFrame(toolkit::Time now) override;
 
  protected:
   void layoutChildren(const toolkit::Appearance& appearance) override;
@@ -48,6 +71,11 @@ class QuickSettings final : public toolkit::View {
 
   void showDetail(Detail detail);
   void refresh();
+  // Makes the sheet part of the screen, and takes it off once it is pulled away.
+  void appear();
+  void vanishIfClosed();
+  // Where a pull from pullStart_ by the finger's translation puts the shade.
+  float valueFor(float translation) const;
 
   Context& context_;
   Actions actions_;
@@ -56,6 +84,8 @@ class QuickSettings final : public toolkit::View {
   toolkit::GlyphButton* settingsButton_ = nullptr;
   toolkit::GlyphButton* lockButton_ = nullptr;
   toolkit::View* notifications_ = nullptr;
+  Reveal* reveal_ = nullptr;
+  toolkit::Linear* sliders_ = nullptr;
   bool restricted_ = false;
   toolkit::ToggleTile* wifi_ = nullptr;
   toolkit::ToggleTile* bluetooth_ = nullptr;
@@ -69,6 +99,15 @@ class QuickSettings final : public toolkit::View {
   ImageSlot brightnessIcon_;
   ImageSlot volumeIcon_;
   toolkit::TapRecognizer tap_;
+  toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 10};
+  toolkit::Animator progress_{kClosed, 0.002F};
+  float pullStart_ = 0;
+  std::optional<float> pulled_;  // the finger's translation, while it pulls
+  float slidersHeight_ = 0;
+  std::function<void()> changed_;
+  void notify();
+  // Places the sheet and the sliders for the current expansion.
+  void apply();
   std::vector<services::Subscription> subscriptions_;
 };
 

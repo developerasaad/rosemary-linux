@@ -16,8 +16,8 @@ namespace veyrune::interface {
 
 // The status of the device, the same on every screen. The left side holds the time
 // and a mark for pending notifications; the right side holds connectivity, sound and
-// the battery. A tap on the bar opens QuickSettings. It holds no application state:
-// titles and application controls belong to the application header.
+// the battery. As on Android, a tap does nothing: the shade is pulled down from
+// it. It holds no application state.
 class StatusBar final : public toolkit::View {
  public:
   static constexpr float kHeight = 44;
@@ -29,8 +29,14 @@ class StatusBar final : public toolkit::View {
   // The part of the display that the bar leaves free, in logical pixels: a camera
   // opening, for example. Empty when the display has none.
   void setOpening(SkIRect opening);
-  // A tap on the bar, to open QuickSettings.
-  void setOnOpen(std::function<void()> callback) { opened_ = std::move(callback); }
+  // A pull downwards from the bar: it begins, moves, and ends with the finger's
+  // velocity.
+  struct Pull {
+    std::function<void()> begin;
+    std::function<void(float translation)> move;
+    std::function<void(float velocity)> end;
+  };
+  void setOnPull(Pull pull) { pull_ = std::move(pull); }
   // Redraws the indicators from the services.
   void refresh();
 
@@ -52,8 +58,8 @@ class StatusBar final : public toolkit::View {
   std::string battery_;
   std::array<Shown, 4> indicators_;
   std::array<bool, 4> present_{};
-  std::function<void()> opened_;
-  toolkit::TapRecognizer tap_;
+  Pull pull_;
+  toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 6, 1};
   std::array<services::Subscription, 4> subscriptions_;
   mutable toolkit::TextBlock timeBlock_;
   mutable toolkit::TextBlock batteryBlock_;

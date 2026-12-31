@@ -1,30 +1,36 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// Input: touch, pointer and keys, text input and the clipboard. Input reaches a
-// layer or, when not locked, an application's surface; never both.
-#include <fcntl.h>
-#include <gio/gio.h>
-#include <glib-unix.h>
+// Input. The system gestures take their touches before any client sees them: the
+// navigation area's, and an edge swipe once it is clearly horizontal, when the
+// client's touch is cancelled. In recents the compositor handles the cards.
+// Everything else goes to the surface under the finger, and keys to the focused
+// one; while locked only the lock screen is there.
+#include <glib.h>
 
 #include <algorithm>
 #include <chrono>
-#include <cstring>
+#include <cmath>
 #include <utility>
 
 #include "Graphics/Compositor/Devices.h"
+#include "Graphics/Compositor/OutputState.h"
 #include "Graphics/Compositor/Server.h"
-#include "Graphics/Compositor/Toplevel.h"
 
 namespace veyrune::graphics {
 
 namespace {
 
-// The pointer drives layers as this touch point.
+// The pointer drives gestures as this touch point.
 constexpr int kPointerTouch = -1;
-constexpr std::size_t kMaxClipboard = 1024 * 1024;
+// The width of the edges where the back gesture starts.
+constexpr int kEdgeWidth = 20;
+// A finger that moved less than this tapped a card.
+constexpr float kCardSlop = 8;
+// An upward release of a card faster than this dismisses it.
+constexpr float kDismissSpeed = 1000;
 
-const wlr_keyboard_impl kVirtualKeyboard = {.name = "veyrune-keyboard", .led_update = nullptr};
+const wlr_keyboard_impl kSystemKeyboard = {.name = "veyrune-keyboard", .led_update = nullptr};
 
 bool setKeymap(wlr_keyboard* keyboard) {
   xkb_context* context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
@@ -45,6 +51,9 @@ std::chrono::milliseconds milliseconds(std::uint32_t time) {
   return std::chrono::milliseconds(time);
 }
 
+// The clock of input events, as libinput reports it.
+std::uint32_t eventTime() { return static_cast<std::uint32_t>(g_get_monotonic_time() / 1000); }
+
 }  // namespace
 
 void Compositor::Impl::initializeSeat() {
@@ -55,12 +64,12 @@ void Compositor::Impl::initializeSeat() {
   wlr_cursor_attach_output_layout(cursor, outputLayout);
   cursorImages = wlr_xcursor_manager_create(nullptr, 24);
 
-  virtualKeyboard = std::make_unique<KeyboardDevice>();
-  wlr_keyboard_init(&virtualKeyboard->owned, &kVirtualKeyboard, kVirtualKeyboard.name);
-  virtualKeyboard->isVirtual = true;
-  virtualKeyboard->keyboard = &virtualKeyboard->owned;
-  setKeymap(virtualKeyboard->keyboard);
-  wlr_seat_set_keyboard(seat, virtualKeyboard->keyboard);
+  systemKeyboard = std::make_unique<KeyboardDevice>();
+  wlr_keyboard_init(&systemKeyboard->owned, &kSystemKeyboard, kSystemKeyboard.name);
+  systemKeyboard->isVirtual = true;
+  systemKeyboard->keyboard = &systemKeyboard->owned;
+  setKeymap(systemKeyboard->keyboard);
+  wlr_seat_set_keyboard(seat, systemKeyboard->keyboard);
 
   listeners.newInput.connect(backend->events.new_input, [this](void* data) {
     addInput(static_cast<wlr_input_device*>(data));
@@ -72,10 +81,8 @@ void Compositor::Impl::initializeSeat() {
     double y = 0;
     wlr_cursor_absolute_to_layout_coords(cursor, &event->touch->base, event->x, event->y, &x, &y);
     wlr_cursor_unset_image(cursor);
-    if (delegate.userInput()) {
+    if (delegate_.userInput()) {
       touchDown(event->touch_id, x, y, event->time_msec);
-    } else {
-      droppedTouches.insert(event->touch_id);
     }
   });
   listeners.touchMotion.connect(cursor->events.touch_motion, [this](void* data) {
@@ -83,17 +90,15 @@ void Compositor::Impl::initializeSeat() {
     double x = 0;
     double y = 0;
     wlr_cursor_absolute_to_layout_coords(cursor, &event->touch->base, event->x, event->y, &x, &y);
-    delegate.userInput();
+    delegate_.userInput();
     touchMotion(event->touch_id, x, y, event->time_msec);
   });
   listeners.touchUp.connect(cursor->events.touch_up, [this](void* data) {
     const auto* event = static_cast<wlr_touch_up_event*>(data);
-    droppedTouches.erase(event->touch_id);
     touchUp(event->touch_id, event->time_msec, false);
   });
   listeners.touchCancel.connect(cursor->events.touch_cancel, [this](void* data) {
     const auto* event = static_cast<wlr_touch_cancel_event*>(data);
-    droppedTouches.erase(event->touch_id);
     touchUp(event->touch_id, event->time_msec, true);
   });
   listeners.touchFrame.connect(cursor->events.touch_frame,
@@ -101,35 +106,36 @@ void Compositor::Impl::initializeSeat() {
 
   listeners.cursorMotion.connect(cursor->events.motion, [this](void* data) {
     const auto* event = static_cast<wlr_pointer_motion_event*>(data);
-    delegate.userInput();
+    delegate_.userInput();
     wlr_cursor_move(cursor, &event->pointer->base, event->delta_x, event->delta_y);
     pointerMoved(event->time_msec);
   });
   listeners.cursorMotionAbsolute.connect(cursor->events.motion_absolute, [this](void* data) {
     const auto* event = static_cast<wlr_pointer_motion_absolute_event*>(data);
-    delegate.userInput();
+    delegate_.userInput();
     wlr_cursor_warp_absolute(cursor, &event->pointer->base, event->x, event->y);
     pointerMoved(event->time_msec);
   });
   listeners.cursorButton.connect(cursor->events.button, [this](void* data) {
     const auto* event = static_cast<wlr_pointer_button_event*>(data);
-    if (!delegate.userInput()) {
+    if (!delegate_.userInput()) {
       return;
     }
     const bool pressed = event->state == WL_POINTER_BUTTON_STATE_PRESSED;
     if (pressed) {
       touchDown(kPointerTouch, cursor->x, cursor->y, event->time_msec);
-    } else {
-      touchUp(kPointerTouch, event->time_msec, false);
     }
-    // Over an application the pointer also stays a pointer.
-    if (!locked) {
+    const auto found = touches.find(kPointerTouch);
+    if (found != touches.end() && found->second.owner == TouchPoint::Owner::Client) {
       wlr_seat_pointer_notify_button(seat, event->time_msec, event->button, event->state);
+    }
+    if (!pressed) {
+      touchUp(kPointerTouch, event->time_msec, false);
     }
   });
   listeners.cursorAxis.connect(cursor->events.axis, [this](void* data) {
     const auto* event = static_cast<wlr_pointer_axis_event*>(data);
-    delegate.userInput();
+    delegate_.userInput();
     wlr_seat_pointer_notify_axis(seat, event->time_msec, event->orientation, event->delta,
                                  event->delta_discrete, event->source, event->relative_direction);
   });
@@ -140,13 +146,6 @@ void Compositor::Impl::initializeSeat() {
     const auto* event = static_cast<wlr_seat_request_set_selection_event*>(data);
     wlr_seat_set_selection(seat, event->source, event->serial);
   });
-
-  textInputs = wlr_text_input_manager_v3_create(display);
-  listeners.newTextInput.connect(textInputs->events.text_input, [this](void* data) {
-    addTextInput(static_cast<wlr_text_input_v3*>(data));
-  });
-  listeners.keyboardFocus.connect(seat->keyboard_state.events.focus_change,
-                                  [this](void*) { updateTextInputFocus(); });
 }
 
 void Compositor::Impl::addInput(wlr_input_device* device) {
@@ -155,10 +154,14 @@ void Compositor::Impl::addInput(wlr_input_device* device) {
       auto owned = std::make_unique<KeyboardDevice>();
       KeyboardDevice* keyboard = owned.get();
       keyboard->keyboard = wlr_keyboard_from_input_device(device);
-      if (!setKeymap(keyboard->keyboard)) {
-        return;
+      // The input method's virtual keyboards bring their own keymaps.
+      keyboard->isVirtual = wlr_input_device_get_virtual_keyboard(device) != nullptr;
+      if (!keyboard->isVirtual) {
+        if (!setKeymap(keyboard->keyboard)) {
+          return;
+        }
+        wlr_keyboard_set_repeat_info(keyboard->keyboard, 25, 600);
       }
-      wlr_keyboard_set_repeat_info(keyboard->keyboard, 25, 600);
       keyboard->key.connect(keyboard->keyboard->events.key, [this, keyboard](void* data) {
         keyboardKey(*keyboard, *static_cast<wlr_keyboard_key_event*>(data));
       });
@@ -168,6 +171,7 @@ void Compositor::Impl::addInput(wlr_input_device* device) {
       });
       keyboard->destroy.connect(device->events.destroy, [this, keyboard](void*) {
         std::erase_if(keyboards, [keyboard](const auto& each) { return each.get() == keyboard; });
+        wlr_seat_set_keyboard(seat, systemKeyboard->keyboard);
       });
       keyboards.push_back(std::move(owned));
       break;
@@ -186,73 +190,103 @@ void Compositor::Impl::keyboardKey(KeyboardDevice& keyboard, const wlr_keyboard_
   const xkb_keycode_t code = event.keycode + 8;
   const bool pressed = event.state == WL_KEYBOARD_KEY_STATE_PRESSED;
   xkb_state* state = keyboard.keyboard->xkb_state;
+  if (!state) {
+    return;
+  }
   KeyEvent key;
   key.keysym = xkb_state_key_get_one_sym(state, code);
   key.pressed = pressed;
-  key.control =
-      xkb_state_mod_name_is_active(state, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0;
-  key.shift = xkb_state_mod_name_is_active(state, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0;
-  char text[16] = {};
-  if (xkb_state_key_get_utf8(state, code, text, sizeof(text)) > 0 &&
-      static_cast<unsigned char>(text[0]) >= 0x20 && text[0] != 0x7f) {
-    key.text = text;
-  }
   // Switching virtual terminals stays possible, for recovery.
-  if (session && pressed && key.keysym >= XKB_KEY_XF86Switch_VT_1 &&
+  if (session && pressed && !keyboard.isVirtual && key.keysym >= XKB_KEY_XF86Switch_VT_1 &&
       key.keysym <= XKB_KEY_XF86Switch_VT_12) {
     wlr_session_change_vt(session, key.keysym - XKB_KEY_XF86Switch_VT_1 + 1);
     return;
   }
   if (!pressed && keyboard.consumed.erase(event.keycode) > 0) {
-    delegate.key(key);
+    delegate_.key(key);
     return;
   }
-  if (delegate.key(key)) {
+  if (!keyboard.isVirtual && delegate_.key(key)) {
     if (pressed) {
       keyboard.consumed.insert(event.keycode);
     }
     return;
   }
-  if (locked) {
-    return;
-  }
+  // Only the focused surface receives keys: while locked, the lock screen.
   wlr_seat_set_keyboard(seat, keyboard.keyboard);
   wlr_seat_keyboard_notify_key(seat, event.time_msec, event.keycode, event.state);
 }
 
 void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time) {
+  const SkPoint point = {static_cast<float>(x), static_cast<float>(y)};
+  TouchPoint touch;
+  const SkISize size = logicalSize();
+  const bool gestures = !locked && options.mode == SessionMode::Session;
+  if (navigationTouch) {
+    // A second finger takes no part while the first one navigates.
+    touches[id] = touch;
+    return;
+  }
+  const int navigationArea = navigationHeight();
+  if (gestures && navigationArea > 0 && y >= static_cast<double>(size.height() - navigationArea)) {
+    touch.owner = TouchPoint::Owner::Navigation;
+    touches[id] = touch;
+    navigationTouch = id;
+    navigation.begin(point, milliseconds(time), static_cast<float>(size.width()));
+    return;
+  }
+  if (!locked && options.mode != SessionMode::Greeter && !backTouch &&
+      (x < kEdgeWidth || x >= static_cast<double>(size.width() - kEdgeWidth))) {
+    backTouch = id;
+    backGesture.begin(point, x < kEdgeWidth);
+  }
+
   double sx = 0;
   double sy = 0;
   wlr_scene_node* found = wlr_scene_node_at(&scene->tree.node, x, y, &sx, &sy);
-  if (!found || found->type != WLR_SCENE_NODE_BUFFER) {
-    return;
-  }
-  wlr_scene_buffer* buffer = wlr_scene_buffer_from_node(found);
-  TouchPoint point;
-  if (wlr_scene_surface* shown = wlr_scene_surface_try_from_buffer(buffer)) {
-    if (locked) {
-      return;
+  wlr_surface* surface = nullptr;
+  if (found && found->type == WLR_SCENE_NODE_BUFFER) {
+    if (wlr_scene_surface* shown =
+            wlr_scene_surface_try_from_buffer(wlr_scene_buffer_from_node(found))) {
+      surface = shown->surface;
     }
-    point.client = true;
-    point.originX = x - sx;
-    point.originY = y - sy;
-    touches[id] = point;
-    if (id == kPointerTouch) {
-      wlr_seat_pointer_notify_enter(seat, shown->surface, sx, sy);
-    } else {
-      wlr_seat_touch_notify_down(seat, shown->surface, time, id, sx, sy);
-    }
+  }
+  LayerSurface* layer = surface ? layerOf(surface) : nullptr;
+  if (front == Front::Recents && !locked &&
+      SkRect::Make(recentsArea).contains(point.x(), point.y()) &&
+      (!layer || layer->handle->current.layer < ZWLR_LAYER_SHELL_V1_LAYER_TOP)) {
+    touch.owner = TouchPoint::Owner::Recents;
+    touches[id] = touch;
+    recentsDown(id, point, milliseconds(time));
     return;
   }
-  auto* layer = static_cast<SceneLayer*>(found->data);
-  if (!layer) {
+  if (!surface) {
+    touches[id] = touch;
     return;
   }
-  point.layer = layer;
-  const SkIRect bounds = layer->bounds();
-  point.last = {static_cast<float>(x - bounds.x()), static_cast<float>(y - bounds.y())};
-  touches[id] = point;
-  layer->content().touch({TouchPhase::Down, id, point.last, milliseconds(time)});
+  // Any other touch ends a walk through the windows.
+  commitSwitch();
+  touch.owner = TouchPoint::Owner::Client;
+  touch.originX = x - sx;
+  touch.originY = y - sy;
+  touches[id] = touch;
+  if (layer) {
+    focusedLayer = layer->handle->current.keyboard_interactive ==
+                           ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE
+                       ? focusedLayer
+                       : layer;
+  } else {
+    focusedLayer = nullptr;
+  }
+  updateFocus();
+  if (inputMethod) {
+    inputMethod->touched(wl_resource_get_client(surface->resource));
+  }
+  if (id == kPointerTouch) {
+    wlr_seat_pointer_notify_enter(seat, surface, sx, sy);
+  } else {
+    wlr_seat_touch_notify_down(seat, surface, time, id, sx, sy);
+  }
 }
 
 void Compositor::Impl::touchMotion(int id, double x, double y, std::uint32_t time) {
@@ -260,16 +294,38 @@ void Compositor::Impl::touchMotion(int id, double x, double y, std::uint32_t tim
   if (found == touches.end()) {
     return;
   }
-  const TouchPoint point = found->second;
-  if (point.client) {
-    if (id != kPointerTouch) {
-      wlr_seat_touch_notify_motion(seat, time, id, x - point.originX, y - point.originY);
+  TouchPoint& touch = found->second;
+  const SkPoint point = {static_cast<float>(x), static_cast<float>(y)};
+  if (backTouch == id && backGesture.state() != BackGesture::State::Rejected) {
+    if (backGesture.move(point) == BackGesture::State::Claimed) {
+      if (touch.owner == TouchPoint::Owner::Client) {
+        cancelClientTouch(id);
+      }
+      touch.owner = TouchPoint::Owner::Ignored;
+      stage->setBack(Stage::Back{.fromLeft = backGesture.fromLeft(),
+                                 .y = point.y(),
+                                 .travel = backGesture.travel(),
+                                 .armed = backGesture.armed()});
+      return;
     }
-    return;
   }
-  const SkIRect bounds = point.layer->bounds();
-  found->second.last = {static_cast<float>(x - bounds.x()), static_cast<float>(y - bounds.y())};
-  point.layer->content().touch({TouchPhase::Motion, id, found->second.last, milliseconds(time)});
+  switch (touch.owner) {
+    case TouchPoint::Owner::Navigation:
+      navigation.move(point, milliseconds(time));
+      followNavigation();
+      scheduleHold();
+      break;
+    case TouchPoint::Owner::Recents:
+      recentsMotion(point, milliseconds(time));
+      break;
+    case TouchPoint::Owner::Client:
+      if (id != kPointerTouch) {
+        wlr_seat_touch_notify_motion(seat, time, id, x - touch.originX, y - touch.originY);
+      }
+      break;
+    case TouchPoint::Owner::Ignored:
+      break;
+  }
 }
 
 void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
@@ -277,48 +333,259 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
   if (found == touches.end()) {
     return;
   }
-  const TouchPoint point = found->second;
+  const TouchPoint touch = found->second;
   touches.erase(found);
-  if (point.client) {
-    if (id == kPointerTouch) {
+  if (backTouch == id) {
+    const bool go = !cancelled && backGesture.armed();
+    backTouch.reset();
+    stage->setBack(std::nullopt);
+    if (go) {
+      back();
+    }
+  }
+  switch (touch.owner) {
+    case TouchPoint::Owner::Navigation: {
+      navigationTouch.reset();
+      const auto outcome = cancelled ? NavigationGesture::Outcome::Stay
+                                     : navigation.release(navigation.last(), milliseconds(time));
+      finishNavigation(outcome);
+      break;
+    }
+    case TouchPoint::Owner::Recents:
+      if (recentsTouch) {
+        recentsUp(recentsTouch->last, milliseconds(time), cancelled);
+      }
+      break;
+    case TouchPoint::Owner::Client:
+      if (id == kPointerTouch) {
+        break;
+      }
+      if (cancelled) {
+        // Only this touch is left to cancel; the others of its client were
+        // cancelled with it.
+        if (const wlr_touch_point* point = wlr_seat_touch_get_point(seat, id)) {
+          wlr_seat_touch_notify_cancel(seat, point->client);
+        }
+      } else {
+        wlr_seat_touch_notify_up(seat, time, id);
+      }
+      break;
+    case TouchPoint::Owner::Ignored:
+      break;
+  }
+}
+
+// A cancel covers every touch of the client. A lift instead would make a pressed
+// control act.
+void Compositor::Impl::cancelClientTouch(int id) {
+  const wlr_touch_point* touch = wlr_seat_touch_get_point(seat, id);
+  if (!touch) {
+    return;
+  }
+  wlr_seat_client* client = touch->client;
+  for (auto& [other, point] : touches) {
+    const wlr_touch_point* each =
+        point.owner == TouchPoint::Owner::Client ? wlr_seat_touch_get_point(seat, other) : nullptr;
+    if (each && each->client == client) {
+      point.owner = TouchPoint::Owner::Ignored;
+    }
+  }
+  wlr_seat_touch_notify_cancel(seat, client);
+}
+
+void Compositor::Impl::cancelTouches() {
+  std::vector<int> ids;
+  for (const auto& [id, point] : touches) {
+    ids.push_back(id);
+  }
+  for (const int id : ids) {
+    touchUp(id, eventTime(), true);
+  }
+}
+
+void Compositor::Impl::scheduleHold() {
+  holdTimer.reset();
+  const auto deadline = navigation.deadline();
+  if (!deadline) {
+    return;
+  }
+  const auto wait = std::max(*deadline - milliseconds(eventTime()), std::chrono::milliseconds(0));
+  holdTimer = loop.after(wait, [this] {
+    holdTimer.reset();
+    if (!navigationTouch || !navigation.advance(milliseconds(eventTime()))) {
+      scheduleHold();
       return;
     }
-    if (!cancelled) {
-      wlr_seat_touch_notify_up(seat, time, id);
+    if (front == Front::Home) {
+      showRecents();
       return;
     }
-    // A cancel covers every touch of the client. A lift instead would make a
-    // pressed control act, as on the lock or as the display turns off.
-    if (const wlr_touch_point* touch = wlr_seat_touch_get_point(seat, id)) {
-      wlr_seat_client* client = touch->client;
-      std::erase_if(touches, [this, client](const auto& each) {
-        const wlr_touch_point* other =
-            each.second.client ? wlr_seat_touch_get_point(seat, each.first) : nullptr;
-        return other && other->client == client;
-      });
-      wlr_seat_touch_notify_cancel(seat, client);
+    if (front != Front::Application) {
+      return;
+    }
+    // The other cards appear around the window while the finger rests.
+    recentsScroll = 0;
+    const std::vector<Toplevel*> windows = recentWindows();
+    for (std::size_t i = 0; i < windows.size(); ++i) {
+      if (windows[i]->id == active) {
+        continue;
+      }
+      Pose card = cardPose(static_cast<int>(i));
+      card.chip = 0;
+      Pose start = card;
+      start.alpha = 0;
+      stage->set(windows[i]->id, windows[i]->appId(), start);
+      stage->animate(windows[i]->id, card, foundation::Curve::spring(0.3F, 1.0F));
+    }
+    updateVisibility();
+  });
+}
+
+void Compositor::Impl::recentsDown(int id, SkPoint point, std::chrono::milliseconds time) {
+  RecentsTouch touch;
+  touch.id = id;
+  touch.start = point;
+  touch.last = point;
+  touch.scrollStart = recentsScroll;
+  const std::vector<Toplevel*> windows = recentWindows();
+  for (std::size_t i = 0; i < windows.size(); ++i) {
+    if (cardPose(static_cast<int>(i)).rect.contains(point.x(), point.y())) {
+      touch.card = windows[i]->id;
+    }
+  }
+  touch.velocity.add(time, point);
+  recentsTouch = std::move(touch);
+}
+
+void Compositor::Impl::recentsMotion(SkPoint point, std::chrono::milliseconds time) {
+  if (!recentsTouch) {
+    return;
+  }
+  RecentsTouch& touch = *recentsTouch;
+  touch.velocity.add(time, point);
+  touch.last = point;
+  const float dx = point.x() - touch.start.x();
+  const float dy = point.y() - touch.start.y();
+  if (touch.axis == RecentsTouch::Axis::Undecided) {
+    if (std::hypot(dx, dy) <= kCardSlop) {
+      return;
+    }
+    touch.axis = touch.card != 0 && dy < 0 && std::abs(dy) > std::abs(dx)
+                     ? RecentsTouch::Axis::Vertical
+                     : RecentsTouch::Axis::Horizontal;
+  }
+  const std::vector<Toplevel*> windows = recentWindows();
+  if (touch.axis == RecentsTouch::Axis::Horizontal) {
+    const RecentsLayout layout = recentsLayout();
+    const float margin = layout.pitch() * 0.3F;
+    recentsScroll = std::clamp(touch.scrollStart + dx, -margin,
+                               layout.largestScroll(static_cast<int>(windows.size())) + margin);
+    for (std::size_t i = 0; i < windows.size(); ++i) {
+      stage->set(windows[i]->id, windows[i]->appId(), cardPose(static_cast<int>(i)));
     }
     return;
   }
-  point.layer->content().touch(
-      {cancelled ? TouchPhase::Cancel : TouchPhase::Up, id, point.last, milliseconds(time)});
+  for (std::size_t i = 0; i < windows.size(); ++i) {
+    if (windows[i]->id != touch.card) {
+      continue;
+    }
+    Pose pose = cardPose(static_cast<int>(i));
+    const float up = std::min(dy, 0.0F);
+    pose.alpha = 1 - std::min(-up / std::max(pose.rect.height(), 1.0F), 1.0F) * 0.6F;
+    pose.rect.offset(0, up);
+    stage->set(touch.card, windows[i]->appId(), pose);
+    stage->raise(touch.card);
+  }
 }
 
-void Compositor::Impl::cancelTouches(const SceneLayer* layer) {
-  std::vector<int> ids;
-  for (const auto& [id, point] : touches) {
-    if (!layer || point.layer == layer) {
-      ids.push_back(id);
+void Compositor::Impl::recentsUp(SkPoint point, std::chrono::milliseconds time, bool cancelled) {
+  if (!recentsTouch) {
+    return;
+  }
+  RecentsTouch touch = std::move(*recentsTouch);
+  recentsTouch.reset();
+  const foundation::Curve settle = foundation::Curve::spring(0.3F, 1.0F);
+  if (cancelled) {
+    layoutRecents(settle);
+    return;
+  }
+  touch.velocity.add(time, point);
+  const std::vector<Toplevel*> windows = recentWindows();
+  const int count = static_cast<int>(windows.size());
+  switch (touch.axis) {
+    case RecentsTouch::Axis::Undecided:
+      if (Toplevel* card = find(touch.card)) {
+        activate(*card, true);
+      } else {
+        goHome(true);
+      }
+      return;
+    case RecentsTouch::Axis::Horizontal: {
+      const RecentsLayout layout = recentsLayout();
+      recentsScroll =
+          layout.scrollTo(layout.settle(recentsScroll, touch.velocity.velocity().x(), count));
+      layoutRecents(settle);
+      return;
+    }
+    case RecentsTouch::Axis::Vertical:
+      break;
+  }
+  Toplevel* card = find(touch.card);
+  const RecentsLayout layout = recentsLayout();
+  const float dy = point.y() - touch.start.y();
+  if (card && card->mapped &&
+      (dy < -layout.card().height() / 2 || touch.velocity.velocity().y() < -kDismissSpeed)) {
+    Pose gone = stage->pose(card->id).value_or(fullPose());
+    gone.rect.offset(0, -gone.rect.bottom());
+    gone.alpha = 0;
+    stage->animate(card->id, gone, settle);
+    requestClose(*card);
+    recentsScroll = std::min(recentsScroll, layout.largestScroll(count - 1));
+  }
+  layoutRecents(settle);
+}
+
+void Compositor::Impl::back() {
+  if (locked) {
+    channel->sendBack();
+    return;
+  }
+  // As on Android: first the keyboard, then whatever is over the window.
+  if (inputMethod && inputMethod->dismiss()) {
+    return;
+  }
+  for (const auto& layer : layerSurfaces) {
+    if (layer->handle->surface->mapped &&
+        layer->handle->current.keyboard_interactive ==
+            ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
+      channel->sendBack();
+      return;
     }
   }
-  for (const int id : ids) {
-    touchUp(id, 0, true);
+  switch (front) {
+    case Front::Recents:
+      goHome(true);
+      return;
+    case Front::Home:
+      channel->sendBack();
+      return;
+    case Front::Application:
+      break;
   }
+  if (!popups.empty()) {
+    wlr_xdg_popup_destroy(popups.back()->handle);
+    return;
+  }
+  // The key that applications with a way back understand; others ignore it.
+  wlr_seat_set_keyboard(seat, systemKeyboard->keyboard);
+  const std::uint32_t time = eventTime();
+  wlr_seat_keyboard_notify_key(seat, time, KEY_BACK, WL_KEYBOARD_KEY_STATE_PRESSED);
+  wlr_seat_keyboard_notify_key(seat, time, KEY_BACK, WL_KEYBOARD_KEY_STATE_RELEASED);
 }
 
 void Compositor::Impl::pointerMoved(std::uint32_t time) {
   wlr_cursor_set_xcursor(cursor, cursorImages, "default");
-  if (touches.count(kPointerTouch) > 0) {
+  if (touches.contains(kPointerTouch)) {
     touchMotion(kPointerTouch, cursor->x, cursor->y, time);
   }
   double sx = 0;
@@ -328,179 +595,12 @@ void Compositor::Impl::pointerMoved(std::uint32_t time) {
       found && found->type == WLR_SCENE_NODE_BUFFER
           ? wlr_scene_surface_try_from_buffer(wlr_scene_buffer_from_node(found))
           : nullptr;
-  if (shown && !locked) {
+  if (shown) {
     wlr_seat_pointer_notify_enter(seat, shown->surface, sx, sy);
     wlr_seat_pointer_notify_motion(seat, time, sx, sy);
   } else {
     wlr_seat_pointer_notify_clear_focus(seat);
   }
-}
-
-// Text input.
-
-void Compositor::Impl::addTextInput(wlr_text_input_v3* handle) {
-  auto owned = std::make_unique<TextInput>();
-  TextInput* input = owned.get();
-  input->handle = handle;
-  const auto changed = [this](void*) {
-    const bool wanted = activeTextInput() != nullptr;
-    if (wanted != textWanted) {
-      textWanted = wanted;
-      delegate.textInputChanged();
-    }
-  };
-  input->enable.connect(handle->events.enable, changed);
-  input->commit.connect(handle->events.commit, changed);
-  input->disable.connect(handle->events.disable, changed);
-  input->destroy.connect(handle->events.destroy, [this, input, changed](void*) {
-    const auto keep = changed;
-    std::erase_if(inputs, [input](const auto& each) { return each.get() == input; });
-    keep(nullptr);
-  });
-  inputs.push_back(std::move(owned));
-  updateTextInputFocus();
-}
-
-void Compositor::Impl::updateTextInputFocus() {
-  wlr_surface* focus = seat->keyboard_state.focused_surface;
-  for (const auto& input : inputs) {
-    wlr_text_input_v3* handle = input->handle;
-    if (handle->focused_surface && handle->focused_surface != focus) {
-      wlr_text_input_v3_send_leave(handle);
-    }
-    if (focus && !handle->focused_surface &&
-        wl_resource_get_client(handle->resource) == wl_resource_get_client(focus->resource)) {
-      wlr_text_input_v3_send_enter(handle, focus);
-    }
-  }
-  const bool wanted = activeTextInput() != nullptr;
-  if (wanted != textWanted) {
-    textWanted = wanted;
-    delegate.textInputChanged();
-  }
-}
-
-wlr_text_input_v3* Compositor::Impl::activeTextInput() const {
-  for (const auto& input : inputs) {
-    if (input->handle->focused_surface && input->handle->current_enabled) {
-      return input->handle;
-    }
-  }
-  return nullptr;
-}
-
-void Compositor::Impl::type(const KeyEvent& event) {
-  if (locked || !event.pressed || !seat->keyboard_state.focused_surface) {
-    return;
-  }
-  // Text goes through text input, where the application has it.
-  wlr_text_input_v3* input = activeTextInput();
-  if (input && !event.control && !event.text.empty() &&
-      static_cast<unsigned char>(event.text[0]) >= 0x20) {
-    wlr_text_input_v3_send_commit_string(input, event.text.c_str());
-    wlr_text_input_v3_send_done(input);
-    return;
-  }
-  // Otherwise as the key of the virtual keyboard that produces the symbol. A
-  // typed ASCII character is its own symbol.
-  const std::uint32_t symbol =
-      event.keysym != 0 || event.text.size() != 1
-          ? event.keysym
-          : static_cast<std::uint32_t>(static_cast<unsigned char>(event.text.front()));
-  wlr_keyboard* keyboard = virtualKeyboard->keyboard;
-  xkb_keymap* keymap = keyboard->keymap;
-  if (!keymap) {
-    return;
-  }
-  xkb_keycode_t code = 0;
-  bool shift = false;
-  for (xkb_keycode_t each = xkb_keymap_min_keycode(keymap);
-       each <= xkb_keymap_max_keycode(keymap) && code == 0; ++each) {
-    for (xkb_level_index_t level = 0; level < 2; ++level) {
-      const xkb_keysym_t* symbols = nullptr;
-      if (xkb_keymap_key_get_syms_by_level(keymap, each, 0, level, &symbols) == 1 &&
-          symbols[0] == symbol) {
-        code = each;
-        shift = level == 1;
-        break;
-      }
-    }
-  }
-  if (code == 0) {
-    return;
-  }
-  wlr_keyboard_modifiers modifiers{};
-  const auto mask = [keymap](const char* name) {
-    const xkb_mod_index_t index = xkb_keymap_mod_get_index(keymap, name);
-    return index == XKB_MOD_INVALID ? 0U : 1U << index;
-  };
-  if (shift || event.shift) {
-    modifiers.depressed |= mask(XKB_MOD_NAME_SHIFT);
-  }
-  if (event.control) {
-    modifiers.depressed |= mask(XKB_MOD_NAME_CTRL);
-  }
-  const auto time = static_cast<std::uint32_t>(g_get_monotonic_time() / 1000);
-  wlr_seat_set_keyboard(seat, keyboard);
-  wlr_seat_keyboard_notify_modifiers(seat, &modifiers);
-  wlr_seat_keyboard_notify_key(seat, time, code - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
-  wlr_seat_keyboard_notify_key(seat, time, code - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
-  modifiers = {};
-  wlr_seat_keyboard_notify_modifiers(seat, &modifiers);
-}
-
-// The clipboard.
-
-void Compositor::readClipboard(std::function<void(std::string)> done) {
-  wlr_data_source* source = impl_->seat->selection_source;
-  const char* type = nullptr;
-  if (source) {
-    auto** types = static_cast<char**>(source->mime_types.data);
-    const std::size_t count = source->mime_types.size / sizeof(char*);
-    for (std::size_t i = 0; i < count && !type; ++i) {
-      if (std::strcmp(types[i], "text/plain;charset=utf-8") == 0 ||
-          std::strcmp(types[i], "text/plain") == 0) {
-        type = types[i];
-      }
-    }
-  }
-  int ends[2] = {-1, -1};
-  if (!type || !g_unix_open_pipe(ends, O_CLOEXEC, nullptr)) {
-    done({});
-    return;
-  }
-  wlr_data_source_send(source, type, ends[1]);
-  struct Read {
-    std::string text;
-    std::function<void(std::string)> done;
-    int fd;
-  };
-  auto* read = new Read{{}, std::move(done), ends[0]};
-  g_unix_set_fd_nonblocking(ends[0], TRUE, nullptr);
-  GSource* watch = g_unix_fd_source_new(ends[0], static_cast<GIOCondition>(G_IO_IN | G_IO_HUP));
-  g_source_set_callback(watch,
-                        reinterpret_cast<GSourceFunc>(reinterpret_cast<void (*)()>(
-                            +[](int fd, GIOCondition, gpointer data) -> gboolean {
-                              auto* state = static_cast<Read*>(data);
-                              char buffer[4096];
-                              const ssize_t count = ::read(fd, buffer, sizeof(buffer));
-                              if (count > 0 && state->text.size() < kMaxClipboard) {
-                                state->text.append(buffer, static_cast<std::size_t>(count));
-                                return G_SOURCE_CONTINUE;
-                              }
-                              if (count < 0 && errno == EAGAIN) {
-                                return G_SOURCE_CONTINUE;
-                              }
-                              state->done(state->text);
-                              return G_SOURCE_REMOVE;
-                            })),
-                        read, [](gpointer data) {
-                          auto* state = static_cast<Read*>(data);
-                          ::close(state->fd);
-                          delete state;
-                        });
-  g_source_attach(watch, impl_->loop.context());
-  g_source_unref(watch);
 }
 
 }  // namespace veyrune::graphics

@@ -24,10 +24,15 @@ namespace veyrune::interface {
 namespace {
 
 constexpr float kMargin = 24;
+// Between the keyboard and the bottom edge.
+constexpr float kKeyboardGap = 12;
 // How far the screens move as one gives way to the other.
 constexpr float kRise = 64;
 // A release faster than this decides the direction, in logical pixels a second.
 constexpr float kFling = 600;
+// Where the password screen begins to show, and where it is complete.
+constexpr float kFadeStart = 0.2F;
+constexpr float kFadeEnd = 0.8F;
 constexpr const char* kPrompt = "Enter password";
 
 // Holds one of the two screens; the lock screen places its children.
@@ -76,7 +81,18 @@ LockScreen::LockScreen() {
   message_->setText(kPrompt);
   unlock_ = &entry_->emplace<toolkit::Button>("Unlock", toolkit::ButtonStyle::Filled);
   unlock_->setOnClick([this] { submit(); });
+  keyboard_ =
+      &entry_->emplace<toolkit::Keyboard>([this](const toolkit::KeyEvent& event) { type(event); });
   apply();
+}
+
+void LockScreen::type(const toolkit::KeyEvent& event) {
+  if (!open_) {
+    return;
+  }
+  const toolkit::ViewHost* target = host();
+  toolkit::TextField* field = editable_ && target && target->focused() == user_ ? user_ : password_;
+  field->handleKey(event);
 }
 
 void LockScreen::setStatus(std::unique_ptr<toolkit::View> status) {
@@ -168,17 +184,19 @@ bool LockScreen::onFrame(toolkit::Time now) {
 
 void LockScreen::apply() {
   const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
-  face_->setVisible(p < 1);
-  face_->setOpacity(1 - 2 * p);
+  // The two opacities add up to one, so the screen is never empty on the way.
+  const float entry = std::clamp((p - kFadeStart) / (kFadeEnd - kFadeStart), 0.0F, 1.0F);
+  face_->setVisible(entry < 1);
+  face_->setOpacity(1 - entry);
   face_->setOffset({0, -kRise * p});
-  entry_->setVisible(p > 0);
-  entry_->setOpacity(2 * p - 1);
+  entry_->setVisible(entry > 0);
+  entry_->setOpacity(entry);
   entry_->setOffset({0, kRise * (1 - p)});
   // The scrim of the password screen follows the progress.
   invalidate();
 }
 
-// The keyboard comes once the password screen is in place, not during the swipe.
+// Typing goes to the password once the password screen is in place.
 void LockScreen::settled() {
   if (open_) {
     (editable_ && user_->text().empty() ? user_ : password_)->focus();
@@ -239,6 +257,10 @@ void LockScreen::follow() {
 bool LockScreen::intercept(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Down) {
     press(event);
+    // Fast typing must not drag the screen away.
+    if (open_ && event.position.y() >= keyboard_->bounds().top()) {
+      drag_.reset();
+    }
     return false;
   }
   if (!drag_.follows(event.id)) {
@@ -316,8 +338,11 @@ void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
 
   const float column = std::min(width - 2 * kMargin, 400.0F);
   const float left = (width - column) / 2;
-  // In the upper half, clear of the keyboard.
-  const float first = std::max(height * 0.18F, 100.0F);
+  // The keyboard is at the bottom, the fields above it.
+  const SkSize keys = keyboard_->measure({width, height / 2}, appearance);
+  keyboard_->arrange(
+      SkRect::MakeXYWH(0, height - keys.height() - kKeyboardGap, width, keys.height()), appearance);
+  const float first = std::max(height * 0.13F, 100.0F);
   place(*back_, SkRect::MakeXYWH(8, 52, 44, 44));
   place(*name_, SkRect::MakeXYWH(left, first, column, 36));
   place(*user_, SkRect::MakeXYWH(left, first - 16, column, 52));

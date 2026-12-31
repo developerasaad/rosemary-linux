@@ -8,26 +8,26 @@
 #include <cmath>
 #include <csignal>
 #include <cstdarg>
-#include <cstring>
-#include <thread>
+#include <sstream>
 #include <utility>
 
 #include "Graphics/Compositor/Devices.h"
+#include "Graphics/Compositor/OutputState.h"
 #include "Graphics/Compositor/Server.h"
 #include "Graphics/Compositor/Toplevel.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkImageInfo.h"
+#include "include/core/SkPixmap.h"
 
 namespace veyrune::graphics {
 
-struct OutputState {
-  wlr_output* output = nullptr;
-  wlr_scene_output* sceneOutput = nullptr;
-  Listener frame;
-  Listener requestState;
-  Listener destroy;
-};
-
 namespace {
+
+// The display comes on by then even if the interface has drawn nothing.
+constexpr std::chrono::seconds kFirstFrameWait{5};
+constexpr std::chrono::seconds kCloseWaitAtExit{3};
+constexpr int kLargestIcon = 512;
+constexpr std::size_t kMaxApplications = 1024;
 
 // The Wayland event loop as a source of the GLib loop.
 struct WaylandLoopSource {
@@ -60,9 +60,13 @@ __attribute__((format(printf, 2, 0))) void logWlroots(wlr_log_importance importa
   g_logv("wlroots", G_LOG_LEVEL_MESSAGE, format, arguments);
 }
 
+std::chrono::milliseconds now() {
+  return std::chrono::milliseconds(static_cast<std::uint32_t>(g_get_monotonic_time() / 1000));
+}
+
 }  // namespace
 
-// Layers.
+// Layers that the compositor paints itself.
 
 SceneLayer::SceneLayer(Compositor::Impl& owner, wlr_scene_tree* tree, Content& content)
     : server(owner),
@@ -70,16 +74,12 @@ SceneLayer::SceneLayer(Compositor::Impl& owner, wlr_scene_tree* tree, Content& c
       buffers(owner.layerRenderer->createBuffers()),
       content_(content) {
   wlr_scene_node_set_enabled(&node->node, false);
-  node->node.data = this;
-  node->point_accepts_input = [](wlr_scene_buffer* buffer, double* x, double* y) {
-    auto* layer = static_cast<SceneLayer*>(buffer->node.data);
-    return layer->content().accepts({static_cast<float>(*x), static_cast<float>(*y)});
-  };
+  // Never takes input.
+  node->point_accepts_input = [](wlr_scene_buffer*, double*, double*) { return false; };
   server.layers.push_back(this);
 }
 
 SceneLayer::~SceneLayer() {
-  server.cancelTouches(this);
   std::erase(server.layers, this);
   wlr_scene_node_destroy(&node->node);
 }
@@ -107,7 +107,6 @@ void SceneLayer::setVisible(bool visible) {
   if (visible) {
     damage(SkIRect::MakeSize(bounds_.size()));
   } else {
-    server.cancelTouches(this);
     server.scheduleFrame();
   }
 }
@@ -130,9 +129,10 @@ void SceneLayer::requestFrame() {
 // The server.
 
 Compositor::Impl::Impl(foundation::MainLoop& mainLoop, CompositorDelegate& owner)
-    : loop(mainLoop), delegate(owner) {}
+    : loop(mainLoop), delegate_(owner) {}
 
-foundation::Result<void> Compositor::Impl::initialize(Options options) {
+foundation::Result<void> Compositor::Impl::initialize(Options given) {
+  options = std::move(given);
   scale = options.scale;
   // A client that closes its end of a pipe must not end the compositor.
   std::signal(SIGPIPE, SIG_IGN);
@@ -161,6 +161,10 @@ foundation::Result<void> Compositor::Impl::initialize(Options options) {
   }
   layerRenderer = std::move(painting).value();
 
+  // Before any client connects, so that the filter covers every global.
+  channel = std::make_unique<InterfaceChannel>(loop, display, *this, options.interface,
+                                               options.testHooks);
+
   waylandCompositor = wlr_compositor_create(display, 6, renderer);
   wlr_subcompositor_create(display);
   wlr_data_device_manager_create(display);
@@ -169,7 +173,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options options) {
   wlr_fractional_scale_manager_v1_create(display, 1);
   wlr_presentation_create(display, backend);
   // Screen capture only for tests: any client could read the screen with it.
-  if (g_getenv("VEYRUNE_SCREENCOPY")) {
+  if (options.testHooks) {
     wlr_screencopy_manager_v1_create(display);
   }
 
@@ -178,20 +182,43 @@ foundation::Result<void> Compositor::Impl::initialize(Options options) {
   sceneLayout = wlr_scene_attach_output_layout(scene, outputLayout);
   // Clients learn the logical size of the output from this.
   wlr_xdg_output_manager_v1_create(display, outputLayout);
-  bands[static_cast<std::size_t>(Band::Screen)] = wlr_scene_tree_create(&scene->tree);
-  applications = wlr_scene_tree_create(&scene->tree);
-  for (const Band band : {Band::Bars, Band::Overlay, Band::Keyboard}) {
-    bands[static_cast<std::size_t>(band)] = wlr_scene_tree_create(&scene->tree);
+  for (wlr_scene_tree** tree : {&backgroundTree, &bottomTree, &applications_, &stageTree, &topTree,
+                                &overlayTree, &keyboardTree, &lockTree}) {
+    *tree = wlr_scene_tree_create(&scene->tree);
   }
-  wlr_scene_node_set_enabled(&applications->node, false);
+  constexpr float kBlack[4] = {0, 0, 0, 1};
+  lockBackstop = wlr_scene_rect_create(lockTree, 0, 0, kBlack);
+  wlr_scene_node_set_enabled(&lockBackstop->node, false);
+  wlr_scene_node_set_enabled(&applications_->node, false);
 
   listeners.newOutput.connect(backend->events.new_output,
                               [this](void* data) { addOutput(static_cast<wlr_output*>(data)); });
+  initializeLayers();
+  initializeLock();
   initializeWindows();
   initializeSeat();
+  inputMethod = std::make_unique<InputMethodRelay>(
+      display, seat, [this](wlr_input_device* device) { addInput(device); });
   if (options.x11) {
     initializeX11();
   }
+
+  stage = std::make_unique<Stage>(Stage::Source{
+      .window = [this](SkCanvas& canvas, std::uint64_t id, const SkRect& rect,
+                       float alpha) { drawWindow(canvas, id, rect, alpha); },
+      .icon =
+          [this](const std::string& appId) {
+            const Application* known = application(appId);
+            return known ? known->icon : sk_sp<SkImage>();
+          },
+      .snapshot =
+          [this](SkISize pixels, const std::function<void(SkCanvas&)>& draw) {
+            return layerRenderer->snapshot(pixels, draw);
+          },
+  });
+  stage->setOutputScale(scale);
+  stageLayer = std::make_unique<SceneLayer>(*this, stageTree, *stage);
+  stage->attach(*stageLayer);
 
   const char* name = wl_display_add_socket_auto(display);
   if (!name) {
@@ -211,6 +238,11 @@ foundation::Result<void> Compositor::Impl::start() {
   if (!wlr_backend_start(backend)) {
     return foundation::Error{"compositor", "cannot start the backend"};
   }
+  std::vector<std::string> environment = {"WAYLAND_DISPLAY=" + socket};
+  if (xwayland && xwayland->display_name) {
+    environment.push_back(std::string("DISPLAY=") + xwayland->display_name);
+  }
+  channel->start(std::move(environment));
   return {};
 }
 
@@ -219,24 +251,20 @@ void Compositor::Impl::addOutput(wlr_output* added) {
     g_warning("compositor: cannot render to %s", added->name);
     return;
   }
-  wlr_output_state state;
-  wlr_output_state_init(&state);
   // A phone has one display; others stay off.
-  const bool use = !output;
-  wlr_output_state_set_enabled(&state, use);
-  if (use) {
-    if (wlr_output_mode* mode = wlr_output_preferred_mode(added)) {
-      wlr_output_state_set_mode(&state, mode);
-    } else {
-      wlr_output_state_set_custom_mode(&state, 1080, 2400, 60000);
-    }
-    wlr_output_state_set_scale(&state, scale);
-  }
-  const bool committed = wlr_output_commit_state(added, &state);
-  wlr_output_state_finish(&state);
-  if (!use || !committed) {
+  if (output) {
+    wlr_output_state state;
+    wlr_output_state_init(&state);
+    wlr_output_state_set_enabled(&state, false);
+    wlr_output_commit_state(added, &state);
+    wlr_output_state_finish(&state);
     return;
   }
+  const wlr_output_mode* mode = wlr_output_preferred_mode(added);
+  const int width = mode ? mode->width : 1080;
+  const int height = mode ? mode->height : 2400;
+  size = {static_cast<int>(std::lround(static_cast<float>(width) / scale)),
+          static_cast<int>(std::lround(static_cast<float>(height) / scale))};
   output = std::make_unique<OutputState>();
   output->output = added;
   wlr_output_layout_output* placed = wlr_output_layout_add_auto(outputLayout, added);
@@ -247,25 +275,85 @@ void Compositor::Impl::addOutput(wlr_output* added) {
     const auto* event = static_cast<wlr_output_event_request_state*>(data);
     wlr_output_commit_state(event->output, event->state);
   });
+  output->present.connect(added->events.present, [this](void* data) {
+    const auto* event = static_cast<const wlr_output_event_present*>(data);
+    if (event->presented) {
+      presented(event->commit_seq);
+    }
+  });
   output->destroy.connect(added->events.destroy, [this](void*) { output.reset(); });
   wlr_cursor_set_xcursor(cursor, cursorImages, "default");
   wlr_cursor_unset_image(cursor);
-  delegate.outputChanged(logicalSize(), scale);
+  wlr_scene_rect_set_size(lockBackstop, size.width(), size.height());
+  stageLayer->setBounds(SkIRect::MakeSize(size));
+  arrangeLayers();
+  // The frame on the display, such as the login screen's, stays until the
+  // interface has drawn.
+  enablePending = true;
+  enableDeadline = loop.after(kFirstFrameWait, [this] {
+    enableDeadline.reset();
+    g_warning("compositor: the interface has not drawn yet");
+    enableOutput();
+  });
 }
 
-SkISize Compositor::Impl::logicalSize() const {
-  if (!output) {
-    return SkISize::MakeEmpty();
+void Compositor::Impl::enableOutput() {
+  if (!output || !displayOn) {
+    return;
   }
-  int width = 0;
-  int height = 0;
-  wlr_output_effective_resolution(output->output, &width, &height);
-  return {width, height};
+  enablePending = false;
+  enableDeadline.reset();
+  wlr_output_state state;
+  wlr_output_state_init(&state);
+  wlr_output_state_set_enabled(&state, true);
+  if (wlr_output_mode* mode = output->output->current_mode
+                                  ? output->output->current_mode
+                                  : wlr_output_preferred_mode(output->output)) {
+    wlr_output_state_set_mode(&state, mode);
+  } else {
+    wlr_output_state_set_custom_mode(&state, 1080, 2400, 60000);
+  }
+  wlr_output_state_set_scale(&state, scale);
+  for (SceneLayer* layer : layers) {
+    if (layer->visible() && !layer->dirty.isEmpty()) {
+      renderLayer(*layer);
+    }
+  }
+  wlr_swapchain* swapchain = nullptr;
+  if (wlr_output_configure_primary_swapchain(output->output, &state, &swapchain)) {
+    wlr_scene_output_state_options built{};
+    built.swapchain = swapchain;
+    if (!wlr_scene_output_build_state(output->sceneOutput, &state, &built)) {
+      g_warning("compositor: cannot draw the first frame");
+    }
+  }
+  if (!wlr_output_commit_state(output->output, &state)) {
+    g_warning("compositor: cannot turn %s on", output->output->name);
+  }
+  wlr_output_state_finish(&state);
+  wlr_swapchain_destroy(swapchain);
+  scheduleFrame();
+}
+
+void Compositor::Impl::preferScale(wlr_surface* surface) const {
+  wlr_fractional_scale_v1_notify_scale(surface, static_cast<double>(scale));
+  wlr_surface_set_preferred_buffer_scale(surface, static_cast<int>(std::ceil(scale)));
 }
 
 void Compositor::Impl::scheduleFrame() {
-  if (output && displayOn) {
+  if (output && displayOn && !enablePending) {
     wlr_output_schedule_frame(output->output);
+  }
+}
+
+void Compositor::Impl::presented(std::uint32_t commit) {
+  if (lockPending && commit > lockSequence) {
+    lockPending = false;
+    delegate_.lockPresented();
+  }
+  if (locked && sessionLock && !sessionLock->announced && lockSurface()) {
+    sessionLock->announced = true;
+    wlr_session_lock_v1_send_locked(sessionLock->handle);
   }
 }
 
@@ -287,35 +375,25 @@ void Compositor::Impl::renderLayer(SceneLayer& layer) {
     layer.content().paint(canvas);
   });
   if (!buffer) {
+    g_warning("compositor: no buffer to draw into");
     return;
   }
-  const SkIRect changed = layer.dirty.getBounds();
   layer.dirty.setEmpty();
-  pixman_region32_t region;
-  const float x = static_cast<float>(pixels.width()) / static_cast<float>(bounds.width());
-  const float y = static_cast<float>(pixels.height()) / static_cast<float>(bounds.height());
-  const int left = static_cast<int>(std::floor(static_cast<float>(changed.left()) * x));
-  const int top = static_cast<int>(std::floor(static_cast<float>(changed.top()) * y));
-  const int right = static_cast<int>(std::ceil(static_cast<float>(changed.right()) * x));
-  const int bottom = static_cast<int>(std::ceil(static_cast<float>(changed.bottom()) * y));
-  pixman_region32_init_rect(&region, left, top, static_cast<unsigned>(std::max(right - left, 0)),
-                            static_cast<unsigned>(std::max(bottom - top, 0)));
-  wlr_scene_buffer_set_buffer_with_damage(layer.node, buffer, &region);
-  pixman_region32_fini(&region);
+  wlr_scene_buffer_set_buffer_with_damage(layer.node, buffer, nullptr);
   wlr_buffer_unlock(buffer);
 }
 
 void Compositor::Impl::renderFrame() {
-  if (!output || !displayOn) {
+  if (!output || !displayOn || enablePending) {
     return;
   }
-  const auto now = std::chrono::steady_clock::now();
+  const auto time = std::chrono::steady_clock::now();
   // Over a copy, as content may show and hide layers while it advances.
   const std::vector<SceneLayer*> current = layers;
   for (SceneLayer* layer : current) {
     if (std::find(layers.begin(), layers.end(), layer) != layers.end() && layer->visible() &&
         std::exchange(layer->frameRequested, false)) {
-      layer->content().frame(now);
+      layer->content().frame(time);
     }
   }
   bool painted = false;
@@ -330,10 +408,23 @@ void Compositor::Impl::renderFrame() {
     }
     animating = animating || layer->frameRequested;
   }
-  wlr_scene_output_commit(output->sceneOutput, nullptr);
-  timespec time{};
-  clock_gettime(CLOCK_MONOTONIC, &time);
-  wlr_scene_output_send_frame_done(output->sceneOutput, &time);
+  if (!wlr_scene_output_commit(output->sceneOutput, nullptr)) {
+    g_warning("compositor: cannot show a frame");
+  }
+  timespec done{};
+  clock_gettime(CLOCK_MONOTONIC, &done);
+  wlr_scene_output_send_frame_done(output->sceneOutput, &done);
+  // Windows that are not yet shown, and the one in a transition, keep drawing.
+  for (const auto& window : toplevels) {
+    if (window->mapped && (!window->revealed || (window->id == active && stage->has(window->id)))) {
+      wlr_surface_for_each_surface(
+          window->surface(),
+          [](wlr_surface* surface, int, int, void* data) {
+            wlr_surface_send_frame_done(surface, static_cast<const timespec*>(data));
+          },
+          &done);
+    }
+  }
   // An animation that changed nothing yet gets no page flip to continue from, and
   // asking for a frame at once would spin.
   if (animating && !painted) {
@@ -341,7 +432,71 @@ void Compositor::Impl::renderFrame() {
   }
 }
 
+sk_sp<SkImage> Compositor::Impl::readIcon(wlr_buffer* buffer) {
+  void* data = nullptr;
+  std::uint32_t format = 0;
+  std::size_t stride = 0;
+  if (buffer->width > kLargestIcon || buffer->height > kLargestIcon ||
+      !wlr_buffer_begin_data_ptr_access(buffer, WLR_BUFFER_DATA_PTR_ACCESS_READ, &data, &format,
+                                        &stride)) {
+    return nullptr;
+  }
+  sk_sp<SkImage> image;
+  if (format == DRM_FORMAT_ARGB8888) {
+    const SkPixmap pixels(SkImageInfo::Make(buffer->width, buffer->height, kBGRA_8888_SkColorType,
+                                            kPremul_SkAlphaType),
+                          data, stride);
+    image = SkImages::RasterFromPixmapCopy(pixels);
+  }
+  wlr_buffer_end_data_ptr_access(buffer);
+  return image;
+}
+
+void Compositor::Impl::interfaceBound() {
+  channel->sendMode(options.mode, options.user);
+  channel->sendLocked(locked);
+  channel->sendDisplay(displayOn);
+  channel->sendFront(static_cast<std::uint32_t>(front));
+  announced.clear();
+  windowsChanged();
+  channel->sendReady();
+}
+
+void Compositor::Impl::setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) {
+  if (appId.empty() || (applications.size() >= kMaxApplications && !applications.contains(appId))) {
+    return;
+  }
+  Application& known = applications[appId];
+  if (icon) {
+    known.icon = readIcon(icon);
+  }
+  known.tile = tile;
+  if (!stage->empty()) {
+    stage->repaint();
+  }
+}
+
+void Compositor::Impl::setSplashColor(std::uint32_t argb) { stage->setSplashColor(argb); }
+
+void Compositor::Impl::setRecentsArea(SkIRect area) {
+  recentsArea = area;
+  if (front == Front::Recents) {
+    layoutRecents(foundation::Curve::spring(0.3F, 1.0F));
+  }
+}
+
+void Compositor::Impl::submitPassword(std::string user, foundation::UniqueFd password) {
+  delegate_.passwordSubmitted(std::move(user), std::move(password));
+}
+
+void Compositor::Impl::completeSetup(std::string user, foundation::UniqueFd password) {
+  delegate_.setupCompleted(std::move(user), std::move(password));
+}
+
+void Compositor::Impl::interfaceEnded() { delegate_.interfaceFailed(); }
+
 Compositor::Impl::~Impl() {
+  stopping = true;
   if (source) {
     g_source_destroy(source);
     g_source_unref(source);
@@ -350,25 +505,45 @@ Compositor::Impl::~Impl() {
   if (xwayland) {
     wlr_xwayland_destroy(xwayland);
   }
+  // With the channel and the stage still there: unmapping windows tell both.
   if (display) {
     wl_display_destroy_clients(display);
   }
+  channel.reset();
   popups.clear();
   toplevels.clear();
-  inputs.clear();
-  inhibitorEnds.clear();
-  for (Listener* listener :
-       {&listeners.newOutput,     &listeners.newInput,      &listeners.newToplevel,
-        &listeners.newPopup,      &listeners.newDecoration, &listeners.activate,
-        &listeners.newInhibitor,  &listeners.cursorMotion,  &listeners.cursorMotionAbsolute,
-        &listeners.cursorButton,  &listeners.cursorAxis,    &listeners.cursorFrame,
-        &listeners.touchDown,     &listeners.touchUp,       &listeners.touchMotion,
-        &listeners.touchCancel,   &listeners.touchFrame,    &listeners.setSelection,
-        &listeners.keyboardFocus, &listeners.newTextInput}) {
+  inhibitors.clear();
+  layerSurfaces.clear();
+  sessionLock.reset();
+  inputMethod.reset();
+  for (Listener* listener : {&listeners.newOutput,
+                             &listeners.newInput,
+                             &listeners.newToplevel,
+                             &listeners.newPopup,
+                             &listeners.newLayerSurface,
+                             &listeners.newLock,
+                             &listeners.newDecoration,
+                             &listeners.activate,
+                             &listeners.newInhibitor,
+                             &listeners.cursorMotion,
+                             &listeners.cursorMotionAbsolute,
+                             &listeners.cursorButton,
+                             &listeners.cursorAxis,
+                             &listeners.cursorFrame,
+                             &listeners.touchDown,
+                             &listeners.touchUp,
+                             &listeners.touchMotion,
+                             &listeners.touchCancel,
+                             &listeners.touchFrame,
+                             &listeners.setSelection}) {
     listener->disconnect();
   }
   keyboards.clear();
-  virtualKeyboard.reset();
+  systemKeyboard.reset();
+  // The stage's layer before the stage, and both before the renderer.
+  stageLayer.reset();
+  stage.reset();
+  applications.clear();
   output.reset();
   layerRenderer.reset();
   if (scene) {
@@ -404,7 +579,7 @@ foundation::Result<std::unique_ptr<Compositor>> Compositor::create(foundation::M
                                                                    CompositorDelegate& delegate,
                                                                    Options options) {
   auto impl = std::make_unique<Impl>(loop, delegate);
-  if (auto ready = impl->initialize(options); !ready) {
+  if (auto ready = impl->initialize(std::move(options)); !ready) {
     return ready.error();
   }
   return std::unique_ptr<Compositor>(new Compositor(std::move(impl)));
@@ -418,174 +593,140 @@ std::string Compositor::x11Display() const {
   return impl_->xwayland && impl_->xwayland->display_name ? impl_->xwayland->display_name : "";
 }
 
-std::unique_ptr<Layer> Compositor::createLayer(Band band, Content& content) {
-  return std::make_unique<SceneLayer>(*impl_, impl_->bands[static_cast<std::size_t>(band)],
-                                      content);
-}
-
 void Compositor::setDisplayOn(bool on) {
-  if (!impl_->output || impl_->displayOn == on) {
-    impl_->displayOn = on;
+  if (impl_->displayOn == on) {
     return;
   }
   impl_->displayOn = on;
-  if (!on) {
-    impl_->cancelTouches(nullptr);
+  impl_->channel->sendDisplay(on);
+  if (!impl_->output) {
+    return;
   }
-  wlr_output_state state;
-  wlr_output_state_init(&state);
-  wlr_output_state_set_enabled(&state, on);
-  if (on) {
-    wlr_output* output = impl_->output->output;
-    if (wlr_output_mode* mode =
-            output->current_mode ? output->current_mode : wlr_output_preferred_mode(output)) {
-      wlr_output_state_set_mode(&state, mode);
-    }
-  }
-  wlr_output_commit_state(impl_->output->output, &state);
-  wlr_output_state_finish(&state);
   if (on) {
     for (SceneLayer* layer : impl_->layers) {
       layer->damage(SkIRect::MakeSize(layer->bounds().size()));
     }
-    impl_->scheduleFrame();
+    impl_->enableOutput();
+    return;
+  }
+  impl_->cancelTouches();
+  wlr_output_state state;
+  wlr_output_state_init(&state);
+  wlr_output_state_set_enabled(&state, false);
+  if (!wlr_output_commit_state(impl_->output->output, &state)) {
+    g_warning("compositor: cannot turn the display off");
+  }
+  wlr_output_state_finish(&state);
+  if (impl_->lockPending) {
+    impl_->lockPending = false;
+    impl_->delegate_.lockPresented();
   }
 }
 
 bool Compositor::displayOn() const { return impl_->displayOn; }
 
-void Compositor::setLocked(bool locked) {
-  if (locked == impl_->locked) {
+void Compositor::setLocked(bool locked) { impl_->setLocked(locked); }
+
+void Compositor::setAuthentication(bool busy, const std::string& message) {
+  impl_->channel->sendAuthentication(busy, message);
+}
+
+void Compositor::showMessage(const std::string& message) { impl_->channel->sendMessage(message); }
+
+void Compositor::showPowerMenu() { impl_->channel->sendPowerMenu(); }
+
+void Compositor::volumeKey(int direction) { impl_->channel->sendVolumeKey(direction); }
+
+void Compositor::setMode(SessionMode mode) {
+  impl_->options.mode = mode;
+  impl_->channel->sendMode(mode, impl_->options.user);
+}
+
+bool Compositor::idleInhibited() const {
+  if (impl_->locked || impl_->front != Front::Application) {
+    return false;
+  }
+  // Only windows that are in front may keep the display awake.
+  const Toplevel* current = impl_->find(impl_->active);
+  return current &&
+         std::any_of(
+             impl_->inhibitors.begin(), impl_->inhibitors.end(), [current](const auto& each) {
+               return each.first->surface &&
+                      wlr_surface_get_root_surface(each.first->surface) == current->surface();
+             });
+}
+
+void Compositor::closeApplications(std::function<void()> done) {
+  Impl& server = *impl_;
+  server.closed = std::move(done);
+  for (const auto& window : server.toplevels) {
+    if (window->mapped && !window->unmanaged()) {
+      if (window->x11) {
+        wlr_xwayland_surface_close(window->x11);
+      } else {
+        wlr_xdg_toplevel_send_close(window->handle);
+      }
+    }
+  }
+  server.closeDeadline = server.loop.after(kCloseWaitAtExit, [&server] {
+    if (const auto callback = std::exchange(server.closed, nullptr)) {
+      callback();
+    }
+  });
+  server.windowsChanged();
+}
+
+void Compositor::control(const std::string& line) {
+  Impl& server = *impl_;
+  if (!server.options.testHooks) {
     return;
   }
-  impl_->locked = locked;
-  impl_->cancelTouches(nullptr);
-  impl_->updateWindowVisibility();
-}
-
-void Compositor::setWindowArea(const SkIRect& area) {
-  if (area != impl_->windowArea) {
-    impl_->windowArea = area;
-    impl_->placeAll();
-  }
-}
-
-void Compositor::setWindowsVisible(bool visible) {
-  if (visible != impl_->windowsVisible) {
-    impl_->windowsVisible = visible;
-    impl_->updateWindowVisibility();
-  }
-}
-
-void Compositor::setWindowTransition(float offset, float opacity) {
-  impl_->windowOffset = offset;
-  impl_->windowOpacity = opacity;
-  wlr_scene_node_set_position(&impl_->applications->node, 0, static_cast<int>(offset));
-  wlr_scene_node_for_each_buffer(
-      &impl_->applications->node,
-      [](wlr_scene_buffer* buffer, int, int, void* data) {
-        wlr_scene_buffer_set_opacity(buffer, *static_cast<float*>(data));
-      },
-      &impl_->windowOpacity);
-  impl_->scheduleFrame();
-}
-
-void Compositor::setClipboard(std::string text) {
-  struct TextSource {
-    wlr_data_source base{};
-    std::string text;
-  };
-  static const wlr_data_source_impl kSource = {
-      .send =
-          [](wlr_data_source* source, const char*, std::int32_t fd) {
-            std::string copy = reinterpret_cast<TextSource*>(source)->text;
-            // On a thread of its own: a client that does not read must not stall
-            // the compositor.
-            std::thread([copy = std::move(copy), fd] {
-              std::size_t done = 0;
-              while (done < copy.size()) {
-                const ssize_t written = write(fd, copy.data() + done, copy.size() - done);
-                if (written <= 0) {
-                  break;
-                }
-                done += static_cast<std::size_t>(written);
-              }
-              ::close(fd);
-            }).detach();
-          },
-      .accept = nullptr,
-      .destroy = [](wlr_data_source* source) { delete reinterpret_cast<TextSource*>(source); },
-      .dnd_drop = nullptr,
-      .dnd_finish = nullptr,
-      .dnd_action = nullptr,
-  };
-  auto* source = new TextSource;
-  source->text = std::move(text);
-  wlr_data_source_init(&source->base, &kSource);
-  for (const char* type : {"text/plain;charset=utf-8", "text/plain", "UTF8_STRING"}) {
-    auto** slot = static_cast<char**>(wl_array_add(&source->base.mime_types, sizeof(char*)));
-    if (slot) {
-      *slot = strdup(type);
-    }
-  }
-  wlr_seat_set_selection(impl_->seat, &source->base, wl_display_next_serial(impl_->display));
-}
-
-bool Compositor::idleInhibited() const { return impl_->inhibitors > 0; }
-
-bool Compositor::textInputWanted() const { return impl_->textWanted && !impl_->locked; }
-
-void Compositor::type(const KeyEvent& event) { impl_->type(event); }
-
-std::vector<Window> Compositor::windows() const {
-  std::vector<Window> result;
-  const Toplevel* active = impl_->activeToplevel();
-  for (const auto& toplevel : impl_->toplevels) {
-    if (toplevel->mapped && !toplevel->unmanaged()) {
-      const char* title = toplevel->title();
-      const char* appId = toplevel->appId();
-      result.push_back(
-          {toplevel->id, title ? title : "", appId ? appId : "", toplevel.get() == active});
-    }
-  }
-  return result;
-}
-
-void Compositor::activate(std::uint64_t id) {
-  if (Toplevel* toplevel = impl_->find(id)) {
-    impl_->focusToplevel(toplevel);
-  }
-}
-
-void Compositor::close(std::uint64_t id) {
-  if (Toplevel* toplevel = impl_->find(id)) {
-    if (toplevel->x11) {
-      wlr_xwayland_surface_close(toplevel->x11);
+  std::istringstream words(line);
+  std::string command;
+  words >> command;
+  constexpr int kFinger = 9;
+  if (command == "tap" || command == "swipe" || command == "hold") {
+    double x = 0;
+    double y = 0;
+    double endX = 0;
+    double endY = 0;
+    words >> x >> y;
+    if (command == "tap") {
+      endX = x;
+      endY = y;
     } else {
-      wlr_xdg_toplevel_send_close(toplevel->handle);
+      words >> endX >> endY;
     }
-  }
-}
-
-void Compositor::injectTouch(const TouchEvent& event) {
-  const auto time = static_cast<std::uint32_t>(event.time.count());
-  const auto x = static_cast<double>(event.position.x());
-  const auto y = static_cast<double>(event.position.y());
-  switch (event.phase) {
-    case TouchPhase::Down:
-      if (impl_->delegate.userInput()) {
-        impl_->touchDown(event.id, x, y, time);
-      }
-      break;
-    case TouchPhase::Motion:
-      impl_->touchMotion(event.id, x, y, time);
-      break;
-    case TouchPhase::Up:
-      impl_->touchUp(event.id, time, false);
-      break;
-    case TouchPhase::Cancel:
-      impl_->touchUp(event.id, time, true);
-      break;
+    constexpr int kSteps = 8;
+    const auto time = static_cast<std::uint32_t>(now().count());
+    const std::uint32_t start = time - 16 * kSteps;
+    server.touchDown(kFinger, x, y, start);
+    for (int step = 1; command != "tap" && step <= kSteps; ++step) {
+      const double part = static_cast<double>(step) / kSteps;
+      server.touchMotion(kFinger, x + (endX - x) * part, y + (endY - y) * part,
+                         start + static_cast<std::uint32_t>(16 * step));
+    }
+    if (command == "hold") {
+      // The finger rests, then lifts.
+      server.scheduleHold();
+      server.testTimer = server.loop.after(std::chrono::milliseconds(600), [&server] {
+        server.touchUp(kFinger, static_cast<std::uint32_t>(now().count()), false);
+      });
+      return;
+    }
+    server.touchUp(kFinger, time, false);
+  } else if (command == "home") {
+    server.goHome(true);
+  } else if (command == "recents") {
+    server.showRecents();
+  } else if (command == "back") {
+    server.back();
+  } else if (command == "state") {
+    g_message("lock state: %s", server.locked ? "locked" : "unlocked");
+    g_message("front: %u windows: %zu", static_cast<unsigned>(server.front),
+              server.recentWindows().size());
+  } else {
+    server.channel->sendControl(line);
   }
 }
 

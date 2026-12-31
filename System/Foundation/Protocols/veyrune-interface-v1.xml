@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Copyright (c) 2026 Asaad Khan
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<protocol name="veyrune_interface_v1">
+  <interface name="veyrune_interface_v1" version="1">
+    <description summary="the compositor and its graphical interface">
+      The one trusted channel between Veyrune's compositor and its graphical
+      interface. Only the interface process that the compositor started sees this
+      global. The compositor owns the windows, gestures, window transitions and
+      the lock; the interface draws the system around them and asks for changes.
+
+      After binding, the compositor sends the whole state, ending with "ready".
+      The interface may restart at any time and receives the state again.
+    </description>
+
+    <enum name="mode">
+      <entry name="session" value="0"/>
+      <entry name="greeter" value="1"/>
+      <entry name="setup" value="2"/>
+    </enum>
+
+    <enum name="front">
+      <entry name="home" value="0"/>
+      <entry name="application" value="1"/>
+      <entry name="recents" value="2"/>
+    </enum>
+
+    <enum name="window_state" bitfield="true">
+      <entry name="active" value="1"/>
+      <entry name="minimized" value="2"/>
+    </enum>
+
+    <event name="mode">
+      <arg name="mode" type="uint" enum="mode"/>
+      <arg name="user" type="string" summary="the account that the lock screen signs in"/>
+    </event>
+
+    <event name="locked">
+      <description summary="the lock state">
+        While locked the interface holds an ext_session_lock and shows the lock
+        screen. When the value returns to 0 the authentication succeeded: the
+        interface plays its unlock transition and then ends its lock.
+      </description>
+      <arg name="locked" type="uint"/>
+    </event>
+
+    <event name="display">
+      <description summary="the display turned on or off">
+        When it turns off, the lock screen forgets what was typed.
+      </description>
+      <arg name="on" type="uint"/>
+    </event>
+
+    <event name="authentication">
+      <arg name="busy" type="uint"/>
+      <arg name="message" type="string" summary="why the last attempt failed, or empty"/>
+    </event>
+
+    <event name="window">
+      <description summary="a window appeared or changed">
+        Sent in most recently used order, the most recent last, after "ready" and
+        after each change.
+      </description>
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="title" type="string"/>
+      <arg name="state" type="uint" enum="window_state"/>
+    </event>
+
+    <event name="window_closed">
+      <arg name="id" type="uint"/>
+    </event>
+
+    <event name="front">
+      <arg name="front" type="uint" enum="front"/>
+    </event>
+
+    <event name="token">
+      <description summary="the reply to get_token"/>
+      <arg name="serial" type="uint"/>
+      <arg name="token" type="string"/>
+    </event>
+
+    <event name="launch_failed">
+      <description summary="a launch showed no window in time"/>
+      <arg name="app_id" type="string"/>
+    </event>
+
+    <event name="volume_key">
+      <arg name="direction" type="int" summary="1 to raise, -1 to lower"/>
+    </event>
+
+    <event name="power_menu"/>
+
+    <event name="back">
+      <description summary="the back gesture over the interface"/>
+    </event>
+
+    <event name="message">
+      <arg name="text" type="string"/>
+    </event>
+
+    <event name="control">
+      <description summary="a line of the test control, in test builds of the system"/>
+      <arg name="line" type="string"/>
+    </event>
+
+    <event name="ready">
+      <description summary="the state sent on bind is complete"/>
+    </event>
+
+    <request name="activate">
+      <description summary="bring a window to the front"/>
+      <arg name="id" type="uint"/>
+    </request>
+
+    <request name="close">
+      <arg name="id" type="uint"/>
+    </request>
+
+    <request name="close_all"/>
+
+    <request name="home">
+      <description summary="minimize the current window and show home"/>
+    </request>
+
+    <request name="get_token">
+      <description summary="an activation token for a launch">
+        Also begins the launch transition: until a window of the application
+        appears, or the launch times out, its splash grows from the origin.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="startup_class" type="string"/>
+    </request>
+
+    <request name="launch_failed">
+      <description summary="the program could not be started"/>
+      <arg name="app_id" type="string"/>
+    </request>
+
+    <request name="set_application">
+      <description summary="what the compositor draws for an application">
+        The icon, as an ARGB8888 shared memory buffer, for the splash and the
+        recents cards; and where its tile on home is, in logical output
+        coordinates, for launch and return transitions. A zero size means that
+        no tile is shown.
+      </description>
+      <arg name="app_id" type="string"/>
+      <arg name="icon" type="object" interface="wl_buffer" allow-null="true"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="set_theme">
+      <arg name="splash_color" type="uint" summary="ARGB"/>
+    </request>
+
+    <request name="set_recents_area">
+      <description summary="where recents cards go, in logical output coordinates"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="submit_password">
+      <description summary="check a password">
+        The password is read from the descriptor to its end; the compositor
+        closes it.
+      </description>
+      <arg name="user" type="string"/>
+      <arg name="password" type="fd"/>
+    </request>
+
+    <request name="complete_setup">
+      <description summary="first run setup created an account">
+        Signs in with it, as submit_password does.
+      </description>
+      <arg name="user" type="string"/>
+      <arg name="password" type="fd"/>
+    </request>
+
+    <request name="lock"/>
+    <request name="suspend"/>
+    <request name="restart"/>
+    <request name="power_off"/>
+    <request name="log_out"/>
+
+    <request name="drawn">
+      <description summary="the first screen is drawn">
+        Sent once, after the interface committed the first frame of what it shows.
+        The compositor turns the display to the new content only then, so that the
+        previous frame stays until there is something to replace it.
+      </description>
+    </request>
+  </interface>
+</protocol>

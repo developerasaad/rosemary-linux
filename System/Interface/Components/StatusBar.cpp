@@ -124,10 +124,20 @@ void StatusBar::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) c
 }
 
 toolkit::EventResult StatusBar::handle(const toolkit::TouchEvent& event) {
-  const bool tap = tap_.handle(event);
-  if (tap && opened_) {
-    const auto opened = opened_;
-    opened();
+  using State = toolkit::DragRecognizer::State;
+  const State before = drag_.state();
+  const State state = drag_.handle(event);
+  if (state == State::Dragging) {
+    if (before != State::Dragging && pull_.begin) {
+      pull_.begin();
+    }
+    if (pull_.move) {
+      pull_.move(drag_.translation());
+    }
+    return toolkit::EventResult::Captured;
+  }
+  if (before == State::Dragging && pull_.end) {
+    pull_.end(state == State::Finished ? drag_.velocity() : 0);
   }
   return toolkit::EventResult::Handled;
 }

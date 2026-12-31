@@ -28,8 +28,42 @@ constexpr float kCorner = 24;
 // The part of the display the drawer covers: the controls, and the notifications below
 // them. The rest dismisses it on a tap.
 constexpr float kCoverage = 0.9F;
+// A release faster than this moves a stage on, in logical pixels a second.
+constexpr float kFling = 500;
+// The tiles' grid and its top, where a drag moves the shade rather than scrolls.
+constexpr float kDragTop = 260;
 
 }  // namespace
+
+// Shows the top part of its one child: as much of it as the shade is pulled to
+// reveal.
+class Reveal final : public toolkit::View {
+ public:
+  void setFraction(float fraction) {
+    setVisible(fraction > 0);
+    setOpacity(fraction);
+    if (fraction != fraction_) {
+      fraction_ = fraction;
+      requestLayout();
+    }
+  }
+  bool clipsChildren() const override { return true; }
+
+ protected:
+  SkSize onMeasure(const toolkit::Constraints& constraints,
+                   const toolkit::Appearance& appearance) override {
+    const SkSize full = children().front()->measure({constraints.maxWidth}, appearance);
+    height_ = full.height();
+    return {full.width(), height_ * fraction_};
+  }
+  void layoutChildren(const toolkit::Appearance& appearance) override {
+    children().front()->arrange(SkRect::MakeWH(size().width(), height_), appearance);
+  }
+
+ private:
+  float fraction_ = 0;
+  float height_ = 0;
+};
 
 QuickSettings::QuickSettings(Context& context, Actions actions,
                              std::unique_ptr<toolkit::View> notifications)
@@ -57,10 +91,6 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
     const auto power = actions_.power;
     power();
   });
-  header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Close").setOnClick([this] {
-    const auto close = actions_.close;
-    close();
-  });
 
   auto& scroll = column.emplace<toolkit::ScrollView>();
   scroll.setFlex(1);
@@ -85,14 +115,16 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
     context_.preferences.set(state);
   });
 
-  brightness_ = &content.emplace<toolkit::Slider>("Brightness");
+  reveal_ = &content.emplace<Reveal>();
+  sliders_ = &reveal_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 10.0F);
+  brightness_ = &sliders_->emplace<toolkit::Slider>("Brightness");
   brightness_->setOnChange([this](float value) {
     const int percent =
         std::max(services::kMinimumBrightnessPercent, static_cast<int>(std::lround(value * 100)));
     context_.backlight.setBrightness(percent, context_.report("Brightness"));
   });
   brightness_->setOnRelease([this] { refresh(); });
-  volume_ = &content.emplace<toolkit::Slider>("Volume");
+  volume_ = &sliders_->emplace<toolkit::Slider>("Volume");
   volume_->setOnChange([this](float value) {
     context_.audio.setVolume(static_cast<double>(value), context_.report("Volume"));
   });
@@ -107,14 +139,116 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
   subscriptions_.push_back(context_.audio.changed().connect(changed));
   subscriptions_.push_back(context_.backlight.changed().connect(changed));
   subscriptions_.push_back(context_.preferences.changed().connect(changed));
+  setVisible(false);
 }
 
-void QuickSettings::reset(bool locked) {
+void QuickSettings::setLocked(bool locked) {
   restricted_ = locked;
   settingsButton_->setVisible(!locked);
   lockButton_->setVisible(!locked);
   notifications_->setVisible(!locked);
   refresh();
+}
+
+void QuickSettings::settle(float stage, bool animated) {
+  const bool wasOpen = open();
+  if (stage > kClosed) {
+    appear();
+  }
+  if (animated) {
+    progress_.to(stage, appearance().motion.standard);
+    if (progress_.running()) {
+      animate();
+    }
+  } else {
+    progress_.set(stage);
+  }
+  apply();
+  vanishIfClosed();
+  if (open() != wasOpen) {
+    notify();
+  }
+}
+
+void QuickSettings::beginPull() {
+  pullStart_ = progress_.value();
+  progress_.set(pullStart_);
+  appear();
+}
+
+void QuickSettings::appear() {
+  if (visible()) {
+    return;
+  }
+  setVisible(true);
+  refresh();
+  apply();
+  notify();
+}
+
+void QuickSettings::vanishIfClosed() {
+  if (visible() && !progress_.running() && progress_.value() <= kClosed) {
+    setVisible(false);
+    notify();
+  }
+}
+
+void QuickSettings::notify() {
+  if (changed_) {
+    const auto changed = changed_;
+    changed();
+  }
+}
+
+void QuickSettings::pull(float translation) {
+  pulled_ = translation;
+  // A sheet that just appeared has no size yet: applied once it has one.
+  if (!size().isEmpty()) {
+    progress_.set(valueFor(translation));
+    apply();
+  }
+}
+
+float QuickSettings::valueFor(float translation) const {
+  // The first stage follows the finger one to one; the second reveals the rest.
+  const float first = std::max(size().height() * kCoverage, 1.0F);
+  const float second = std::max(slidersHeight_ * 2, 1.0F);
+  const float position =
+      (pullStart_ <= kShade ? pullStart_ * first : first + (pullStart_ - kShade) * second) +
+      translation;
+  const float value = position <= first ? position / first : kShade + (position - first) / second;
+  return std::clamp(value, kClosed, kExpanded);
+}
+
+void QuickSettings::endPull(float velocity) {
+  pulled_.reset();
+  const float value = progress_.value();
+  if (velocity > kFling) {
+    settle(value < kShade ? kShade : kExpanded);
+  } else if (velocity < -kFling) {
+    settle(kClosed);
+  } else {
+    settle(std::round(std::clamp(value, kClosed, kExpanded)));
+  }
+}
+
+bool QuickSettings::onFrame(toolkit::Time now) {
+  if (!progress_.running()) {
+    return false;
+  }
+  const bool running = progress_.advance(now);
+  apply();
+  vanishIfClosed();
+  return running;
+}
+
+void QuickSettings::apply() {
+  const float value = progress_.value();
+  reveal_->setFraction(std::clamp(value - kShade, 0.0F, 1.0F));
+  const float height = size().height() * kCoverage + kCorner;
+  sheet_->setOffset({0, -(1 - std::clamp(value, 0.0F, 1.0F)) * height});
+  // The scrim follows the progress.
+  invalidate();
 }
 
 void QuickSettings::setDate(std::string date) { date_->setText(std::move(date)); }
@@ -203,23 +337,70 @@ void QuickSettings::refresh() {
 void QuickSettings::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   SkPaint paint;
   paint.setColor(appearance.color(toolkit::ColorRole::Scrim));
+  paint.setAlphaf(paint.getAlphaf() * std::clamp(progress_.value(), 0.0F, 1.0F));
   canvas.drawRect(localBounds(), paint);
 }
 
 toolkit::EventResult QuickSettings::handle(const toolkit::TouchEvent& event) {
-  if (tap_.handle(event) && !sheet_->bounds().contains(event.position.x(), event.position.y())) {
-    const auto close = actions_.close;
-    close();
+  const bool tap = tap_.handle(event);
+  if (tap && !sheet_->bounds().contains(event.position.x(), event.position.y())) {
+    settle(kClosed);
+    return toolkit::EventResult::Handled;
+  }
+  // A drag on the sheet's empty parts or on the scrim moves the shade.
+  if (event.phase == toolkit::TouchPhase::Down) {
+    drag_.reset();
+    drag_.handle(event);
+    return toolkit::EventResult::Handled;
+  }
+  if (!drag_.follows(event.id)) {
+    return toolkit::EventResult::Handled;
+  }
+  const bool dragging = drag_.state() == toolkit::DragRecognizer::State::Dragging;
+  const toolkit::DragRecognizer::State state = drag_.handle(event);
+  if (state == toolkit::DragRecognizer::State::Dragging) {
+    if (!dragging) {
+      beginPull();
+    }
+    pull(drag_.translation());
+    return toolkit::EventResult::Captured;
+  }
+  if (state == toolkit::DragRecognizer::State::Finished) {
+    endPull(drag_.velocity());
   }
   return toolkit::EventResult::Handled;
+}
+
+bool QuickSettings::intercept(const toolkit::TouchEvent& event) {
+  if (event.phase == toolkit::TouchPhase::Down) {
+    drag_.reset();
+    drag_.handle(event);
+    return false;
+  }
+  // Drags that start on the tiles move the shade; those lower down scroll the
+  // notifications.
+  if (!drag_.follows(event.id) || event.position.y() > kDragTop) {
+    return false;
+  }
+  if (drag_.handle(event) != toolkit::DragRecognizer::State::Dragging) {
+    return false;
+  }
+  beginPull();
+  pull(drag_.translation());
+  return true;
 }
 
 void QuickSettings::layoutChildren(const toolkit::Appearance& appearance) {
   // The drawer spans the display's width and hangs from its top edge.
   const float width = size().width();
   const float height = size().height() * kCoverage;
+  slidersHeight_ = sliders_->measure({width}, appearance).height();
   sheet_->measure({width, height + kCorner}, appearance);
   sheet_->arrange(SkRect::MakeXYWH(0, -kCorner, width, height + kCorner), appearance);
+  if (pulled_) {
+    progress_.set(valueFor(*pulled_));
+  }
+  apply();
 }
 
 }  // namespace veyrune::interface

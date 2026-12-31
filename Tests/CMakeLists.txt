@@ -49,6 +49,11 @@ target_link_libraries(interface_tests
 gtest_discover_tests(interface_tests
   PROPERTIES TIMEOUT 60 ENVIRONMENT "VEYRUNE_GALLERY_DIR=${VEYRUNE_GALLERY_DIR}")
 
+# The compositor's gesture recognizers and recents geometry.
+veyrune_add_test(compositor_tests
+  Compositor/GesturesTest.cpp
+  LIBRARIES Veyrune::Compositor)
+
 # Authentication: the lock state machine and greetd's protocol.
 pkg_check_modules(JsonGlib REQUIRED IMPORTED_TARGET json-glib-1.0)
 veyrune_add_test(authentication_tests

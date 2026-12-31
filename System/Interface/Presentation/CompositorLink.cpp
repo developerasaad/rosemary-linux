@@ -1,0 +1,257 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+#include "Interface/Presentation/CompositorLink.h"
+
+#include <fcntl.h>
+#include <glib.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <wayland-client.h>
+
+#include <algorithm>
+#include <utility>
+
+#include "Foundation/UniqueFd.h"
+#include "include/core/SkImageInfo.h"
+#include "veyrune-interface-v1-client-protocol.h"
+
+namespace veyrune::interface {
+
+struct CompositorLink::Listener {
+  static CompositorLink* self(void* data) { return static_cast<CompositorLink*>(data); }
+
+  static void mode(void* data, veyrune_interface_v1*, std::uint32_t mode, const char* user) {
+    if (self(data)->events_.mode) {
+      self(data)->events_.mode(static_cast<graphics::SessionMode>(mode), user);
+    }
+  }
+  static void locked(void* data, veyrune_interface_v1*, std::uint32_t locked) {
+    if (self(data)->events_.locked) {
+      self(data)->events_.locked(locked != 0);
+    }
+  }
+  static void display(void* data, veyrune_interface_v1*, std::uint32_t on) {
+    if (self(data)->events_.display) {
+      self(data)->events_.display(on != 0);
+    }
+  }
+  static void authentication(void* data, veyrune_interface_v1*, std::uint32_t busy,
+                             const char* message) {
+    if (self(data)->events_.authentication) {
+      self(data)->events_.authentication(busy != 0, message);
+    }
+  }
+  static void window(void* data, veyrune_interface_v1*, std::uint32_t id, const char* appId,
+                     const char* title, std::uint32_t state) {
+    CompositorLink* link = self(data);
+    std::erase_if(link->windows_, [id](const auto& each) { return each.id == id; });
+    link->windows_.push_back(
+        {.id = id,
+         .appId = appId,
+         .title = title,
+         .active = (state & VEYRUNE_INTERFACE_V1_WINDOW_STATE_ACTIVE) != 0,
+         .minimized = (state & VEYRUNE_INTERFACE_V1_WINDOW_STATE_MINIMIZED) != 0});
+    if (link->events_.windows) {
+      link->events_.windows();
+    }
+  }
+  static void windowClosed(void* data, veyrune_interface_v1*, std::uint32_t id) {
+    CompositorLink* link = self(data);
+    std::erase_if(link->windows_, [id](const auto& each) { return each.id == id; });
+    if (link->events_.windows) {
+      link->events_.windows();
+    }
+  }
+  static void front(void* data, veyrune_interface_v1*, std::uint32_t front) {
+    if (self(data)->events_.front) {
+      self(data)->events_.front(static_cast<Front>(front));
+    }
+  }
+  static void token(void* data, veyrune_interface_v1*, std::uint32_t serial, const char* token) {
+    CompositorLink* link = self(data);
+    if (const auto found = link->tokens_.find(serial); found != link->tokens_.end()) {
+      const auto done = std::move(found->second);
+      link->tokens_.erase(found);
+      done(token);
+    }
+  }
+  static void launchFailed(void* data, veyrune_interface_v1*, const char* appId) {
+    if (self(data)->events_.launchFailed) {
+      self(data)->events_.launchFailed(appId);
+    }
+  }
+  static void volumeKey(void* data, veyrune_interface_v1*, std::int32_t direction) {
+    if (self(data)->events_.volumeKey) {
+      self(data)->events_.volumeKey(direction);
+    }
+  }
+  static void powerMenu(void* data, veyrune_interface_v1*) {
+    if (self(data)->events_.powerMenu) {
+      self(data)->events_.powerMenu();
+    }
+  }
+  static void back(void* data, veyrune_interface_v1*) {
+    if (self(data)->events_.back) {
+      self(data)->events_.back();
+    }
+  }
+  static void message(void* data, veyrune_interface_v1*, const char* text) {
+    if (self(data)->events_.message) {
+      self(data)->events_.message(text);
+    }
+  }
+  static void control(void* data, veyrune_interface_v1*, const char* line) {
+    if (self(data)->events_.control) {
+      self(data)->events_.control(line);
+    }
+  }
+  static void ready(void* data, veyrune_interface_v1*) {
+    if (self(data)->events_.ready) {
+      self(data)->events_.ready();
+    }
+  }
+
+  static const veyrune_interface_v1_listener kListener;
+};
+
+const veyrune_interface_v1_listener CompositorLink::Listener::kListener = {
+    .mode = mode,
+    .locked = locked,
+    .display = display,
+    .authentication = authentication,
+    .window = window,
+    .window_closed = windowClosed,
+    .front = front,
+    .token = token,
+    .launch_failed = launchFailed,
+    .volume_key = volumeKey,
+    .power_menu = powerMenu,
+    .back = back,
+    .message = message,
+    .control = control,
+    .ready = ready,
+};
+
+CompositorLink::~CompositorLink() {
+  if (link_) {
+    veyrune_interface_v1_destroy(link_);
+  }
+}
+
+toolkit::Display::Binder CompositorLink::binder() {
+  return
+      [this](wl_registry* registry, std::uint32_t name, std::string_view interface, std::uint32_t) {
+        if (interface == veyrune_interface_v1_interface.name && !link_) {
+          link_ = static_cast<veyrune_interface_v1*>(
+              wl_registry_bind(registry, name, &veyrune_interface_v1_interface, 1));
+          veyrune_interface_v1_add_listener(link_, &Listener::kListener, this);
+        }
+      };
+}
+
+const ApplicationWindow* CompositorLink::findApplication(std::string_view appId) const {
+  // The most recently used of its windows.
+  for (auto it = windows_.rbegin(); it != windows_.rend(); ++it) {
+    if (it->appId.size() == appId.size() &&
+        g_ascii_strncasecmp(it->appId.data(), appId.data(), appId.size()) == 0) {
+      return &*it;
+    }
+  }
+  return nullptr;
+}
+
+void CompositorLink::activate(std::uint32_t id) { veyrune_interface_v1_activate(link_, id); }
+void CompositorLink::close(std::uint32_t id) { veyrune_interface_v1_close(link_, id); }
+void CompositorLink::closeAll() { veyrune_interface_v1_close_all(link_); }
+void CompositorLink::home() { veyrune_interface_v1_home(link_); }
+
+void CompositorLink::getToken(const std::string& appId, const std::string& startupClass,
+                              std::function<void(std::string)> token) {
+  const std::uint32_t serial = ++serial_;
+  tokens_[serial] = std::move(token);
+  veyrune_interface_v1_get_token(link_, serial, appId.c_str(), startupClass.c_str());
+}
+
+void CompositorLink::launchFailed(const std::string& appId) {
+  veyrune_interface_v1_launch_failed(link_, appId.c_str());
+}
+
+void CompositorLink::setApplication(toolkit::Display& display, const std::string& appId,
+                                    const sk_sp<SkImage>& icon, const SkIRect& tile) {
+  wl_buffer* buffer = nullptr;
+  if (icon && display.shm()) {
+    const SkImageInfo info = SkImageInfo::Make(icon->width(), icon->height(),
+                                               kBGRA_8888_SkColorType, kPremul_SkAlphaType);
+    const std::size_t stride = info.minRowBytes();
+    const std::size_t bytes = info.computeByteSize(stride);
+    const foundation::UniqueFd memory(memfd_create("veyrune-icon", MFD_CLOEXEC));
+    void* mapped = MAP_FAILED;
+    if (memory && ftruncate(memory.get(), static_cast<off_t>(bytes)) == 0) {
+      mapped = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, memory.get(), 0);
+    }
+    if (mapped != MAP_FAILED) {
+      if (icon->readPixels(nullptr, info, mapped, stride, 0, 0)) {
+        wl_shm_pool* pool =
+            wl_shm_create_pool(display.shm(), memory.get(), static_cast<std::int32_t>(bytes));
+        buffer =
+            wl_shm_pool_create_buffer(pool, 0, info.width(), info.height(),
+                                      static_cast<std::int32_t>(stride), WL_SHM_FORMAT_ARGB8888);
+        wl_shm_pool_destroy(pool);
+      }
+      munmap(mapped, bytes);
+    }
+  }
+  veyrune_interface_v1_set_application(link_, appId.c_str(), buffer, tile.x(), tile.y(),
+                                       tile.width(), tile.height());
+  // The compositor copies it while handling the request.
+  if (buffer) {
+    wl_buffer_destroy(buffer);
+  }
+}
+
+void CompositorLink::setTheme(std::uint32_t splashColor) {
+  veyrune_interface_v1_set_theme(link_, splashColor);
+}
+
+void CompositorLink::setRecentsArea(const SkIRect& area) {
+  veyrune_interface_v1_set_recents_area(link_, area.x(), area.y(), area.width(), area.height());
+}
+
+void CompositorLink::sendSecret(const std::string& user, const auth::Secret& password, bool setup) {
+  int ends[2] = {-1, -1};
+  if (pipe2(ends, O_CLOEXEC | O_NONBLOCK) != 0) {
+    g_warning("cannot pass the password: %s", g_strerror(errno));
+    return;
+  }
+  const foundation::UniqueFd readable(ends[0]);
+  foundation::UniqueFd writable(ends[1]);
+  // A password fits the pipe's buffer, so this never waits.
+  if (write(writable.get(), password.data(), password.size()) !=
+      static_cast<ssize_t>(password.size())) {
+    g_warning("cannot pass the password");
+    return;
+  }
+  writable.reset();
+  if (setup) {
+    veyrune_interface_v1_complete_setup(link_, user.c_str(), readable.get());
+  } else {
+    veyrune_interface_v1_submit_password(link_, user.c_str(), readable.get());
+  }
+}
+
+void CompositorLink::submitPassword(const std::string& user, const auth::Secret& password) {
+  sendSecret(user, password, false);
+}
+
+void CompositorLink::completeSetup(const std::string& user, const auth::Secret& password) {
+  sendSecret(user, password, true);
+}
+
+void CompositorLink::lock() { veyrune_interface_v1_lock(link_); }
+void CompositorLink::suspend() { veyrune_interface_v1_suspend(link_); }
+void CompositorLink::restart() { veyrune_interface_v1_restart(link_); }
+void CompositorLink::powerOff() { veyrune_interface_v1_power_off(link_); }
+void CompositorLink::logOut() { veyrune_interface_v1_log_out(link_); }
+void CompositorLink::drawn() { veyrune_interface_v1_drawn(link_); }
+
+}  // namespace veyrune::interface

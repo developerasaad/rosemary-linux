@@ -48,7 +48,26 @@ void SetupAssistant::go(Step step, toolkit::Transition transition) {
   if (auto* target = host()) {
     target->focus(nullptr);
   }
+  step_ = step;
   stack_->show(make(step), transition);
+}
+
+bool SetupAssistant::back() {
+  switch (step_) {
+    case Step::Region:
+      go(Step::Language, toolkit::Transition::Back);
+      return true;
+    case Step::Network:
+      go(Step::Region, toolkit::Transition::Back);
+      return true;
+    case Step::Account:
+      go(Step::Network, toolkit::Transition::Back);
+      return true;
+    case Step::Language:
+    case Step::Applying:
+      break;
+  }
+  return false;
 }
 
 std::unique_ptr<toolkit::ListScreen> SetupAssistant::frame(const std::string& title,

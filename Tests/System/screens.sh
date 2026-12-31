@@ -4,8 +4,8 @@
 #
 # screens.sh OUTPUT_DIR: run the installed veyrune on a headless compositor with
 # software rendering, drive it through its test control and capture its screens.
-# It fails if veyrune stops, or if a wrong password unlocks it or the right one
-# does not. Needs the veyrune packages, grim, foot, xlogo and the test user of
+# It fails if veyrune stops, if a wrong password unlocks it or the right one does
+# not, or if the navigation gestures do not work. Needs the veyrune packages, grim, foot, xlogo and the test user of
 # Build/test.sh, as root in the build root.
 set -euo pipefail
 out=${1:?output directory}
@@ -22,6 +22,7 @@ fail() {
 stop() {
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
   pkill -u "$user" -x veyrune 2>/dev/null || true
+  pkill -u "$user" -x veyrune-interfa 2>/dev/null || true
   pid=
 }
 finish() {
@@ -33,6 +34,9 @@ mkdir -p "$out"
 rm -rf -- "$run"
 mkdir -m 700 "$run"
 chown "$user" "$run"
+# Screen capture and the test control exist only with this file of root's.
+mkdir -p /etc/veyrune
+touch /etc/veyrune/test-hooks
 
 # as_user COMMAND...: in the environment of the test session.
 as_user() {
@@ -41,7 +45,7 @@ as_user() {
 start() { # [veyrune arguments...]
   rm -f -- "$run"/wayland-* "$run/control"
   as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 LIBGL_ALWAYS_SOFTWARE=1 \
-    VEYRUNE_SCREENCOPY=1 VEYRUNE_CONTROL="$run/control" GREETD_SOCK="$run/no-greetd" \
+    VEYRUNE_CONTROL="$run/control" GREETD_SOCK="$run/no-greetd" \
     dbus-run-session /usr/libexec/veyrune/veyrune "$@" >>"$log" 2>&1 &
   pid=$!
   for _ in $(seq 100); do
@@ -49,7 +53,8 @@ start() { # [veyrune arguments...]
     sleep 0.2
   done
   [ -p "$run/control" ] || fail "veyrune did not start"
-  sleep 2
+  # The interface starts as a client of the compositor and draws in software.
+  sleep 4
 }
 socket() {
   find "$run" -maxdepth 1 -name 'wayland-*' ! -name '*.lock' -printf '%f\n' | head -n 1
@@ -65,6 +70,18 @@ expect() {
   local state
   state=$(sed -n 's/.*lock state: //p' "$log" | tail -n 1)
   [ "$state" = "$1" ] || fail "expected $1, found '$state'"
+}
+# front home|application|recents: what the compositor has in front.
+front() {
+  tell state
+  local wanted shown
+  case $1 in
+    home) wanted=0 ;;
+    application) wanted=1 ;;
+    recents) wanted=2 ;;
+  esac
+  shown=$(sed -n 's/.*front: \([0-9]*\) windows.*/\1/p' "$log" | tail -n 1)
+  [ "$shown" = "$wanted" ] || fail "expected $1 in front, found '$shown'"
 }
 # window NAME: the application of that program runs.
 window() {
@@ -113,7 +130,7 @@ pgrep -u "$user" -x xlogo >/dev/null || fail "the X11 application does not run"
 shot application-x11
 pkill -u "$user" -x xlogo || true
 sleep 2
-# An application: maximized below the status bar, with the close control there.
+# An application: between the status bar and the navigation bar.
 as_user env WAYLAND_DISPLAY="$(socket)" foot >>"$log" 2>&1 &
 client=$!
 sleep 3
@@ -122,9 +139,25 @@ shot application
 tell "type echo typed into the application"
 tell return
 shot application-input
+front application
+# A swipe up from the navigation area minimizes it; the application goes on.
+tell swipe 196 862 196 300
+front home
+pgrep -u "$user" -x foot >/dev/null || fail "minimizing ended the application"
+# A swipe up held there opens recents, and a tap on the card restores it.
+tell hold 196 862 196 500
+front recents
+shot recents
+tell tap 196 430
+front application
+# A swipe up on its card closes it.
+tell recents
+tell swipe 196 430 196 40
+sleep 2
+! pgrep -u "$user" -x foot >/dev/null || fail "dismissing the card did not close the application"
+shot recents-empty
 kill "$client" 2>/dev/null || true
-pkill -u "$user" -x foot 2>/dev/null || true
-sleep 1.5
+tell open home
 
 tell open lock
 # Locking by the power key path also turns the display off; the same path turns

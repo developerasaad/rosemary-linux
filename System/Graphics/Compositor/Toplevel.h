@@ -5,20 +5,30 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
+#include "Foundation/MainLoop.h"
 #include "Graphics/Compositor/Listener.h"
 #include "Graphics/Compositor/Wlroots.h"
 
 namespace veyrune::graphics {
 
 struct Toplevel {
-  std::uint64_t id = 0;
+  std::uint32_t id = 0;
   // Exactly one of the two is set.
   wlr_xdg_toplevel* handle = nullptr;
   wlr_xwayland_surface* x11 = nullptr;
   wlr_scene_tree* tree = nullptr;  // of an X11 window, only while it is mapped
   wlr_xdg_toplevel_decoration_v1* decoration = nullptr;
   bool mapped = false;
+  // Its first frame at its size is ready, so that it may be shown.
+  bool revealed = false;
+  bool minimized = false;
+  // Asked to close; its card leaves recents until it goes or refuses.
+  bool closing = false;
+  foundation::Source revealTimer;
+  foundation::Source closeTimer;
+
   Listener map;
   Listener unmap;
   Listener commit;
@@ -27,6 +37,7 @@ struct Toplevel {
   Listener setAppId;
   Listener requestMaximize;
   Listener requestFullscreen;
+  Listener requestMinimize;
   Listener requestConfigure;
   Listener requestActivate;
   Listener associate;
@@ -36,8 +47,27 @@ struct Toplevel {
   Listener decorationDestroy;
 
   wlr_surface* surface() const { return x11 ? x11->surface : handle->base->surface; }
-  const char* title() const { return x11 ? x11->title : handle->title; }
-  const char* appId() const { return x11 ? x11->class_ : handle->app_id; }
+  std::string title() const {
+    const char* value = x11 ? x11->title : handle->title;
+    return value ? value : "";
+  }
+  std::string appId() const {
+    const char* value = x11 ? x11->class_ : handle->app_id;
+    return value ? value : "";
+  }
+  wl_client* client() const {
+    wlr_surface* shown = surface();
+    return shown ? wl_resource_get_client(shown->resource) : nullptr;
+  }
+  Toplevel* parentIn(const auto& windows) const {
+    for (const auto& each : windows) {
+      if (x11 ? (each->x11 && x11->parent == each->x11)
+              : (each->handle && handle->parent == each->handle)) {
+        return each.get();
+      }
+    }
+    return nullptr;
+  }
   // Whether this window is a dialog or other child of the other one.
   bool childOf(const Toplevel& other) const {
     if (x11) {
@@ -55,6 +85,7 @@ struct Toplevel {
     }
     return false;
   }
+  bool isChild() const { return x11 ? x11->parent != nullptr : handle->parent != nullptr; }
   // A menu or tooltip of an X11 client, which places itself and takes no focus.
   bool unmanaged() const { return x11 && x11->override_redirect; }
 };

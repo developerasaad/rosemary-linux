@@ -1,0 +1,116 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+#include "Graphics/Compositor/Gestures.h"
+
+#include <gtest/gtest.h>
+#include <rapidcheck.h>
+
+#include <chrono>
+
+#include "Graphics/Compositor/RecentsLayout.h"
+
+namespace veyrune::graphics {
+namespace {
+
+using std::chrono::milliseconds;
+using Outcome = NavigationGesture::Outcome;
+
+// A swipe on a 392 wide display from the navigation area, in equal steps.
+Outcome swipe(SkPoint by, int duration, int rest = 0) {
+  NavigationGesture gesture;
+  const SkPoint start = {196, 860};
+  gesture.begin(start, milliseconds(0), 392);
+  constexpr int kSteps = 10;
+  SkPoint point = start;
+  for (int step = 1; step <= kSteps; ++step) {
+    const float part = static_cast<float>(step) / kSteps;
+    point = {start.x() + by.x() * part, start.y() + by.y() * part};
+    gesture.move(point, milliseconds(duration * step / kSteps));
+  }
+  return gesture.release(point, milliseconds(duration + rest));
+}
+
+TEST(Navigation, FlickUpGoesHome) { EXPECT_EQ(swipe({0, -300}, 150), Outcome::Home); }
+
+TEST(Navigation, HoldAfterASwipeUpOpensRecents) {
+  EXPECT_EQ(swipe({0, -300}, 200, 400), Outcome::Recents);
+
+  NavigationGesture gesture;
+  gesture.begin({196, 860}, milliseconds(0), 392);
+  gesture.move({196, 700}, milliseconds(100));
+  const auto deadline = gesture.deadline();
+  ASSERT_TRUE(deadline);
+  EXPECT_TRUE(gesture.advance(*deadline));
+  EXPECT_TRUE(gesture.held());
+  EXPECT_FALSE(gesture.advance(*deadline + milliseconds(10)));
+}
+
+TEST(Navigation, ASmallSlowSwipeChangesNothing) { EXPECT_EQ(swipe({0, -20}, 400), Outcome::Stay); }
+
+TEST(Navigation, ASidewaysSwipeSwitchesWindows) {
+  EXPECT_EQ(swipe({220, -10}, 200), Outcome::Previous);
+  EXPECT_EQ(swipe({-220, -10}, 200), Outcome::Next);
+  EXPECT_EQ(swipe({40, 0}, 800), Outcome::Stay);
+}
+
+TEST(Navigation, FlingingBackCancelsASwitch) {
+  NavigationGesture gesture;
+  gesture.begin({196, 860}, milliseconds(0), 392);
+  gesture.move({360, 860}, milliseconds(200));
+  gesture.move({330, 860}, milliseconds(400));
+  gesture.move({260, 860}, milliseconds(420));
+  EXPECT_EQ(gesture.release({220, 860}, milliseconds(440)), Outcome::Stay);
+}
+
+TEST(Navigation, RecentsNeedsUpwardTravel) {
+  EXPECT_TRUE(rc::check([] {
+    NavigationGesture gesture;
+    gesture.begin({196, 860}, milliseconds(0), 392);
+    int now = 0;
+    bool travelled = false;
+    SkPoint point = {196, 860};
+    const int steps = *rc::gen::inRange(1, 20);
+    for (int i = 0; i < steps; ++i) {
+      point = {static_cast<float>(*rc::gen::inRange(0, 392)),
+               static_cast<float>(*rc::gen::inRange(820, 872))};
+      now += *rc::gen::inRange(1, 500);
+      gesture.move(point, milliseconds(now));
+      travelled = travelled || 860 - point.y() >= NavigationGesture::kHomeTravel;
+    }
+    const Outcome outcome = gesture.release(point, milliseconds(now + 500));
+    RC_ASSERT(outcome != Outcome::Recents || travelled);
+  }));
+}
+
+TEST(Back, ClaimsAHorizontalSwipeFromAnEdge) {
+  BackGesture back;
+  back.begin({2, 400}, true);
+  EXPECT_EQ(back.move({6, 401}), BackGesture::State::Pending);
+  EXPECT_EQ(back.move({30, 404}), BackGesture::State::Claimed);
+  EXPECT_TRUE(back.armed());
+  back.move({60, 404});
+  back.move({20, 404});
+  EXPECT_FALSE(back.armed());
+}
+
+TEST(Back, LeavesAScrollToTheClient) {
+  BackGesture back;
+  back.begin({390, 400}, false);
+  EXPECT_EQ(back.move({386, 440}), BackGesture::State::Rejected);
+  EXPECT_EQ(back.move({300, 440}), BackGesture::State::Rejected);
+  EXPECT_FALSE(back.armed());
+}
+
+TEST(Recents, CentresTheMostRecentCardAndPagesToOlderOnes) {
+  const RecentsLayout layout{.window = {392, 800}, .area = SkRect::MakeXYWH(0, 80, 392, 640)};
+  EXPECT_FLOAT_EQ(layout.cardAt(0, 0).centerX(), 196);
+  EXPECT_LT(layout.cardAt(1, 0).centerX(), 196);
+  EXPECT_FLOAT_EQ(layout.cardAt(1, layout.scrollTo(1)).centerX(), 196);
+  EXPECT_LE(layout.card().height(), 640);
+  EXPECT_EQ(layout.settle(0, 500, 3), 1);
+  EXPECT_EQ(layout.settle(layout.scrollTo(1), -500, 3), 0);
+  EXPECT_EQ(layout.settle(layout.scrollTo(2) + 100, 0, 3), 2);
+}
+
+}  // namespace
+}  // namespace veyrune::graphics

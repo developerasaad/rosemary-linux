@@ -64,6 +64,13 @@ LICENCE_ONLY = frozenset({
     "Kernel/Mt6785/Patches/0001-arm64-dts-rosemary-keep-vmodem-on.patch",
     "Kernel/Mt6785/Patches/0003-ucm-rosemary-fix-headphone-jack-and-speaker-default.patch",
 })
+# Upstream files copied without changes, which keep their own notices and layout:
+# the protocols of wlroots that its packages do not install.
+VENDORED = frozenset({
+    "System/Foundation/Protocols/input-method-unstable-v2.xml",
+    "System/Foundation/Protocols/virtual-keyboard-unstable-v1.xml",
+    "System/Foundation/Protocols/wlr-layer-shell-unstable-v1.xml",
+})
 # Licence texts, which carry no notice of their own.
 LICENCE_TEXTS = frozenset({
     "LICENSE", "LICENSES/BSD-3-Clause.txt", "LICENSES/GPL-2.0-only.txt",
@@ -180,7 +187,7 @@ GENERIC_COMPONENTS = tuple(f"System/Interface/Components/{name}." for name in (
     "Slider", "TextField"))
 SYSTEM_COMPONENTS = (
     "Interface/Presentation", "Interface/Screens/", "Interface/Components/StatusBar",
-    "Interface/Components/ApplicationHeader", "Interface/Components/Indicators",
+    "Interface/Components/NavigationBar", "Interface/Components/Indicators",
     "Interface/Components/QuickSettings/", "Interface/Components/Network/",
     "Interface/Components/Notifications/", "Interface/Components/PowerMenu",
     "Interface/Components/VolumePanel")
@@ -194,8 +201,8 @@ LAYER_RULES = [
                                       "Interface/Components/", "Interface/Screens/",
                                       "Interface/Presentation")),
     (GENERIC_COMPONENTS, ("Services/", "Core/", "Applications/") + SYSTEM_COMPONENTS),
-    # Applications are provided by the composition root, not linked by the interface.
-    (("System/Interface/",), ("Applications/",)),
+    # The interface is a client of the compositor, in a process without the core.
+    (("System/Interface/",), ("Applications/", "Core/", "Graphics/Compositor/")),
     (("Applications/",), ("Core/", "Graphics/Compositor/", "Interface/Presentation",
                           "Interface/Screens/")),
 ]
@@ -223,9 +230,10 @@ def check_tree(root):
         if file.is_symlink() or not file.is_file():
             continue
         data = file.read_bytes()
-        found = (check_format(path, data) + check_boundary(path, data)
-                 + check_private(path, data, firmware) + check_actions(path, data)
-                 + check_notices(path, data, sidecar) + check_layers(path, data))
+        found = (check_boundary(path, data) + check_private(path, data, firmware)
+                 + check_actions(path, data) + check_layers(path, data))
+        if path not in VENDORED:
+            found += check_format(path, data) + check_notices(path, data, sidecar)
         errors += [f"{path}: {error}" for error in found]
     return errors
 

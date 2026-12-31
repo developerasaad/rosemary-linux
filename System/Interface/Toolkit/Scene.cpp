@@ -68,8 +68,6 @@ void Scene::paint(SkCanvas& canvas) {
   root_->paintTree(canvas, appearance_);
 }
 
-bool Scene::accepts(SkPoint point) const { return root_->accepts(point); }
-
 Scene::Touch* Scene::find(int id) {
   const auto found = std::find_if(touches_.begin(), touches_.end(),
                                   [id](const Touch& entry) { return entry.id == id; });

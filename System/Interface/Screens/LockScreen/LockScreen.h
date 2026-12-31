@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // The one lock screen: after a cold boot, a logout, a manual lock and sleep. As
-// on Android it has two screens that are never shown together: the lock screen,
-// with the time and notifications, and above it, after a swipe up, the password
-// screen. It only presents: the authentication authority decides whether it goes
-// away.
+// on Android it has two states: the lock screen, with the time and
+// notifications, and after a swipe up the password screen, with its keyboard as
+// a part of it. One gives way to the other as the finger moves, and something of
+// the two is always visible. It only presents: the authentication authority
+// decides whether it goes away.
 #pragma once
 
 #include <functional>
@@ -15,6 +16,7 @@
 
 #include "Foundation/Animator.h"
 #include "Interface/Components/Button.h"
+#include "Interface/Components/Keyboard.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Input.h"
@@ -66,9 +68,11 @@ class LockScreen final : public toolkit::View {
  private:
   void submit();
   void setOpen(bool open, bool animated, float velocity = 0);
-  // Places the two screens for the progress from the lock screen to the password
-  // screen: the one has faded out before the other fades in.
+  // Places the two states for the progress from the lock screen to the password
+  // screen: the one fades out as the other fades in.
   void apply();
+  // A key of the password screen's keyboard, for the field being typed into.
+  void type(const toolkit::KeyEvent& event);
   // The transition has ended.
   void settled();
   void press(const toolkit::TouchEvent& event);
@@ -93,6 +97,7 @@ class LockScreen final : public toolkit::View {
   toolkit::TextField* password_ = nullptr;
   toolkit::Label* message_ = nullptr;
   toolkit::Button* unlock_ = nullptr;
+  toolkit::Keyboard* keyboard_ = nullptr;
 
   std::string userName_;
   bool editable_ = false;

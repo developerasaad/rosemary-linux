@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "Foundation/MainLoop.h"
-#include "Graphics/Content.h"
 #include "Interface/Toolkit/View.h"
 
 namespace veyrune::toolkit {
@@ -21,9 +20,9 @@ class SceneOutput {
   virtual void setTextInput(const std::optional<TextInputState>&) {}
 };
 
-// A view tree shown in a compositor layer: it routes touches, keys and input
-// method changes, keeps the focus and runs animations from the layer's frames.
-class Scene final : public graphics::Content, private ViewHost {
+// A view tree shown on a surface: it routes touches, keys and input method
+// changes, keeps the focus and runs animations from the surface's frames.
+class Scene final : private ViewHost {
  public:
   Scene(foundation::MainLoop& loop, const Appearance& appearance, std::unique_ptr<View> root);
   ~Scene() override;
@@ -34,12 +33,11 @@ class Scene final : public graphics::Content, private ViewHost {
   View* focused() const override { return focus_; }
   void focus(View* view) override;
   void setOutput(SceneOutput* output) { output_ = output; }
-  // What the layer calls.
-  void resize(SkISize size) override;
-  void frame(Time now) override;
-  void paint(SkCanvas& canvas) override;
-  void touch(const TouchEvent& event) override;
-  bool accepts(SkPoint point) const override;
+  // What the surface calls.
+  void resize(SkISize size);
+  void frame(Time now);
+  void paint(SkCanvas& canvas);
+  void touch(const TouchEvent& event);
   void key(const KeyEvent& event);
   void textInput(const TextInputEvent& event);
 

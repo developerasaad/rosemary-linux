@@ -1,36 +1,92 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// Application windows: maximized into the usable area, with dialogs centred over
-// it. No decorations are drawn; the status bar has the close control.
+// The window registry: every application window, its identity, state and
+// geometry, from which home, recents and activation all read. Windows fill the
+// area between the bars, dialogs are centred in it, and a new window is shown
+// once its first frame has its size. No decorations are drawn: a window is closed
+// from recents, or by its application.
 #include <glib.h>
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
+#include "Foundation/Text.h"
+#include "Graphics/Compositor/OutputState.h"
 #include "Graphics/Compositor/Server.h"
-#include "Graphics/Compositor/Toplevel.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkSamplingOptions.h"
 
 namespace veyrune::graphics {
+
+namespace {
+
+// A client that has not drawn at its size by then is shown as it is.
+constexpr std::chrono::milliseconds kRevealWait{250};
+constexpr std::size_t kTitleBytes = 256;
+
+struct Draw {
+  SkCanvas* canvas;
+  LayerRenderer* renderer;
+  float alpha;
+};
+
+void drawSurface(wlr_surface* surface, int x, int y, void* data) {
+  const auto* draw = static_cast<const Draw*>(data);
+  wlr_texture* texture = wlr_surface_get_texture(surface);
+  if (!texture) {
+    return;
+  }
+  const sk_sp<SkImage> image = draw->renderer->image(texture);
+  if (!image) {
+    return;
+  }
+  wlr_fbox source{};
+  wlr_surface_get_buffer_source_box(surface, &source);
+  SkPaint paint;
+  paint.setAlphaf(draw->alpha);
+  draw->canvas->drawImageRect(
+      image,
+      SkRect::MakeXYWH(static_cast<float>(source.x), static_cast<float>(source.y),
+                       static_cast<float>(source.width), static_cast<float>(source.height)),
+      SkRect::MakeXYWH(static_cast<float>(x), static_cast<float>(y),
+                       static_cast<float>(surface->current.width),
+                       static_cast<float>(surface->current.height)),
+      SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone), &paint,
+      SkCanvas::kStrict_SrcRectConstraint);
+}
+
+}  // namespace
 
 void Compositor::Impl::initializeWindows() {
   xdgShell = wlr_xdg_shell_create(display, 5);
   listeners.newToplevel.connect(xdgShell->events.new_toplevel, [this](void* data) {
     addToplevel(static_cast<wlr_xdg_toplevel*>(data));
   });
-  listeners.newPopup.connect(xdgShell->events.new_popup,
-                             [this](void* data) { addPopup(static_cast<wlr_xdg_popup*>(data)); });
+  listeners.newPopup.connect(xdgShell->events.new_popup, [this](void* data) {
+    auto* popup = static_cast<wlr_xdg_popup*>(data);
+    wlr_xdg_surface* parent =
+        popup->parent ? wlr_xdg_surface_try_from_wlr_surface(popup->parent) : nullptr;
+    // Popups of layer surfaces are added by their surface.
+    if (parent && parent->data) {
+      addPopup(popup, static_cast<wlr_scene_tree*>(parent->data));
+    }
+  });
 
   wlr_server_decoration_manager_set_default_mode(wlr_server_decoration_manager_create(display),
                                                  WLR_SERVER_DECORATION_MANAGER_MODE_SERVER);
   decorations = wlr_xdg_decoration_manager_v1_create(display);
   listeners.newDecoration.connect(decorations->events.new_toplevel_decoration, [this](void* data) {
     auto* decoration = static_cast<wlr_xdg_toplevel_decoration_v1*>(data);
-    for (const auto& toplevel : toplevels) {
-      if (toplevel->x11 || toplevel->handle != decoration->toplevel) {
+    for (const auto& window : toplevels) {
+      if (window->x11 || window->handle != decoration->toplevel) {
         continue;
       }
-      Toplevel* owner = toplevel.get();
+      Toplevel* owner = window.get();
       owner->decoration = decoration;
+      // Server side, with none drawn: clients add no title bars of their own.
       const auto apply = [owner](void*) {
         if (owner->decoration && owner->handle->base->initialized) {
           wlr_xdg_toplevel_decoration_v1_set_mode(owner->decoration,
@@ -50,9 +106,19 @@ void Compositor::Impl::initializeWindows() {
   activation = wlr_xdg_activation_v1_create(display);
   listeners.activate.connect(activation->events.request_activate, [this](void* data) {
     const auto* event = static_cast<wlr_xdg_activation_v1_request_activate_event*>(data);
-    for (const auto& toplevel : toplevels) {
-      if (toplevel->mapped && toplevel->surface() == event->surface) {
-        focusToplevel(toplevel.get());
+    const char* name = wlr_xdg_activation_token_v1_get_name(event->token);
+    const bool issued = name && tokens.contains(name);
+    // A token that the compositor issued, or one from the user's own input; any
+    // other would let a window take the screen by itself.
+    if (locked || (!issued && !event->token->seat)) {
+      return;
+    }
+    if (launch && name && launch->token == name) {
+      launch->surface = event->surface;
+    }
+    for (const auto& window : toplevels) {
+      if (window->mapped && window->revealed && window->surface() == event->surface) {
+        activate(*window, true);
         return;
       }
     }
@@ -61,217 +127,333 @@ void Compositor::Impl::initializeWindows() {
   idleInhibit = wlr_idle_inhibit_v1_create(display);
   listeners.newInhibitor.connect(idleInhibit->events.new_inhibitor, [this](void* data) {
     auto* inhibitor = static_cast<wlr_idle_inhibitor_v1*>(data);
-    ++inhibitors;
     auto end = std::make_unique<Listener>();
-    end->connect(inhibitor->events.destroy, [this, inhibitor](void*) {
-      --inhibitors;
-      inhibitorEnds.erase(inhibitor);
-    });
-    inhibitorEnds.emplace(inhibitor, std::move(end));
+    end->connect(inhibitor->events.destroy,
+                 [this, inhibitor](void*) { inhibitors.erase(inhibitor); });
+    inhibitors.emplace(inhibitor, std::move(end));
   });
 }
 
-Toplevel* Compositor::Impl::activeToplevel() const {
+Toplevel* Compositor::Impl::find(std::uint32_t id) const {
+  for (const auto& window : toplevels) {
+    if (window->id == id) {
+      return window.get();
+    }
+  }
+  return nullptr;
+}
+
+std::vector<Toplevel*> Compositor::Impl::recentWindows() const {
+  std::vector<Toplevel*> result;
   for (auto it = toplevels.rbegin(); it != toplevels.rend(); ++it) {
-    if ((*it)->mapped && !(*it)->unmanaged()) {
-      return it->get();
+    Toplevel* window = it->get();
+    if (window->mapped && window->revealed && !window->unmanaged() && !window->isChild()) {
+      result.push_back(window);
+    }
+  }
+  return result;
+}
+
+const Application* Compositor::Impl::application(const std::string& appId) const {
+  if (const auto found = applications.find(appId); found != applications.end()) {
+    return &found->second;
+  }
+  const foundation::GCharPtr lower(g_ascii_strdown(appId.c_str(), -1));
+  for (const auto& [id, each] : applications) {
+    const foundation::GCharPtr other(g_ascii_strdown(id.c_str(), -1));
+    if (std::string_view(other.get()) == lower.get()) {
+      return &each;
     }
   }
   return nullptr;
 }
 
-Toplevel* Compositor::Impl::find(std::uint64_t id) const {
-  for (const auto& toplevel : toplevels) {
-    if (toplevel->id == id && toplevel->mapped && !toplevel->unmanaged()) {
-      return toplevel.get();
-    }
-  }
-  return nullptr;
-}
-
-void Compositor::Impl::changedWindows() {
-  updateWindowVisibility();
-  delegate.windowsChanged();
-}
-
-// Only the active window and its dialogs are shown: there is one application in
-// front at a time.
-void Compositor::Impl::updateWindowVisibility() {
-  const bool shown = windowsVisible && !locked;
-  wlr_scene_node_set_enabled(&applications->node, shown);
-  Toplevel* active = activeToplevel();
-  for (const auto& toplevel : toplevels) {
-    if (!toplevel->tree) {
+void Compositor::Impl::windowsChanged() {
+  updateVisibility();
+  updateFocus();
+  std::set<std::uint32_t> current;
+  for (auto it = toplevels.begin(); it != toplevels.end(); ++it) {
+    const Toplevel& window = **it;
+    if (!window.mapped || !window.revealed || window.unmanaged()) {
       continue;
     }
-    const bool visible =
-        toplevel.get() == active || toplevel->unmanaged() || (active && active->childOf(*toplevel));
-    wlr_scene_node_set_enabled(&toplevel->tree->node, visible);
-  }
-  if (!seat) {
-    return;
-  }
-  if (shown && active) {
-    wlr_keyboard* keyboard = wlr_seat_get_keyboard(seat);
-    wlr_surface* surface = active->surface();
-    if (seat->keyboard_state.focused_surface != surface) {
-      wlr_seat_keyboard_notify_enter(seat, surface, keyboard ? keyboard->keycodes : nullptr,
-                                     keyboard ? keyboard->num_keycodes : 0,
-                                     keyboard ? &keyboard->modifiers : nullptr);
+    current.insert(window.id);
+    std::uint32_t state = 0;
+    if (front == Front::Application && window.id == active) {
+      state |= 1;  // active
     }
-  } else {
-    wlr_seat_keyboard_notify_clear_focus(seat);
-    wlr_seat_pointer_notify_clear_focus(seat);
+    if (window.minimized) {
+      state |= 2;  // minimized
+    }
+    channel->sendWindow(window.id, services::displayText(window.appId(), kTitleBytes),
+                        services::displayText(window.title(), kTitleBytes), state);
   }
-  scheduleFrame();
+  for (const std::uint32_t id : announced) {
+    if (!current.contains(id)) {
+      channel->sendWindowClosed(id);
+    }
+  }
+  announced = std::move(current);
+  if (closed && announced.empty()) {
+    const auto done = std::exchange(closed, nullptr);
+    closeDeadline.reset();
+    done();
+  }
 }
 
-void Compositor::Impl::focusToplevel(Toplevel* toplevel) {
-  Toplevel* previous = activeToplevel();
-  const auto found = std::find_if(toplevels.begin(), toplevels.end(),
-                                  [toplevel](const auto& each) { return each.get() == toplevel; });
-  if (found == toplevels.end()) {
-    return;
+void Compositor::Impl::configureNew(Toplevel& window) {
+  wlr_xdg_surface* base = window.handle->base;
+  if (window.decoration) {
+    wlr_xdg_toplevel_decoration_v1_set_mode(window.decoration,
+                                            WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
   }
-  std::rotate(found, found + 1, toplevels.end());
-  const auto activate = [](Toplevel& window, bool active) {
-    if (window.x11) {
-      wlr_xwayland_surface_activate(window.x11, active);
-    } else {
-      wlr_xdg_toplevel_set_activated(window.handle, active);
-    }
-  };
-  if (previous && previous != toplevel) {
-    activate(*previous, false);
+  // No minimize, maximize or window menu controls for the client to draw.
+  wlr_xdg_toplevel_set_wm_capabilities(window.handle, WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN);
+  preferScale(base->surface);
+  if (!usableArea.isEmpty()) {
+    wlr_xdg_toplevel_set_bounds(window.handle, usableArea.width(), usableArea.height());
   }
-  activate(*toplevel, true);
-  if (toplevel->tree) {
-    wlr_scene_node_raise_to_top(&toplevel->tree->node);
-  }
-  changedWindows();
+  // The answer to the first commit must be a configure.
+  wlr_xdg_surface_schedule_configure(base);
+  place(window);
 }
 
-void Compositor::Impl::place(Toplevel& toplevel) {
-  if (windowArea.isEmpty()) {
+void Compositor::Impl::place(Toplevel& window) {
+  if (usableArea.isEmpty()) {
     return;
   }
-  if (toplevel.x11) {
-    wlr_xwayland_surface* window = toplevel.x11;
-    if (toplevel.unmanaged()) {
-      if (toplevel.tree) {
-        wlr_scene_node_set_position(&toplevel.tree->node, window->x, window->y);
+  const SkIRect area = usableArea;
+  if (window.x11) {
+    wlr_xwayland_surface* x = window.x11;
+    if (window.unmanaged()) {
+      if (window.tree) {
+        wlr_scene_node_set_position(&window.tree->node, x->x, x->y);
       }
       return;
     }
     // A dialog keeps its size where it fits and is centred; others fill the area.
-    int width = windowArea.width();
-    int height = windowArea.height();
-    if (window->parent && window->width > 0 && window->height > 0) {
-      width = std::min<int>(window->width, width);
-      height = std::min<int>(window->height, height);
+    int width = area.width();
+    int height = area.height();
+    if (x->parent && x->width > 0 && x->height > 0) {
+      width = std::min<int>(x->width, width);
+      height = std::min<int>(x->height, height);
     }
-    const int x = windowArea.x() + (windowArea.width() - width) / 2;
-    const int y = windowArea.y() + (windowArea.height() - height) / 2;
-    wlr_xwayland_surface_configure(window, static_cast<std::int16_t>(x),
-                                   static_cast<std::int16_t>(y), static_cast<std::uint16_t>(width),
-                                   static_cast<std::uint16_t>(height));
-    if (toplevel.tree) {
-      wlr_scene_node_set_position(&toplevel.tree->node, x, y);
+    const int left = area.x() + (area.width() - width) / 2;
+    const int top = area.y() + (area.height() - height) / 2;
+    wlr_xwayland_surface_configure(
+        x, static_cast<std::int16_t>(left), static_cast<std::int16_t>(top),
+        static_cast<std::uint16_t>(width), static_cast<std::uint16_t>(height));
+    if (window.tree) {
+      wlr_scene_node_set_position(&window.tree->node, left, top);
     }
     return;
   }
-  if (!toplevel.handle->base->initialized) {
+  if (!window.handle->base->initialized) {
     return;
   }
   wlr_box geometry{};
-  wlr_xdg_surface_get_geometry(toplevel.handle->base, &geometry);
-  if (!toplevel.handle->parent) {
-    wlr_xdg_toplevel_set_maximized(toplevel.handle, true);
-    wlr_xdg_toplevel_set_size(toplevel.handle, windowArea.width(), windowArea.height());
-    wlr_scene_node_set_position(&toplevel.tree->node, windowArea.x(), windowArea.y());
+  wlr_xdg_surface_get_geometry(window.handle->base, &geometry);
+  if (!window.handle->parent) {
+    wlr_xdg_toplevel_set_maximized(window.handle, true);
+    wlr_xdg_toplevel_set_size(window.handle, area.width(), area.height());
+    wlr_scene_node_set_position(&window.tree->node, area.x(), area.y());
     return;
   }
   // A dialog keeps its own size, unless it does not fit.
-  if (geometry.width > windowArea.width() || geometry.height > windowArea.height()) {
-    wlr_xdg_toplevel_set_size(toplevel.handle, std::min(geometry.width, windowArea.width()),
-                              std::min(geometry.height, windowArea.height()));
+  if (geometry.width > area.width() || geometry.height > area.height()) {
+    wlr_xdg_toplevel_set_size(window.handle, std::min(geometry.width, area.width()),
+                              std::min(geometry.height, area.height()));
   }
-  wlr_scene_node_set_position(
-      &toplevel.tree->node, windowArea.x() + std::max(0, (windowArea.width() - geometry.width) / 2),
-      windowArea.y() + std::max(0, (windowArea.height() - geometry.height) / 2));
+  wlr_scene_node_set_position(&window.tree->node,
+                              area.x() + std::max(0, (area.width() - geometry.width) / 2),
+                              area.y() + std::max(0, (area.height() - geometry.height) / 2));
 }
 
 void Compositor::Impl::placeAll() {
-  for (const auto& toplevel : toplevels) {
-    place(*toplevel);
+  for (const auto& window : toplevels) {
+    if (window->mapped || window->handle) {
+      place(*window);
+    }
   }
+  if (front == Front::Recents) {
+    layoutRecents(foundation::Curve::spring(0.3F, 1.0F));
+  }
+}
+
+void Compositor::Impl::checkReveal(Toplevel& window) {
+  if (window.revealed || !window.mapped) {
+    return;
+  }
+  // Dialogs and X11 windows keep their sizes; the others must fill the area.
+  if (!window.isChild() && !window.x11 && !usableArea.isEmpty()) {
+    wlr_box geometry{};
+    wlr_xdg_surface_get_geometry(window.handle->base, &geometry);
+    if (geometry.width != usableArea.width() || geometry.height != usableArea.height()) {
+      if (!window.revealTimer) {
+        Toplevel* waiting = &window;
+        window.revealTimer = loop.after(kRevealWait, [this, waiting] {
+          waiting->revealTimer.reset();
+          reveal(*waiting);
+        });
+      }
+      return;
+    }
+  }
+  reveal(window);
+}
+
+void Compositor::Impl::reveal(Toplevel& window) {
+  if (window.revealed || !window.mapped) {
+    return;
+  }
+  window.revealTimer.reset();
+  window.revealed = true;
+  if (locked) {
+    windowsChanged();
+    return;
+  }
+  if (belongsToLaunch(window)) {
+    finishLaunch(window);
+    return;
+  }
+  if (window.isChild()) {
+    const Toplevel* current = find(active);
+    // A dialog of the window in front comes to the front with it.
+    if (front == Front::Application && current && window.childOf(*current)) {
+      activate(window, false);
+      return;
+    }
+    windowsChanged();
+    return;
+  }
+  // A new window comes to the front, unless the user is elsewhere and it belongs
+  // to an application that was already running.
+  const bool alreadyRunning =
+      std::any_of(toplevels.begin(), toplevels.end(), [&window](const auto& other) {
+        return other.get() != &window && other->mapped && other->client() == window.client();
+      });
+  if (launch || (front != Front::Application && alreadyRunning)) {
+    windowsChanged();
+    return;
+  }
+  activate(window, true);
+}
+
+void Compositor::Impl::onMap(Toplevel& window) {
+  window.mapped = true;
+  place(window);
+  if (window.unmanaged()) {
+    window.revealed = true;
+    updateVisibility();
+    return;
+  }
+  checkReveal(window);
+}
+
+void Compositor::Impl::onUnmap(Toplevel& window) {
+  const bool wasShown = front == Front::Application && window.id == active;
+  const bool wasRevealed = window.revealed;
+  if (stopping) {
+    stage->remove(window.id);
+  } else if (wasShown && wasRevealed && !stage->has(window.id) && !window.unmanaged()) {
+    closeAnimated(window);
+  } else if (stage->has(window.id)) {
+    // Keep drawing it while it leaves.
+    stage->freeze(window.id, usableArea.size());
+    const std::uint32_t id = window.id;
+    Pose gone = stage->pose(id).value_or(fullPose());
+    gone.alpha = 0;
+    stage->animate(id, gone, foundation::Curve::timed(0.2F), [this, id] { stage->remove(id); });
+  }
+  window.mapped = false;
+  window.revealed = false;
+  window.closing = false;
+  window.closeTimer.reset();
+  window.revealTimer.reset();
+  if (quickSwitch) {
+    commitSwitch();
+  }
+  if (window.id == active) {
+    Toplevel* parent = window.parentIn(toplevels);
+    active = 0;
+    if (wasShown) {
+      if (parent && parent->mapped && parent->revealed) {
+        activate(*parent, false);
+      } else {
+        setFront(Front::Home);
+      }
+    }
+  }
+  if (front == Front::Recents) {
+    if (recentWindows().empty()) {
+      setFront(Front::Home);
+    } else {
+      layoutRecents(foundation::Curve::spring(0.35F, 1.0F));
+    }
+  }
+  windowsChanged();
+}
+
+void Compositor::Impl::onDestroy(Toplevel& window) {
+  if (window.mapped) {
+    onUnmap(window);
+  }
+  std::erase_if(toplevels, [&window](const auto& each) { return each.get() == &window; });
+  windowsChanged();
 }
 
 void Compositor::Impl::addToplevel(wlr_xdg_toplevel* handle) {
   auto owned = std::make_unique<Toplevel>();
-  Toplevel* toplevel = owned.get();
-  toplevel->id = ++lastWindow;
-  toplevel->handle = handle;
-  toplevel->tree = wlr_scene_xdg_surface_create(applications, handle->base);
-  handle->base->data = toplevel->tree;
+  Toplevel* window = owned.get();
+  window->id = ++lastWindow;
+  window->handle = handle;
+  window->tree = wlr_scene_xdg_surface_create(applications_, handle->base);
+  handle->base->data = window->tree;
+  wlr_scene_node_set_enabled(&window->tree->node, false);
   wlr_surface* surface = handle->base->surface;
 
-  toplevel->commit.connect(surface->events.commit, [this, toplevel](void*) {
-    wlr_xdg_surface* base = toplevel->handle->base;
+  window->commit.connect(surface->events.commit, [this, window](void*) {
+    wlr_xdg_surface* base = window->handle->base;
     if (base->initial_commit) {
-      if (toplevel->decoration) {
-        wlr_xdg_toplevel_decoration_v1_set_mode(toplevel->decoration,
-                                                WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
-      }
-      // The answer to the first commit must be a configure.
-      wlr_xdg_surface_schedule_configure(base);
-      place(*toplevel);
-    } else if (toplevel->handle->parent && toplevel->mapped) {
-      place(*toplevel);
+      configureNew(*window);
+      return;
+    }
+    if (window->handle->parent && window->mapped) {
+      place(*window);
+    }
+    checkReveal(*window);
+    if (stage->has(window->id)) {
+      stage->repaint();
     }
   });
-  toplevel->map.connect(surface->events.map, [this, toplevel](void*) {
-    toplevel->mapped = true;
-    place(*toplevel);
-    focusToplevel(toplevel);
-  });
-  toplevel->unmap.connect(surface->events.unmap, [this, toplevel](void*) {
-    toplevel->mapped = false;
-    if (Toplevel* next = activeToplevel()) {
-      focusToplevel(next);
-    } else {
-      changedWindows();
-    }
-  });
-  const auto renamed = [this](void*) { delegate.windowsChanged(); };
-  toplevel->setTitle.connect(handle->events.set_title, renamed);
-  toplevel->setAppId.connect(handle->events.set_app_id, renamed);
-  // Windows are always maximized; such requests are still owed a configure.
-  const auto answer = [toplevel](void*) {
-    if (toplevel->handle->base->initialized) {
-      wlr_xdg_surface_schedule_configure(toplevel->handle->base);
+  window->map.connect(surface->events.map, [this, window](void*) { onMap(*window); });
+  window->unmap.connect(surface->events.unmap, [this, window](void*) { onUnmap(*window); });
+  const auto renamed = [this](void*) { windowsChanged(); };
+  window->setTitle.connect(handle->events.set_title, renamed);
+  window->setAppId.connect(handle->events.set_app_id, renamed);
+  // Windows fill their area; such requests are still owed a configure.
+  const auto answer = [window](void*) {
+    if (window->handle->base->initialized) {
+      wlr_xdg_surface_schedule_configure(window->handle->base);
     }
   };
-  toplevel->requestMaximize.connect(handle->events.request_maximize, answer);
-  toplevel->requestFullscreen.connect(handle->events.request_fullscreen, answer);
-  toplevel->destroy.connect(handle->events.destroy, [this, toplevel](void*) {
-    std::erase_if(toplevels, [toplevel](const auto& each) { return each.get() == toplevel; });
-    changedWindows();
+  window->requestMaximize.connect(handle->events.request_maximize, answer);
+  window->requestFullscreen.connect(handle->events.request_fullscreen, answer);
+  // A client that draws a minimize control of its own goes home.
+  window->requestMinimize.connect(handle->events.request_minimize, [this, window](void*) {
+    if (front == Front::Application && window->id == active) {
+      goHome(true);
+    }
   });
+  window->destroy.connect(handle->events.destroy, [this, window](void*) { onDestroy(*window); });
   toplevels.insert(toplevels.begin(), std::move(owned));
 }
 
-void Compositor::Impl::addPopup(wlr_xdg_popup* handle) {
-  wlr_xdg_surface* parent =
-      handle->parent ? wlr_xdg_surface_try_from_wlr_surface(handle->parent) : nullptr;
-  if (!parent || !parent->data) {
-    return;
-  }
+void Compositor::Impl::addPopup(wlr_xdg_popup* handle, wlr_scene_tree* parent) {
   auto owned = std::make_unique<Popup>();
   Popup* popup = owned.get();
   popup->handle = handle;
-  auto* tree =
-      wlr_scene_xdg_surface_create(static_cast<wlr_scene_tree*>(parent->data), handle->base);
+  wlr_scene_tree* tree = wlr_scene_xdg_surface_create(parent, handle->base);
   handle->base->data = tree;
   popup->commit.connect(handle->base->surface->events.commit, [this, popup, tree](void*) {
     if (!popup->handle->base->initial_commit) {
@@ -281,8 +463,8 @@ void Compositor::Impl::addPopup(wlr_xdg_popup* handle) {
     int x = 0;
     int y = 0;
     wlr_scene_node_coords(&tree->node.parent->node, &x, &y);
-    const wlr_box area = {windowArea.x() - x, windowArea.y() - y, windowArea.width(),
-                          windowArea.height()};
+    const wlr_box area = {usableArea.x() - x, usableArea.y() - y, usableArea.width(),
+                          usableArea.height()};
     wlr_xdg_popup_unconstrain_from_box(popup->handle, &area);
     wlr_xdg_surface_schedule_configure(popup->handle->base);
   });
@@ -305,75 +487,93 @@ void Compositor::Impl::initializeX11() {
   });
 }
 
-void Compositor::Impl::addX11(wlr_xwayland_surface* window) {
+void Compositor::Impl::addX11(wlr_xwayland_surface* surface) {
   auto owned = std::make_unique<Toplevel>();
-  Toplevel* toplevel = owned.get();
-  toplevel->id = ++lastWindow;
-  toplevel->x11 = window;
+  Toplevel* window = owned.get();
+  window->id = ++lastWindow;
+  window->x11 = surface;
 
-  const auto unmapped = [toplevel] {
-    toplevel->mapped = false;
-    if (toplevel->tree) {
-      wlr_scene_node_destroy(&toplevel->tree->node);
-      toplevel->tree = nullptr;
+  const auto unmapped = [this, window] {
+    if (window->mapped) {
+      onUnmap(*window);
+    }
+    if (window->tree) {
+      wlr_scene_node_destroy(&window->tree->node);
+      window->tree = nullptr;
     }
   };
   // The Wayland surface of an X11 window arrives, and may leave, later.
-  toplevel->associate.connect(window->events.associate, [this, toplevel, unmapped](void*) {
-    wlr_surface* surface = toplevel->x11->surface;
-    toplevel->map.connect(surface->events.map, [this, toplevel](void*) {
-      toplevel->tree = wlr_scene_tree_create(applications);
-      wlr_scene_subsurface_tree_create(toplevel->tree, toplevel->x11->surface);
-      toplevel->mapped = true;
-      place(*toplevel);
-      if (toplevel->unmanaged()) {
-        updateWindowVisibility();
-      } else {
-        focusToplevel(toplevel);
-      }
+  window->associate.connect(surface->events.associate, [this, window, unmapped](void*) {
+    wlr_surface* shown = window->x11->surface;
+    window->map.connect(shown->events.map, [this, window](void*) {
+      window->tree = wlr_scene_tree_create(applications_);
+      wlr_scene_subsurface_tree_create(window->tree, window->x11->surface);
+      wlr_scene_node_set_enabled(&window->tree->node, false);
+      onMap(*window);
     });
-    toplevel->unmap.connect(surface->events.unmap, [this, toplevel, unmapped](void*) {
-      unmapped();
-      if (Toplevel* next = activeToplevel(); next && !toplevel->unmanaged()) {
-        focusToplevel(next);
-      } else {
-        changedWindows();
+    window->unmap.connect(shown->events.unmap, [unmapped](void*) { unmapped(); });
+    window->commit.connect(shown->events.commit, [this, window](void*) {
+      if (stage->has(window->id)) {
+        stage->repaint();
       }
     });
   });
-  toplevel->dissociate.connect(window->events.dissociate, [toplevel](void*) {
-    toplevel->map.disconnect();
-    toplevel->unmap.disconnect();
+  window->dissociate.connect(surface->events.dissociate, [window](void*) {
+    window->map.disconnect();
+    window->unmap.disconnect();
+    window->commit.disconnect();
   });
-  toplevel->requestConfigure.connect(
-      window->events.request_configure, [this, toplevel](void* data) {
-        const auto* event = static_cast<wlr_xwayland_surface_configure_event*>(data);
-        if (toplevel->unmanaged() || !toplevel->mapped) {
-          wlr_xwayland_surface_configure(toplevel->x11, event->x, event->y, event->width,
-                                         event->height);
-        } else {
-          place(*toplevel);
-        }
-      });
-  toplevel->setGeometry.connect(window->events.set_geometry, [this, toplevel](void*) {
-    if (toplevel->unmanaged()) {
-      place(*toplevel);
+  window->requestConfigure.connect(surface->events.request_configure, [this, window](void* data) {
+    const auto* event = static_cast<wlr_xwayland_surface_configure_event*>(data);
+    if (window->unmanaged() || !window->mapped) {
+      wlr_xwayland_surface_configure(window->x11, event->x, event->y, event->width, event->height);
+    } else {
+      place(*window);
     }
   });
-  toplevel->requestActivate.connect(window->events.request_activate, [this, toplevel](void*) {
-    if (toplevel->mapped && !toplevel->unmanaged()) {
-      focusToplevel(toplevel);
+  window->setGeometry.connect(surface->events.set_geometry, [this, window](void*) {
+    if (window->unmanaged()) {
+      place(*window);
     }
   });
-  const auto renamed = [this](void*) { delegate.windowsChanged(); };
-  toplevel->setTitle.connect(window->events.set_title, renamed);
-  toplevel->setAppId.connect(window->events.set_class, renamed);
-  toplevel->destroy.connect(window->events.destroy, [this, toplevel, unmapped](void*) {
+  window->requestActivate.connect(surface->events.request_activate, [this, window](void*) {
+    // X11 has no tokens; only the window in front may move its own focus.
+    if (front == Front::Application && window->id == active) {
+      activate(*window, false);
+    }
+  });
+  const auto renamed = [this](void*) { windowsChanged(); };
+  window->setTitle.connect(surface->events.set_title, renamed);
+  window->setAppId.connect(surface->events.set_class, renamed);
+  window->destroy.connect(surface->events.destroy, [this, window, unmapped](void*) {
     unmapped();
-    std::erase_if(toplevels, [toplevel](const auto& each) { return each.get() == toplevel; });
-    changedWindows();
+    onDestroy(*window);
   });
   toplevels.insert(toplevels.begin(), std::move(owned));
+}
+
+void Compositor::Impl::drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRect& rect,
+                                  float alpha) {
+  const Toplevel* window = find(static_cast<std::uint32_t>(id));
+  if (!window || !window->surface()) {
+    return;
+  }
+  wlr_box geometry{0, 0, window->surface()->current.width, window->surface()->current.height};
+  if (!window->x11) {
+    wlr_xdg_surface_get_geometry(window->handle->base, &geometry);
+  }
+  if (geometry.width <= 0 || geometry.height <= 0) {
+    return;
+  }
+  canvas.save();
+  canvas.clipRect(rect);
+  canvas.translate(rect.left(), rect.top());
+  const float scaled = rect.width() / static_cast<float>(geometry.width);
+  canvas.scale(scaled, scaled);
+  canvas.translate(static_cast<float>(-geometry.x), static_cast<float>(-geometry.y));
+  Draw draw{&canvas, layerRenderer.get(), alpha};
+  wlr_surface_for_each_surface(window->surface(), drawSurface, &draw);
+  canvas.restore();
 }
 
 }  // namespace veyrune::graphics

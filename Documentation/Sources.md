@@ -75,8 +75,22 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 | Files of the pinned kernel tree | changed by the patches in `Kernel/Mt6785/Patches/` | stated in each file and patch header |
 | `tools/audio-ucm/` of the pinned kernel tree | the ALSA use-case profile in `veyrune-device-rosemary`, changed by patch `0003` | GPL-2.0-only WITH Linux-syscall-note, from the tree's `COPYING`; the files carry no notice |
 
-`veyrune` links Skia statically; its `copyright` file carries the notice. wlroots
-and libvterm are Debian's shared libraries.
+The Wayland protocols that Debian's wlroots package does not install are copied
+unchanged from [wlroots](https://gitlab.freedesktop.org/wlroots/wlroots) 0.18.2
+(`protocol/`) into `System/Foundation/Protocols/`, each with its own notice in
+the file: `wlr-layer-shell-unstable-v1.xml`, `input-method-unstable-v2.xml` and
+`virtual-keyboard-unstable-v1.xml` (HPND/MIT-style permission notices).
+
+`veyrune` and `veyrune-interface` link Skia statically; the package's
+`copyright` file carries the notice. wlroots and libvterm are Debian's shared
+libraries.
+
+## Interaction references
+
+The behaviour follows LineageOS `lineage-22.2`, studied as a reference only; no
+code or assets are copied: Trebuchet (`893f247c`), frameworks_base (`e04a65fb`,
+WM Shell and SystemUI), Settings (`a21c44dd`) and frameworks_libs_systemui
+(`e2b0c39c`, interpolators), all Apache-2.0.
 
 ## Interaction reference
 

@@ -3,18 +3,15 @@
 #include "Interface/Screens/Home/Home.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
 
-#include "Interface/Components/Button.h"
-#include "Interface/Components/Label.h"
-#include "Interface/Components/Progress.h"
-#include "Interface/Components/ScreenIndicator.h"
-#include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::interface {
+
 namespace {
 
 constexpr float kPadding = 12;
@@ -26,30 +23,24 @@ std::unique_ptr<toolkit::Grid> screenGrid() {
 
 }  // namespace
 
-Home::Home(Context& context, float topInset, std::function<void(const std::string&)> open)
-    : context_(context), topInset_(topInset), open_(std::move(open)) {
+Home::Home(Context& context, float topInset, float bottomInset,
+           std::function<void(const std::string&)> open)
+    : context_(context), topInset_(topInset), bottomInset_(bottomInset), open_(std::move(open)) {
   carousel_ = &emplace<toolkit::Carousel>();
   dots_ = &emplace<toolkit::ScreenIndicator>();
-  opening_ = &emplace<toolkit::Label>("", toolkit::TextRole::Label);
-  opening_->setAlignment(toolkit::TextAlignment::Center);
-  progress_ = &emplace<toolkit::ProgressBar>();
-  progress_->setActive(false);
-  carousel_->setOnScreenChanged(
-      [this](int shown) { dots_->setScreens(shown, carousel_->screenCount()); });
+  carousel_->setOnScreenChanged([this](int shown) {
+    dots_->setScreens(shown, carousel_->screenCount());
+    changed();
+  });
   subscription_ = context_.applications.changed().connect([this] { refresh(); });
   refresh();
-}
-
-void Home::setOpening(const std::string& name) {
-  opening_->setText(name.empty() ? std::string() : "Opening " + name + "\u2026");
-  progress_->setActive(!name.empty());
 }
 
 void Home::refresh() {
   std::vector<Entry> entries;
   if (const auto& installed = context_.applications.entries()) {
     for (const services::ApplicationEntry& entry : *installed) {
-      entries.push_back({entry.id, entry.name, entry.iconName});
+      entries.push_back({entry.id, entry.name, entry.iconName, entry.startupClass});
     }
   }
   if (entries != entries_) {
@@ -59,18 +50,45 @@ void Home::refresh() {
   requestLayout();
 }
 
+std::vector<Home::Tile> Home::tiles() const {
+  std::vector<Tile> found;
+  const float side = appearance().metrics.iconApplication;
+  const float inset = appearance().metrics.grid;
+  for (std::size_t i = 0; i < entries_.size(); ++i) {
+    const Entry& entry = entries_[i];
+    Tile tile{.id = entry.id, .startupClass = entry.startupClass, .icon = nullptr};
+    if (const auto image = images_.find(entry.id); image != images_.end()) {
+      tile.icon = image->second;
+    }
+    const auto button = tiles_.find(entry.id);
+    if (button != tiles_.end() && capacity_ > 0 &&
+        static_cast<int>(i) / capacity_ == carousel_->screen()) {
+      // The icon's square within the tile, as Button draws it.
+      const SkPoint origin = button->second->originInSurface();
+      const float left = origin.x() + (button->second->size().width() - side) / 2;
+      tile.area = SkIRect::MakeXYWH(static_cast<int>(std::lround(left)),
+                                    static_cast<int>(std::lround(origin.y() + inset)),
+                                    static_cast<int>(side), static_cast<int>(side));
+    }
+    found.push_back(std::move(tile));
+  }
+  return found;
+}
+
+void Home::changed() {
+  if (tilesChanged_) {
+    tilesChanged_();
+  }
+}
+
 void Home::layoutChildren(const toolkit::Appearance& appearance) {
   const float width = size().width();
-  const float height = size().height();
-  const SkRect area = SkRect::MakeLTRB(0, topInset_ + 8, width, std::max(height - 56, topInset_));
+  const float height = size().height() - bottomInset_;
+  const SkRect area = SkRect::MakeLTRB(0, topInset_ + 8, width, std::max(height - 32, topInset_));
   carousel_->arrange(area, appearance);
-  dots_->measure({width, 16}, appearance);
   const SkSize dots = dots_->measure({width, 16}, appearance);
-  dots_->arrange(SkRect::MakeXYWH((width - dots.width()) / 2, height - 52, dots.width(), 16),
+  dots_->arrange(SkRect::MakeXYWH((width - dots.width()) / 2, height - 24, dots.width(), 16),
                  appearance);
-  opening_->measure({width, 20}, appearance);
-  opening_->arrange(SkRect::MakeXYWH(0, height - 32, width, 20), appearance);
-  progress_->arrange(SkRect::MakeXYWH(width / 4, height - 8, width / 2, 3), appearance);
   // How many tiles fit depends on the height that the grid got.
   const int capacity = std::max(screenGrid()->capacity(carousel_->size()), kColumns);
   if (capacity != capacity_ || outdated_) {
@@ -78,6 +96,7 @@ void Home::layoutChildren(const toolkit::Appearance& appearance) {
     outdated_ = false;
     rebuild();
     carousel_->arrange(area, appearance);
+    changed();
   }
 }
 
@@ -102,7 +121,9 @@ void Home::rebuild() {
     context_.images.application(icons_[entry.id], entry.icon, appearance().metrics.iconApplication,
                                 appearance().dark, [this, id = entry.id](sk_sp<SkImage> image) {
                                   if (const auto found = tiles_.find(id); found != tiles_.end()) {
+                                    images_[id] = image;
                                     found->second->setIcon(std::move(image));
+                                    changed();
                                   }
                                 });
   }

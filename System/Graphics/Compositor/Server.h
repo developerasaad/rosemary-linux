@@ -1,86 +1,214 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// The state of the compositor, shared by its source files. Internal.
+// The state of the compositor, shared by its source files: Compositor.cpp
+// (outputs and frames), Layers.cpp (the interface's layer surfaces), Lock.cpp
+// (the session lock), Windows.cpp (the window registry), Navigation.cpp (what is
+// in front, and the transitions between) and Seat.cpp (input and gestures).
+// Internal.
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "Graphics/Compositor/Compositor.h"
+#include "Graphics/Compositor/Gestures.h"
+#include "Graphics/Compositor/InputMethod.h"
+#include "Graphics/Compositor/InterfaceChannel.h"
 #include "Graphics/Compositor/LayerRenderer.h"
 #include "Graphics/Compositor/Listener.h"
+#include "Graphics/Compositor/RecentsLayout.h"
+#include "Graphics/Compositor/Stage.h"
+#include "Graphics/Compositor/Toplevel.h"
 #include "Graphics/Compositor/Wlroots.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkRegion.h"
 
 namespace veyrune::graphics {
 
 class SceneLayer;
-struct Toplevel;
-struct Popup;
 struct OutputState;
 struct KeyboardDevice;
-struct TextInput;
 
-// Where a touch point started, which it keeps until it is lifted.
+// What is in front, as the protocol numbers it.
+enum class Front : std::uint32_t { Home = 0, Application = 1, Recents = 2 };
+
+// What the interface told the compositor about an application.
+struct Application {
+  sk_sp<SkImage> icon;
+  SkIRect tile = SkIRect::MakeEmpty();  // on home, when shown
+};
+
+// A launch that shows its splash until the application's window is ready.
+struct Launch {
+  std::string app;
+  std::string startupClass;
+  std::string token;
+  // The surface that used the token, only ever compared.
+  const wlr_surface* surface = nullptr;
+  // The clients that had windows before: a new one is the launched application.
+  std::set<const wl_client*> known;
+  foundation::Source timeout;
+};
+
+// Where a touch point goes, from its start until it is lifted.
 struct TouchPoint {
-  SceneLayer* layer = nullptr;
-  bool client = false;
+  enum class Owner { Client, Navigation, Recents, Ignored };
+  Owner owner = Owner::Ignored;
   // Of the client surface, in the output.
   double originX = 0;
   double originY = 0;
-  // The last position in the layer, which a release repeats.
-  SkPoint last = {0, 0};
 };
 
-struct Compositor::Impl {
-  Impl(foundation::MainLoop& mainLoop, CompositorDelegate& owner);
-  ~Impl();
+// A layer surface of the interface.
+struct LayerSurface {
+  wlr_layer_surface_v1* handle = nullptr;
+  wlr_scene_layer_surface_v1* scene = nullptr;
+  Listener commit;
+  Listener map;
+  Listener unmap;
+  Listener destroy;
+  Listener popup;
+};
 
+struct LockSurface {
+  wlr_session_lock_surface_v1* handle = nullptr;
+  wlr_scene_tree* tree = nullptr;
+  Listener map;
+  Listener destroy;
+};
+
+// The interface's lock of the session, while it holds one.
+struct SessionLock {
+  wlr_session_lock_v1* handle = nullptr;
+  std::vector<std::unique_ptr<LockSurface>> surfaces;
+  bool announced = false;  // "locked" was sent
+  Listener newSurface;
+  Listener unlock;
+  Listener destroy;
+};
+
+struct Compositor::Impl final : InterfaceHandler {
+  Impl(foundation::MainLoop& mainLoop, CompositorDelegate& owner);
+  ~Impl() override;
+
+  // Compositor.cpp: outputs and frames.
   foundation::Result<void> initialize(Options options);
   foundation::Result<void> start();
-
-  // Compositor.cpp: outputs and layers.
   void addOutput(wlr_output* output);
   void renderFrame();
   void renderLayer(SceneLayer& layer);
   void scheduleFrame();
-  SkISize logicalSize() const;
+  void presented(std::uint32_t commit);
+  // Turns the display on with a frame of the present scene in the same commit.
+  void enableOutput();
+  SkISize logicalSize() const { return size; }
+  // Tells a client its scale before its first buffer, so that it draws it once.
+  void preferScale(wlr_surface* surface) const;
+  sk_sp<SkImage> readIcon(wlr_buffer* buffer);
 
-  // Windows.cpp: application windows.
+  // Layers.cpp.
+  void initializeLayers();
+  void addLayerSurface(wlr_layer_surface_v1* surface);
+  void arrangeLayers();
+  LayerSurface* layerOf(wlr_surface* surface) const;
+  int navigationHeight() const;
+
+  // Lock.cpp.
+  void initializeLock();
+  void addLock(wlr_session_lock_v1* lock);
+  void addLockSurface(wlr_session_lock_surface_v1* surface);
+  void setLocked(bool locked);
+  void removeLock();
+  wlr_surface* lockSurface() const;
+
+  // Windows.cpp: the window registry.
   void initializeWindows();
   void addToplevel(wlr_xdg_toplevel* toplevel);
-  void addPopup(wlr_xdg_popup* popup);
+  void addPopup(wlr_xdg_popup* popup, wlr_scene_tree* parent);
   void initializeX11();
   void addX11(wlr_xwayland_surface* window);
-  void place(Toplevel& toplevel);
+  void configureNew(Toplevel& window);
+  void onMap(Toplevel& window);
+  void onUnmap(Toplevel& window);
+  void onDestroy(Toplevel& window);
+  void reveal(Toplevel& window);
+  void checkReveal(Toplevel& window);
+  void place(Toplevel& window);
   void placeAll();
-  void focusToplevel(Toplevel* toplevel);
-  void updateWindowVisibility();
-  Toplevel* activeToplevel() const;
-  Toplevel* find(std::uint64_t id) const;
-  void changedWindows();
+  Toplevel* find(std::uint32_t id) const;
+  // Managed, mapped windows, the most recently used first.
+  std::vector<Toplevel*> recentWindows() const;
+  void windowsChanged();
+  void drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRect& rect, float alpha);
+  const Application* application(const std::string& appId) const;
 
-  // Seat.cpp: input, text input and the clipboard.
+  // Navigation.cpp: what is in front.
+  void activate(Toplevel& window, bool animate);
+  void goHome(bool animate);
+  void showRecents();
+  void setFront(Front front);
+  void updateVisibility();
+  void updateFocus();
+  void finishLaunch(Toplevel& window);
+  void endLaunch(bool failed);
+  bool belongsToLaunch(const Toplevel& window) const;
+  void closeAnimated(Toplevel& window);
+  void requestClose(Toplevel& window);
+  SkRect windowRect() const;
+  Pose fullPose() const;
+  Pose tilePose(const std::string& appId) const;
+  Pose cardPose(int index) const;
+  RecentsLayout recentsLayout() const;
+  void layoutRecents(const foundation::Curve& curve);
+  void followNavigation();
+  void finishNavigation(NavigationGesture::Outcome outcome);
+  void followSwitch(float travel);
+  void switchTo(int index, bool animate);
+  void commitSwitch();
+
+  // Seat.cpp: input and gestures.
   void initializeSeat();
   void addInput(wlr_input_device* device);
   void keyboardKey(KeyboardDevice& keyboard, const wlr_keyboard_key_event& event);
   void touchDown(int id, double x, double y, std::uint32_t time);
   void touchMotion(int id, double x, double y, std::uint32_t time);
   void touchUp(int id, std::uint32_t time, bool cancelled);
-  void cancelTouches(const SceneLayer* layer);  // all of them for null
+  void cancelTouches();
+  void cancelClientTouch(int id);
   void pointerMoved(std::uint32_t time);
-  void addTextInput(wlr_text_input_v3* input);
-  void updateTextInputFocus();
-  wlr_text_input_v3* activeTextInput() const;
-  void type(const KeyEvent& event);
+  void back();
+  void scheduleHold();
+  void recentsDown(int id, SkPoint point, std::chrono::milliseconds time);
+  void recentsMotion(SkPoint point, std::chrono::milliseconds time);
+  void recentsUp(SkPoint point, std::chrono::milliseconds time, bool cancelled);
+
+  // InterfaceHandler.
+  void interfaceBound() override;
+  void activateWindow(std::uint32_t id) override;
+  void closeWindow(std::uint32_t id) override;
+  void closeAllWindows() override;
+  void showHome() override { goHome(true); }
+  std::string beginLaunch(const std::string& appId, const std::string& startupClass) override;
+  void abandonLaunch(const std::string& appId) override;
+  void setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) override;
+  void setSplashColor(std::uint32_t argb) override;
+  void setRecentsArea(SkIRect area) override;
+  void interfaceDrawn() override { enableOutput(); }
+  void submitPassword(std::string user, foundation::UniqueFd password) override;
+  void completeSetup(std::string user, foundation::UniqueFd password) override;
+  CompositorDelegate& delegate() override { return delegate_; }
+  void interfaceEnded() override;
 
   foundation::MainLoop& loop;
-  CompositorDelegate& delegate;
+  CompositorDelegate& delegate_;
+  Options options;
 
   wl_display* display = nullptr;
   wl_event_loop* eventLoop = nullptr;
@@ -92,48 +220,111 @@ struct Compositor::Impl {
   wlr_scene* scene = nullptr;
   wlr_scene_output_layout* sceneLayout = nullptr;
   wlr_output_layout* outputLayout = nullptr;
-  std::array<wlr_scene_tree*, 4> bands{};  // indexed by Band
-  wlr_scene_tree* applications = nullptr;  // between Screen and Bars
+
+  // From the bottom: background, bottom, applications, stage, top, overlay, lock.
+  wlr_scene_tree* backgroundTree = nullptr;
+  wlr_scene_tree* bottomTree = nullptr;
+  wlr_scene_tree* applications_ = nullptr;
+  wlr_scene_tree* stageTree = nullptr;
+  wlr_scene_tree* topTree = nullptr;
+  wlr_scene_tree* overlayTree = nullptr;
+  wlr_scene_tree* keyboardTree = nullptr;  // above the overlays, whose dialogs type on it
+  wlr_scene_tree* lockTree = nullptr;
+  wlr_scene_rect* lockBackstop = nullptr;
+
   std::unique_ptr<LayerRenderer> layerRenderer;
+  std::unique_ptr<Stage> stage;
+  std::unique_ptr<SceneLayer> stageLayer;
   std::unique_ptr<OutputState> output;
   std::vector<SceneLayer*> layers;
   std::string socket;
   float scale = 1;
+  SkISize size = SkISize::MakeEmpty();  // of the output, in logical pixels
   bool displayOn = true;
-  bool locked = false;
+  // The first modeset waits for the interface's first frame.
+  bool enablePending = false;
+  foundation::Source enableDeadline;
+  bool stopping = false;
   foundation::Source animationTimer;
+
+  std::unique_ptr<InterfaceChannel> channel;
+  std::unique_ptr<InputMethodRelay> inputMethod;
 
   wlr_compositor* waylandCompositor = nullptr;
   wlr_xwayland* xwayland = nullptr;
   wlr_xdg_shell* xdgShell = nullptr;
+  wlr_layer_shell_v1* layerShell = nullptr;
+  wlr_session_lock_manager_v1* lockManager = nullptr;
   wlr_xdg_decoration_manager_v1* decorations = nullptr;
   wlr_xdg_activation_v1* activation = nullptr;
   wlr_idle_inhibit_manager_v1* idleInhibit = nullptr;
-  int inhibitors = 0;
+  std::map<wlr_idle_inhibitor_v1*, std::unique_ptr<Listener>> inhibitors;
+
+  std::vector<std::unique_ptr<LayerSurface>> layerSurfaces;
+  // The layer surface that the user touched last and that takes keys.
+  LayerSurface* focusedLayer = nullptr;
+  SkIRect usableArea = SkIRect::MakeEmpty();
+
+  bool locked = false;
+  // The next presented frame shows the lock alone.
+  bool lockPending = false;
+  std::uint32_t lockSequence = 0;  // of the output, as the lock took effect
+  std::unique_ptr<SessionLock> sessionLock;
+  foundation::Source unlockTimer;
+
   std::vector<std::unique_ptr<Toplevel>> toplevels;  // the most recently used last
   std::vector<std::unique_ptr<Popup>> popups;
-  std::uint64_t lastWindow = 0;
-  SkIRect windowArea = SkIRect::MakeEmpty();
-  bool windowsVisible = false;
-  float windowOffset = 0;
-  float windowOpacity = 1;
+  std::uint32_t lastWindow = 0;
+  std::set<std::uint32_t> announced;  // windows the interface knows
+
+  Front front = Front::Home;
+  std::uint32_t active = 0;  // the window in front, or used last
+  std::map<std::string, Application> applications;
+  std::optional<Launch> launch;
+  std::set<std::string> tokens;  // that the compositor issued
+  SkIRect recentsArea = SkIRect::MakeEmpty();
+  float recentsScroll = 0;
+  struct Switch {
+    std::vector<std::uint32_t> order;  // the most recently used first
+    int index = 0;
+  };
+  std::optional<Switch> quickSwitch;
+  std::function<void()> closed;  // of closeApplications()
+  foundation::Source closeDeadline;
+  foundation::Source testTimer;  // of the test control
 
   wlr_seat* seat = nullptr;
   wlr_cursor* cursor = nullptr;
   wlr_xcursor_manager* cursorImages = nullptr;
   std::vector<std::unique_ptr<KeyboardDevice>> keyboards;
-  std::unique_ptr<KeyboardDevice> virtualKeyboard;
+  // For keys that the compositor sends itself, such as Back.
+  std::unique_ptr<KeyboardDevice> systemKeyboard;
   std::map<int, TouchPoint> touches;
-  std::set<int> droppedTouches;
-  wlr_text_input_manager_v3* textInputs = nullptr;
-  std::vector<std::unique_ptr<TextInput>> inputs;
-  bool textWanted = false;
+
+  NavigationGesture navigation;
+  std::optional<int> navigationTouch;
+  Pose gesturePose;  // of the window as the gesture began
+  foundation::Source holdTimer;
+  BackGesture backGesture;
+  std::optional<int> backTouch;
+  struct RecentsTouch {
+    int id = 0;
+    SkPoint start = {0, 0};
+    SkPoint last = {0, 0};
+    float scrollStart = 0;
+    std::uint32_t card = 0;
+    enum class Axis { Undecided, Horizontal, Vertical } axis = Axis::Undecided;
+    VelocityTracker velocity;
+  };
+  std::optional<RecentsTouch> recentsTouch;
 
   struct Listeners {
     Listener newOutput;
     Listener newInput;
     Listener newToplevel;
     Listener newPopup;
+    Listener newLayerSurface;
+    Listener newLock;
     Listener newDecoration;
     Listener activate;
     Listener newInhibitor;
@@ -149,25 +340,25 @@ struct Compositor::Impl {
     Listener touchFrame;
     Listener setSelection;
     Listener keyboardFocus;
-    Listener newTextInput;
     Listener newX11Surface;
+    Listener xwaylandReady;
   } listeners;
-  std::map<wlr_idle_inhibitor_v1*, std::unique_ptr<Listener>> inhibitorEnds;
 };
 
-// A layer as a buffer node of the scene graph.
-class SceneLayer final : public Layer {
+// A layer that a Content paints with Skia, as a buffer node of the scene graph.
+class SceneLayer {
  public:
   SceneLayer(Compositor::Impl& server, wlr_scene_tree* tree, Content& content);
-  ~SceneLayer() override;
+  ~SceneLayer();
+  SceneLayer(const SceneLayer&) = delete;
+  SceneLayer& operator=(const SceneLayer&) = delete;
 
-  void setBounds(const SkIRect& bounds) override;
-  SkIRect bounds() const override { return bounds_; }
-  void setVisible(bool visible) override;
-  bool visible() const override { return visible_; }
-  void damage(const SkIRect& local) override;
-  void requestFrame() override;
-
+  void setBounds(const SkIRect& bounds);
+  SkIRect bounds() const { return bounds_; }
+  void setVisible(bool visible);
+  bool visible() const { return visible_; }
+  void damage(const SkIRect& local);
+  void requestFrame();
   Content& content() { return content_; }
 
   Compositor::Impl& server;

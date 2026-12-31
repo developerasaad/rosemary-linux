@@ -19,14 +19,8 @@ constexpr std::int64_t kTouchInterval = 1000000;  // microseconds
 
 }  // namespace
 
-Services::Services(foundation::MainLoop& loop)
-    : network(loop),
-      audio(loop),
-      notifications(loop),
-      preferences(services::Preferences::userFile()) {}
-
 Core::Core(foundation::MainLoop& loop, Options options)
-    : loop_(loop), options_(std::move(options)), services_(loop) {
+    : loop_(loop), options_(std::move(options)), preferences_(services::Preferences::userFile()) {
   if (options_.greeter) {
     auto greetd =
         std::make_unique<auth::GreetdAuthenticator>(loop_, options_.greetdSocket, options_.session);
@@ -37,19 +31,9 @@ Core::Core(foundation::MainLoop& loop, Options options)
         std::make_unique<auth::PamAuthenticator>(loop_, auth::kPamService, auth::currentUser());
   }
   setupActive_ = options_.setup;
-  subscriptions_.push_back(services_.login.changed().connect([this] {
-    const auto& state = services_.login.state();
-    // The polkit agent of the session, once logind names it.
-    if (!options_.greeter && !authorization_ && state && !state->session.empty()) {
-      authorization_ = std::make_unique<services::Authorization>(loop_, state->session);
-      subscriptions_.push_back(
-          authorization_->changed().connect([this] { authorizationChanged_.emit(); }));
-      authorizationChanged_.emit();
-    }
-  }));
   // Settings writes the file from a process of its own. A new lock timeout applies at once.
-  services_.preferences.watch();
-  subscriptions_.push_back(services_.preferences.changed().connect([this] {
+  preferences_.watch();
+  subscriptions_.push_back(preferences_.changed().connect([this] {
     if (shell_) {
       restartIdle();
     }
@@ -60,24 +44,35 @@ Core::Core(foundation::MainLoop& loop, Options options)
 }
 
 Core::~Core() {
-  // Nothing may call back into a presentation that has gone.
+  // Nothing may call back into a shell that has gone.
   subscriptions_.clear();
   shell_ = nullptr;
 }
 
 void Core::connectSession() {
-  services_.login.delaySleep();
-  subscriptions_.push_back(services_.login.lockRequested().connect([this] {
+  login_.delaySleep();
+  subscriptions_.push_back(login_.lockRequested().connect([this] {
     if (!locked()) {
       execute(machine_.lockAndBlank());
     }
   }));
-  subscriptions_.push_back(services_.login.sleepRequested().connect([this] {
+  subscriptions_.push_back(login_.sleepRequested().connect([this] {
+    // logind waits until the lock is presented and the display is off, so that
+    // nothing private shows as the system wakes.
+    sleeping_ = true;
     execute(machine_.lockAndBlank());
-    // The display is off, so nothing private shows as the system wakes.
-    sleepTimer_ = loop_.after(100ms, [this] { services_.login.releaseSleepDelay(); });
+    releaseSleepDelay();
   }));
 }
+
+void Core::releaseSleepDelay() {
+  if (sleeping_ && locked() && !displayOn_) {
+    sleeping_ = false;
+    login_.releaseSleepDelay();
+  }
+}
+
+void Core::lockPresented() { execute(machine_.lockConfirmed()); }
 
 std::string Core::lockUser() const {
   return options_.greeter ? setup::firstRegularUser() : auth::currentUser();
@@ -137,16 +132,19 @@ void Core::suspend(services::Completion done) {
   if (!locked()) {
     execute(machine_.lockAndBlank());
   }
-  services_.login.suspend(std::move(done));
+  login_.suspend(std::move(done));
 }
 
-void Core::restart(services::Completion done) { services_.login.restart(std::move(done)); }
+void Core::restart(services::Completion done) { login_.restart(std::move(done)); }
 
-void Core::powerOff(services::Completion done) { services_.login.powerOff(std::move(done)); }
+void Core::powerOff(services::Completion done) { login_.powerOff(std::move(done)); }
 
 void Core::logOut() {
+  if (options_.greeter || locked() || !shell_) {
+    return;
+  }
   // The session ends with this process, and greetd shows the lock screen.
-  loop_.quit();
+  shell_->closeApplications([this] { loop_.quit(); });
 }
 
 void Core::completeSetup(std::string user, auth::Secret password) {
@@ -158,6 +156,9 @@ void Core::completeSetup(std::string user, auth::Secret password) {
     }
     // The account exists now, so the login screen takes over.
     setupActive_ = false;
+    if (shell_) {
+      shell_->setupEnded();
+    }
     execute(machine_.start(true));
     if (shell_) {
       shell_->showMessage("Sign in to continue");
@@ -172,7 +173,12 @@ void Core::startSession() {
       loop_.quit();
       return;
     }
-    setupActive_ = false;
+    if (setupActive_) {
+      setupActive_ = false;
+      if (shell_) {
+        shell_->setupEnded();
+      }
+    }
     execute(machine_.start(true));
     if (shell_) {
       shell_->showMessage("Could not start the session");
@@ -191,7 +197,6 @@ void Core::execute(const auth::LockMachine::Commands& commands) {
         break;
       case auth::CommandType::Lock:
         shell_->showLock();
-        execute(machine_.lockConfirmed());
         break;
       case auth::CommandType::Unlock:
         if (greetd_) {
@@ -247,6 +252,8 @@ void Core::setDisplay(bool on) {
   shell_->setDisplayOn(on);
   if (on) {
     restartIdle();
+  } else {
+    releaseSleepDelay();
   }
 }
 
@@ -256,7 +263,7 @@ void Core::restartIdle() {
     idle_.reset();
     return;
   }
-  idle_ = loop_.after(std::chrono::seconds(services_.preferences.state().lockSeconds), [this] {
+  idle_ = loop_.after(std::chrono::seconds(preferences_.state().lockSeconds), [this] {
     if (shell_->idleInhibited() && !locked()) {
       restartIdle();
     } else if (setupActive_) {

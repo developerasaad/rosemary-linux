@@ -18,8 +18,9 @@ systemctl --user unset-environment GTK_IM_MODULE QT_IM_MODULE CLUTTER_IM_MODULE 
 # The journal keeps what it reports.
 systemd-cat -t veyrune /usr/libexec/veyrune/veyrune
 status=$?
-# Logging out ends the applications that the session started.
-systemctl --user stop 'app-*.scope' veyrune-session.target graphical-session.target
+# Logging out ends the applications that the session started: their scopes are
+# part of graphical-session.target. Nothing else of the user's is stopped.
+systemctl --user stop veyrune-session.target graphical-session.target
 systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
   XDG_SESSION_TYPE XDG_SESSION_ID
 exit "$status"

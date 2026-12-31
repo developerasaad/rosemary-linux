@@ -1,0 +1,631 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// What is in front, home, an application or recents, and the transitions between
+// them: launching from a tile on home, going back to it, recents and switching
+// between windows. Every transition starts from where the window is drawn now, so
+// that it can be interrupted or reversed at any frame. Windows are only ever
+// minimized here, as ordinary window management; nothing suspends or ends an
+// application.
+#include <glib.h>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+#include "Graphics/Compositor/Server.h"
+#include "Graphics/Compositor/Stage.h"
+
+namespace veyrune::graphics {
+
+namespace {
+
+using foundation::Curve;
+
+// Android's durations and springs: a launch follows the emphasized path, a window
+// going home or into recents rides a spring.
+constexpr float kLaunchSeconds = 0.5F;
+constexpr float kResumeSeconds = 0.34F;
+const Curve kHomeSpring = Curve::spring(0.44F, 0.8F);
+const Curve kRecentsSpring = Curve::spring(0.38F, 0.86F);
+const Curve kSettleSpring = Curve::spring(0.3F, 1.0F);
+constexpr float kCardRadius = 24;
+constexpr float kSwitchGap = 16;
+constexpr float kHoldShrink = 0.25F;
+// A launch with no window by then has failed.
+constexpr std::chrono::seconds kLaunchTimeout{10};
+// A window still open this long after it was asked to close refuses, or asks.
+constexpr std::chrono::milliseconds kCloseWait{700};
+
+float lerp(float from, float to, float part) { return from + (to - from) * part; }
+
+SkRect lerp(const SkRect& from, const SkRect& to, float part) {
+  return SkRect::MakeLTRB(lerp(from.left(), to.left(), part), lerp(from.top(), to.top(), part),
+                          lerp(from.right(), to.right(), part),
+                          lerp(from.bottom(), to.bottom(), part));
+}
+
+}  // namespace
+
+SkRect Compositor::Impl::windowRect() const { return SkRect::Make(usableArea); }
+
+Pose Compositor::Impl::fullPose() const { return {.rect = windowRect()}; }
+
+Pose Compositor::Impl::tilePose(const std::string& appId) const {
+  const Application* known = application(appId);
+  SkRect tile = known ? SkRect::Make(known->tile) : SkRect::MakeEmpty();
+  if (tile.isEmpty()) {
+    // Without a tile on home, towards the bottom centre.
+    const SkRect area = windowRect();
+    tile = SkRect::MakeXYWH(area.centerX() - 24, area.bottom() - 48, 48, 48);
+  }
+  return {.rect = tile, .radius = std::min(tile.width(), tile.height()) / 2, .splash = 1};
+}
+
+RecentsLayout Compositor::Impl::recentsLayout() const {
+  SkRect area = SkRect::Make(recentsArea);
+  if (area.isEmpty()) {
+    area = windowRect().makeInset(0, 48);
+  }
+  return {.window = usableArea.size(), .area = area};
+}
+
+Pose Compositor::Impl::cardPose(int index) const {
+  return {.rect = recentsLayout().cardAt(index, recentsScroll), .radius = kCardRadius, .chip = 1};
+}
+
+void Compositor::Impl::setFront(Front value) {
+  if (value == front) {
+    return;
+  }
+  const Front from = front;
+  front = value;
+  recentsTouch.reset();
+  if (value != Front::Recents) {
+    // Cards leave with recents. The window coming to the front, or going home
+    // from it, has a transition of its own.
+    for (const std::uint64_t id : stage->ids()) {
+      const bool moving =
+          id == active && (value == Front::Application || from == Front::Application);
+      if (id == Stage::kSplash || moving) {
+        continue;
+      }
+      Pose gone = stage->pose(id).value_or(fullPose());
+      gone.alpha = 0;
+      gone.chip = 0;
+      stage->animate(id, gone, Curve::timed(0.18F), [this, id] {
+        stage->remove(id);
+        updateVisibility();
+      });
+    }
+  }
+  channel->sendFront(static_cast<std::uint32_t>(value));
+  updateVisibility();
+  updateFocus();
+}
+
+void Compositor::Impl::updateVisibility() {
+  wlr_scene_node_set_enabled(&applications_->node, front == Front::Application && !locked);
+  const Toplevel* current = find(active);
+  for (const auto& window : toplevels) {
+    if (!window->tree) {
+      continue;
+    }
+    const bool visible =
+        window->unmanaged() || (current && window->revealed && !stage->has(window->id) &&
+                                (window.get() == current || current->childOf(*window)));
+    wlr_scene_node_set_enabled(&window->tree->node, visible);
+  }
+  scheduleFrame();
+}
+
+void Compositor::Impl::updateFocus() {
+  if (!seat) {
+    return;
+  }
+  wlr_surface* target = nullptr;
+  if (locked) {
+    target = lockSurface();
+  } else {
+    // An overlay that needs the keyboard, then the interface surface that the user
+    // touched, then the window in front.
+    for (const auto& layer : layerSurfaces) {
+      const wlr_layer_surface_v1* handle = layer->handle;
+      if (handle->surface->mapped && handle->current.keyboard_interactive ==
+                                         ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
+        target = handle->surface;
+      }
+    }
+    if (!target && focusedLayer && focusedLayer->handle->surface->mapped) {
+      target = focusedLayer->handle->surface;
+    }
+    const Toplevel* current = find(active);
+    if (!target && front == Front::Application && current && current->mapped) {
+      target = current->surface();
+    }
+  }
+  if (target) {
+    if (seat->keyboard_state.focused_surface != target) {
+      wlr_keyboard* keyboard = wlr_seat_get_keyboard(seat);
+      wlr_seat_keyboard_notify_enter(seat, target, keyboard ? keyboard->keycodes : nullptr,
+                                     keyboard ? keyboard->num_keycodes : 0,
+                                     keyboard ? &keyboard->modifiers : nullptr);
+    }
+  } else {
+    wlr_seat_keyboard_clear_focus(seat);
+    wlr_seat_pointer_notify_clear_focus(seat);
+  }
+  if (inputMethod) {
+    // The interface types into its own fields itself.
+    inputMethod->focusChanged(target && !locked && !layerOf(target) ? target : nullptr);
+  }
+}
+
+void Compositor::Impl::activate(Toplevel& window, bool animate) {
+  if (locked || !window.mapped) {
+    return;
+  }
+  const Front from = front;
+  const std::uint32_t previous = active;
+  window.minimized = false;
+  window.closing = false;
+  focusedLayer = nullptr;
+  if (!quickSwitch) {
+    const auto found = std::find_if(toplevels.begin(), toplevels.end(),
+                                    [&window](const auto& each) { return each.get() == &window; });
+    if (found != toplevels.end()) {
+      std::rotate(found, found + 1, toplevels.end());
+    }
+  }
+  const auto setActivated = [](Toplevel& target, bool value) {
+    if (target.x11) {
+      wlr_xwayland_surface_activate(target.x11, value);
+    } else if (target.handle->base->initialized) {
+      wlr_xdg_toplevel_set_activated(target.handle, value);
+    }
+  };
+  if (Toplevel* last = find(previous); last && last != &window && last->mapped) {
+    setActivated(*last, false);
+  }
+  setActivated(window, true);
+  if (window.tree) {
+    wlr_scene_node_raise_to_top(&window.tree->node);
+  }
+  active = window.id;
+  if (animate && window.revealed && !stage->has(window.id)) {
+    if (from == Front::Home) {
+      Pose start = tilePose(window.appId());
+      stage->set(window.id, window.appId(), start);
+    } else if (previous != window.id && !window.isChild()) {
+      Pose start = fullPose();
+      start.rect = start.rect.makeInset(start.rect.width() * 0.04F, start.rect.height() * 0.04F);
+      start.alpha = 0;
+      start.radius = kCardRadius;
+      stage->set(window.id, window.appId(), start);
+    }
+  }
+  setFront(Front::Application);
+  if (stage->has(window.id)) {
+    stage->raise(window.id);
+    const std::uint32_t id = window.id;
+    const Curve curve = Curve::emphasized(from == Front::Recents ? kResumeSeconds : kLaunchSeconds);
+    stage->animate(id, fullPose(), curve, [this, id] {
+      stage->remove(id);
+      updateVisibility();
+    });
+  }
+  windowsChanged();
+}
+
+void Compositor::Impl::goHome(bool animate) {
+  if (locked) {
+    return;
+  }
+  commitSwitch();
+  endLaunch(false);
+  if (front == Front::Application) {
+    if (Toplevel* window = find(active); window && window->mapped) {
+      window->minimized = true;
+      if (animate) {
+        if (!stage->has(window->id)) {
+          stage->set(window->id, window->appId(), fullPose());
+        }
+        Pose tile = tilePose(window->appId());
+        tile.alpha = 0;
+        const std::uint32_t id = window->id;
+        stage->raise(id);
+        stage->animate(id, tile, kHomeSpring, [this, id] {
+          stage->remove(id);
+          updateVisibility();
+        });
+      }
+    }
+  }
+  setFront(Front::Home);
+  windowsChanged();
+}
+
+void Compositor::Impl::showRecents() {
+  if (locked || options.mode != SessionMode::Session || front == Front::Recents) {
+    return;
+  }
+  commitSwitch();
+  endLaunch(false);
+  const std::vector<Toplevel*> windows = recentWindows();
+  const Toplevel* current = front == Front::Application ? find(active) : nullptr;
+  recentsScroll = 0;
+  setFront(Front::Recents);
+  for (std::size_t i = 0; i < windows.size(); ++i) {
+    Toplevel& window = *windows[i];
+    const Pose card = cardPose(static_cast<int>(i));
+    if (!stage->has(window.id)) {
+      // The window in front shrinks into its card; the others fade in.
+      Pose start = &window == current ? fullPose() : card;
+      if (&window != current) {
+        start.alpha = 0;
+        start.chip = 0;
+      }
+      stage->set(window.id, window.appId(), start);
+    }
+    stage->animate(window.id, card, kRecentsSpring);
+  }
+  if (current) {
+    stage->raise(current->id);
+  }
+  updateVisibility();
+  windowsChanged();
+}
+
+void Compositor::Impl::layoutRecents(const Curve& curve) {
+  int index = 0;
+  for (Toplevel* window : recentWindows()) {
+    if (window->closing) {
+      continue;
+    }
+    const Pose card = cardPose(index++);
+    if (!stage->has(window->id)) {
+      Pose start = card;
+      start.alpha = 0;
+      stage->set(window->id, window->appId(), start);
+    }
+    stage->animate(window->id, card, curve);
+  }
+}
+
+void Compositor::Impl::closeAnimated(Toplevel& window) {
+  stage->set(window.id, window.appId(), fullPose());
+  stage->freeze(window.id, usableArea.size());
+  Pose gone = fullPose();
+  gone.rect = gone.rect.makeInset(gone.rect.width() * 0.08F, gone.rect.height() * 0.08F);
+  gone.radius = kCardRadius;
+  gone.alpha = 0;
+  const std::uint32_t id = window.id;
+  stage->animate(id, gone, Curve::timed(0.2F), [this, id] { stage->remove(id); });
+}
+
+void Compositor::Impl::requestClose(Toplevel& window) {
+  window.closing = true;
+  if (window.x11) {
+    wlr_xwayland_surface_close(window.x11);
+  } else {
+    wlr_xdg_toplevel_send_close(window.handle);
+  }
+  const std::uint32_t id = window.id;
+  window.closeTimer = loop.after(kCloseWait, [this, id] {
+    Toplevel* refused = find(id);
+    if (!refused) {
+      return;
+    }
+    refused->closeTimer.reset();
+    if (!refused->mapped || !refused->closing) {
+      return;
+    }
+    // It asks the user something, or refuses: show it, so that the user can answer.
+    refused->closing = false;
+    if (front == Front::Recents) {
+      activate(*refused, true);
+    }
+  });
+}
+
+// Launching.
+
+std::string Compositor::Impl::beginLaunch(const std::string& appId,
+                                          const std::string& startupClass) {
+  wlr_xdg_activation_token_v1* token = wlr_xdg_activation_token_v1_create(activation);
+  const std::string name = token ? wlr_xdg_activation_token_v1_get_name(token) : "";
+  if (!name.empty()) {
+    tokens.insert(name);
+  }
+  // Without an application this is only a token, as for a notification's action.
+  if (locked || appId.empty()) {
+    return name;
+  }
+  endLaunch(false);
+  Launch started;
+  started.app = appId;
+  started.startupClass = startupClass;
+  started.token = name;
+  for (const auto& window : toplevels) {
+    if (window->mapped) {
+      started.known.insert(window->client());
+    }
+  }
+  started.timeout = loop.after(kLaunchTimeout, [this] { endLaunch(true); });
+  launch = std::move(started);
+  // The splash grows from the tile at once, before the program has started.
+  if (front != Front::Application) {
+    stage->set(Stage::kSplash, appId, tilePose(appId));
+    Pose full = fullPose();
+    full.splash = 1;
+    stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds));
+  }
+  return name;
+}
+
+bool Compositor::Impl::belongsToLaunch(const Toplevel& window) const {
+  if (!launch) {
+    return false;
+  }
+  const std::string appId = window.appId();
+  const auto matches = [&appId](const std::string& wanted) {
+    return !wanted.empty() && g_ascii_strcasecmp(appId.c_str(), wanted.c_str()) == 0;
+  };
+  return matches(launch->app) || matches(launch->startupClass) ||
+         window.surface() == launch->surface ||
+         (!window.isChild() && !launch->known.contains(window.client()));
+}
+
+void Compositor::Impl::finishLaunch(Toplevel& window) {
+  launch.reset();
+  if (stage->has(Stage::kSplash)) {
+    stage->adopt(window.id);
+  } else {
+    stage->set(window.id, window.appId(), tilePose(window.appId()));
+  }
+  activate(window, true);
+}
+
+void Compositor::Impl::endLaunch(bool failed) {
+  if (!launch) {
+    return;
+  }
+  const std::string app = launch->app;
+  launch.reset();
+  if (stage->has(Stage::kSplash)) {
+    Pose gone = tilePose(app);
+    gone.alpha = 0;
+    stage->animate(Stage::kSplash, gone, kHomeSpring, [this] { stage->remove(Stage::kSplash); });
+  }
+  if (failed) {
+    channel->sendLaunchFailed(app);
+  }
+}
+
+void Compositor::Impl::abandonLaunch(const std::string& appId) {
+  if (launch && launch->app == appId) {
+    endLaunch(false);
+  }
+}
+
+// The navigation gesture.
+
+void Compositor::Impl::followNavigation() {
+  if (front != Front::Application) {
+    return;
+  }
+  Toplevel* window = find(active);
+  if (!window || !window->mapped) {
+    return;
+  }
+  const SkPoint travel = navigation.travel();
+  if (navigation.direction() == NavigationGesture::Direction::Sideways) {
+    followSwitch(travel.x());
+    return;
+  }
+  if (navigation.direction() != NavigationGesture::Direction::Up) {
+    return;
+  }
+  const Pose full = fullPose();
+  const float scroll = std::exchange(recentsScroll, 0.0F);
+  const Pose card = cardPose(0);
+  recentsScroll = scroll;
+  // The window's bottom follows the finger down to where its card would be.
+  const float distance = std::max(full.rect.bottom() - card.rect.bottom(), 1.0F);
+  const float up = std::max(travel.y() - NavigationGesture::kSlop, 0.0F);
+  const float part = std::clamp(up / distance, 0.0F, 1.0F);
+  SkRect rect = lerp(full.rect, card.rect, part);
+  if (up > distance) {
+    // Further up it resists, shrinking less and less.
+    const float extra = std::min((up - distance) / (2 * distance), 1.0F);
+    const float shrink = 1 - kHoldShrink * extra;
+    rect = SkRect::MakeXYWH(rect.centerX() - rect.width() * shrink / 2,
+                            rect.bottom() - rect.height() * shrink - (up - distance) * 0.25F,
+                            rect.width() * shrink, rect.height() * shrink);
+  }
+  rect.offset(travel.x() * part, 0);
+  stage->set(window->id, window->appId(), {.rect = rect, .radius = kCardRadius * part});
+  stage->raise(window->id);
+  updateVisibility();
+}
+
+void Compositor::Impl::followSwitch(float travel) {
+  if (!quickSwitch) {
+    Switch started;
+    for (const Toplevel* each : recentWindows()) {
+      started.order.push_back(each->id);
+    }
+    const auto found = std::find(started.order.begin(), started.order.end(), active);
+    if (found == started.order.end()) {
+      return;
+    }
+    started.index = static_cast<int>(found - started.order.begin());
+    quickSwitch = std::move(started);
+  }
+  const float width = static_cast<float>(logicalSize().width()) + kSwitchGap;
+  const int count = static_cast<int>(quickSwitch->order.size());
+  const auto place = [this, count](int index, float offset) {
+    if (index < 0 || index >= count) {
+      return;
+    }
+    const Toplevel* shown = find(quickSwitch->order[static_cast<std::size_t>(index)]);
+    if (!shown) {
+      return;
+    }
+    Pose pose = fullPose();
+    pose.rect.offset(offset, 0);
+    pose.radius = kCardRadius;
+    stage->set(shown->id, shown->appId(), pose);
+  };
+  // Older windows lie to the left, newer ones to the right.
+  place(quickSwitch->index, travel);
+  place(quickSwitch->index + 1, travel - width);
+  place(quickSwitch->index - 1, travel + width);
+  updateVisibility();
+}
+
+void Compositor::Impl::switchTo(int index, bool animate) {
+  if (!quickSwitch || index < 0 || index >= static_cast<int>(quickSwitch->order.size())) {
+    return;
+  }
+  Toplevel* target = find(quickSwitch->order[static_cast<std::size_t>(index)]);
+  if (!target || !target->mapped) {
+    return;
+  }
+  const bool older = index > quickSwitch->index;
+  const std::uint32_t leaving = quickSwitch->order[static_cast<std::size_t>(quickSwitch->index)];
+  quickSwitch->index = index;
+  const float width = static_cast<float>(logicalSize().width()) + kSwitchGap;
+  if (animate && !stage->has(target->id)) {
+    Pose start = fullPose();
+    start.rect.offset(older ? -width : width, 0);
+    start.radius = kCardRadius;
+    stage->set(target->id, target->appId(), start);
+  }
+  // Keeps the order, so that further swipes walk along it.
+  activate(*target, false);
+  if (stage->has(leaving) && leaving != target->id) {
+    Pose out = fullPose();
+    out.rect.offset(older ? width : -width, 0);
+    out.radius = kCardRadius;
+    stage->animate(leaving, out, kSettleSpring, [this, leaving] {
+      stage->remove(leaving);
+      updateVisibility();
+    });
+  }
+  if (stage->has(target->id)) {
+    const std::uint32_t id = target->id;
+    stage->animate(id, fullPose(), kSettleSpring, [this, id] {
+      stage->remove(id);
+      updateVisibility();
+    });
+  }
+}
+
+void Compositor::Impl::commitSwitch() {
+  if (!quickSwitch) {
+    return;
+  }
+  quickSwitch.reset();
+  if (Toplevel* current = find(active)) {
+    const auto found = std::find_if(toplevels.begin(), toplevels.end(),
+                                    [current](const auto& each) { return each.get() == current; });
+    if (found != toplevels.end()) {
+      std::rotate(found, found + 1, toplevels.end());
+    }
+    windowsChanged();
+  }
+}
+
+void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
+  using Outcome = NavigationGesture::Outcome;
+  holdTimer.reset();
+  if (front == Front::Recents) {
+    if (outcome == Outcome::Home) {
+      goHome(true);
+    }
+    return;
+  }
+  if (outcome == Outcome::Recents) {
+    showRecents();
+    return;
+  }
+  if (front == Front::Home) {
+    const std::vector<Toplevel*> windows = recentWindows();
+    if (outcome == Outcome::Previous && !windows.empty()) {
+      activate(*windows.front(), true);
+    }
+    return;
+  }
+  if (outcome == Outcome::Home) {
+    goHome(true);
+    return;
+  }
+  if (outcome == Outcome::Previous || outcome == Outcome::Next) {
+    if (quickSwitch) {
+      const int index = quickSwitch->index + (outcome == Outcome::Previous ? 1 : -1);
+      if (index >= 0 && index < static_cast<int>(quickSwitch->order.size())) {
+        switchTo(index, true);
+        return;
+      }
+    }
+  }
+  // Back to where it was.
+  for (const std::uint64_t id : stage->ids()) {
+    if (id == Stage::kSplash) {
+      continue;
+    }
+    Pose target = fullPose();
+    if (id != active) {
+      const std::optional<Pose> now = stage->pose(id);
+      const float width = static_cast<float>(logicalSize().width()) + kSwitchGap;
+      target.rect.offset(now && now->rect.centerX() < target.rect.centerX() ? -width : width, 0);
+      target.radius = kCardRadius;
+    }
+    stage->animate(id, target, kSettleSpring, [this, id] {
+      stage->remove(id);
+      updateVisibility();
+    });
+  }
+}
+
+// The interface's requests about windows.
+
+void Compositor::Impl::activateWindow(std::uint32_t id) {
+  if (Toplevel* window = find(id)) {
+    commitSwitch();
+    activate(*window, true);
+  }
+}
+
+void Compositor::Impl::closeWindow(std::uint32_t id) {
+  if (Toplevel* window = find(id); window && window->mapped) {
+    requestClose(*window);
+  }
+}
+
+void Compositor::Impl::closeAllWindows() {
+  for (Toplevel* window : recentWindows()) {
+    if (front == Front::Recents && stage->has(window->id)) {
+      Pose gone = stage->pose(window->id).value_or(fullPose());
+      gone.rect.offset(0, -gone.rect.bottom());
+      gone.alpha = 0;
+      stage->animate(window->id, gone, kSettleSpring);
+    }
+    requestClose(*window);
+    // Refused ones come back to their cards rather than to the front.
+    const std::uint32_t id = window->id;
+    window->closeTimer = loop.after(kCloseWait, [this, id] {
+      Toplevel* refused = find(id);
+      if (refused && refused->mapped) {
+        refused->closeTimer.reset();
+        refused->closing = false;
+        if (front == Front::Recents) {
+          layoutRecents(kRecentsSpring);
+        }
+      }
+    });
+  }
+}
+
+}  // namespace veyrune::graphics

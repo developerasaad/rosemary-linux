@@ -18,7 +18,7 @@ target_link_libraries(veyrune_system_components
   PRIVATE veyrune_warnings)
 
 add_library(veyrune_interface STATIC
-  Components/ApplicationHeader.cpp
+  Components/NavigationBar.cpp
   Components/Notifications/Banner.cpp
   Components/PowerMenu.cpp
   Components/QuickSettings/NetworkContent.cpp
@@ -27,14 +27,27 @@ add_library(veyrune_interface STATIC
   Components/StatusBar.cpp
   Components/VolumePanel.cpp
   Presentation.cpp
+  Presentation/Activation.cpp
   Presentation/Clock.cpp
+  Presentation/CompositorLink.cpp
+  Presentation/InputMethod.cpp
   Presentation/Views.cpp
   Screens/Home/Home.cpp
   Screens/LockScreen/LockScreen.cpp
+  Screens/Recents/Recents.cpp
   Screens/SetupAssistant/SetupAssistant.cpp)
 add_library(Veyrune::Interface ALIAS veyrune_interface)
 target_compile_features(veyrune_interface PUBLIC cxx_std_20)
 target_include_directories(veyrune_interface PUBLIC "${PROJECT_SOURCE_DIR}/System")
 target_link_libraries(veyrune_interface
-  PUBLIC Veyrune::Compositor Veyrune::Core Veyrune::SystemComponents
-  PRIVATE veyrune_warnings PkgConfig::Xkbcommon)
+  PUBLIC Veyrune::SystemComponents Veyrune::Window
+  PRIVATE veyrune_warnings veyrune_protocols PkgConfig::Xkbcommon)
+
+# The interface is a process of its own, which the compositor starts.
+add_executable(veyrune-interface Main.cpp)
+target_compile_features(veyrune-interface PRIVATE cxx_std_20)
+target_compile_definitions(veyrune-interface PRIVATE
+  G_LOG_DOMAIN="veyrune-interface" VEYRUNE_LIBEXEC_DIR="${VEYRUNE_LIBEXEC_DIR}")
+target_link_libraries(veyrune-interface PRIVATE veyrune_warnings Veyrune::Interface)
+install(TARGETS veyrune-interface RUNTIME DESTINATION "${VEYRUNE_LIBEXEC_DIR}"
+  COMPONENT veyrune)

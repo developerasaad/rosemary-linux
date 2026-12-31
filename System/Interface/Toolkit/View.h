@@ -137,8 +137,6 @@ class View {
   // Paints this view and its children, in the parent's coordinates.
   void paintTree(SkCanvas& canvas, const Appearance& appearance) const;
   virtual void paint(SkCanvas&, const Appearance&) const {}
-  // For the root of a layer: whether a touch at this point belongs to it.
-  virtual bool accepts(SkPoint) const { return true; }
   virtual bool clipsChildren() const { return false; }
 
   // A touch that this view or a descendant of it was offered first.

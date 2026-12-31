@@ -7,16 +7,9 @@
 #include <algorithm>
 #include <utility>
 
-#include "Interface/Components/Button.h"
-#include "Interface/Components/Dialog.h"
-#include "Interface/Components/Keyboard.h"
-#include "Interface/Components/Label.h"
-#include "Interface/Components/Panel.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
-#include "Interface/Toolkit/View.h"
 #include "include/core/SkCanvas.h"
 
 namespace veyrune::interface {
@@ -29,6 +22,22 @@ constexpr float kMargin = 8;
 
 ScreenRoot::ScreenRoot() { stack_ = &emplace<toolkit::ScreenStack>(); }
 
+toolkit::View& ScreenRoot::setRecents(std::unique_ptr<toolkit::View> recents) {
+  recents_ = &add(std::move(recents));
+  recents_->setVisible(false);
+  return *recents_;
+}
+
+void ScreenRoot::showRecents(bool shown) {
+  if (!recents_) {
+    return;
+  }
+  recents_->setVisible(shown);
+  // Kept laid out, so that home's tiles stay where they were.
+  stack_->setOpacity(shown ? 0 : 1);
+  stack_->setEnabled(!shown);
+}
+
 void ScreenRoot::setWallpaper(int wallpaper) {
   if (wallpaper != wallpaper_) {
     wallpaper_ = wallpaper;
@@ -36,21 +45,33 @@ void ScreenRoot::setWallpaper(int wallpaper) {
   }
 }
 
+void ScreenRoot::setBottomInset(float inset) {
+  if (inset != bottomInset_) {
+    bottomInset_ = inset;
+    requestLayout();
+  }
+}
+
 void ScreenRoot::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   toolkit::paintWallpaper(canvas, localBounds(), wallpaper_, appearance.dark);
 }
 
-bool ScreenRoot::handleKey(const toolkit::KeyEvent& event) {
-  if (event.pressed && event.keysym == XKB_KEY_Escape && escape_) {
-    escape_();
-    return true;
+void ScreenRoot::layoutChildren(const toolkit::Appearance& appearance) {
+  stack_->arrange(SkRect::MakeWH(size().width(), std::max(size().height() - bottomInset_, 0.0F)),
+                  appearance);
+  if (recents_) {
+    recents_->arrange(localBounds(), appearance);
   }
-  return false;
+  const SkISize now = size().toRound();
+  if (now != reported_ && resized_) {
+    reported_ = now;
+    resized_(now);
+  }
 }
 
 OverlayRoot::OverlayRoot() {
-  lock_ = &emplace<toolkit::Transient>(SkPoint{0, -48});
-  quickSettings_ = &emplace<toolkit::Transient>(SkPoint{0, -64});
+  // Below the rest: the volume panel, banners and dialogs show over the shade.
+  shadeSlot_ = &emplace<toolkit::View>();
   volume_ = &emplace<toolkit::Transient>(SkPoint{48, 0});
   banner_ = &emplace<toolkit::Transient>(SkPoint{0, -48});
   power_ = &emplace<toolkit::Transient>(SkPoint{0, 32});
@@ -63,6 +84,11 @@ OverlayRoot::OverlayRoot() {
   message_->setVisible(false);
 }
 
+QuickSettings& OverlayRoot::setShade(std::unique_ptr<QuickSettings> shade) {
+  shade_ = &shadeSlot_->add(std::move(shade));
+  return *shade_;
+}
+
 void OverlayRoot::setMessage(const std::string& message) {
   messageText_->setText(message);
   message_->setVisible(!message.empty());
@@ -70,17 +96,38 @@ void OverlayRoot::setMessage(const std::string& message) {
 }
 
 bool OverlayRoot::anything() const {
-  return lock_->visible() || quickSettings_->visible() || volume_->visible() ||
-         banner_->visible() || power_->visible() || dialogs_->visible() || message_->visible();
+  return (shade_ && shade_->visible()) || volume_->visible() || banner_->visible() ||
+         power_->visible() || dialogs_->visible() || message_->visible();
 }
 
 bool OverlayRoot::modal() const {
-  return lock_->shown() || quickSettings_->shown() || power_->shown() || dialogs_->shown();
+  return (shade_ && shade_->open()) || power_->shown() || dialogs_->shown();
+}
+
+std::optional<std::vector<SkIRect>> OverlayRoot::inputArea() const {
+  if (modal()) {
+    return std::nullopt;
+  }
+  std::vector<SkIRect> area;
+  if (volume_->shown()) {
+    area.push_back(volumeArea().roundOut());
+  }
+  if (banner_->shown()) {
+    area.push_back(bannerArea().roundOut());
+  }
+  return area;
 }
 
 void OverlayRoot::setBannerHeight(float height) {
   bannerHeight_ = height;
   requestLayout();
+}
+
+void OverlayRoot::setBottomInset(float inset) {
+  if (inset != bottomInset_) {
+    bottomInset_ = inset;
+    requestLayout();
+  }
 }
 
 SkRect OverlayRoot::volumeArea() const {
@@ -90,11 +137,6 @@ SkRect OverlayRoot::volumeArea() const {
 
 SkRect OverlayRoot::bannerArea() const {
   return SkRect::MakeXYWH(0, kStatusBar, size().width(), bannerHeight_);
-}
-
-bool OverlayRoot::accepts(SkPoint point) const {
-  return modal() || (volume_->shown() && volumeArea().contains(point.x(), point.y())) ||
-         (banner_->shown() && bannerArea().contains(point.x(), point.y()));
 }
 
 bool OverlayRoot::handleKey(const toolkit::KeyEvent& event) {
@@ -107,30 +149,47 @@ bool OverlayRoot::handleKey(const toolkit::KeyEvent& event) {
 
 void OverlayRoot::layoutChildren(const toolkit::Appearance& appearance) {
   const SkRect all = localBounds();
-  lock_->arrange(all, appearance);
-  quickSettings_->arrange(all, appearance);
+  const float bottom = std::max(size().height() - bottomInset_, 0.0F);
+  const SkRect above = SkRect::MakeWH(size().width(), bottom);
+  shadeSlot_->arrange(all, appearance);
   volume_->arrange(volumeArea(), appearance);
   banner_->arrange(bannerArea(), appearance);
-  power_->arrange(all, appearance);
-  dialogs_->arrange(all, appearance);
+  power_->arrange(above, appearance);
+  dialogs_->arrange(above, appearance);
   const float width = std::max(size().width() - 48, 0.0F);
   const SkSize message = message_->measure({width, 120}, appearance);
-  message_->arrange(
-      SkRect::MakeXYWH(24, size().height() - message.height() - 24, width, message.height()),
-      appearance);
+  message_->arrange(SkRect::MakeXYWH(24, bottom - message.height() - 24, width, message.height()),
+                    appearance);
+  if (arranged_) {
+    arranged_();
+  }
 }
 
-KeyboardPanel::KeyboardPanel(std::function<void(const toolkit::KeyEvent&)> typed,
-                             std::function<void()> hide)
+LockRoot::LockRoot(std::unique_ptr<LockScreen> screen) {
+  leaving_ = &emplace<toolkit::Transient>(SkPoint{0, -48});
+  screen_ = screen.get();
+  leaving_->set(std::move(screen));
+  leaving_->show(false);
+  overlay_ = &emplace<OverlayRoot>();
+}
+
+void LockRoot::leave(std::function<void()> done) {
+  leaving_->setOnHidden(std::move(done));
+  leaving_->hide();
+}
+
+void LockRoot::stay() {
+  leaving_->setOnHidden({});
+  leaving_->show(false);
+}
+
+bool LockRoot::handleKey(const toolkit::KeyEvent& event) {
+  return overlay_->modal() ? overlay_->handleKey(event) : screen_->handleKey(event);
+}
+
+KeyboardPanel::KeyboardPanel(std::function<void(const toolkit::KeyEvent&)> typed)
     : toolkit::Panel(toolkit::ColorRole::Surface) {
-  auto& column = emplace<toolkit::Linear>(toolkit::Axis::Vertical);
-  auto& bar = column.emplace<toolkit::Linear>(toolkit::Axis::Horizontal);
-  auto& space = bar.emplace<toolkit::View>();
-  space.setFlex(1);
-  bar.emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Hide keyboard")
-      .setOnClick(std::move(hide));
-  auto& keys = column.emplace<toolkit::Keyboard>(std::move(typed));
-  keys.setFlex(1);
+  emplace<toolkit::Keyboard>(std::move(typed));
 }
 
 }  // namespace veyrune::interface

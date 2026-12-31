@@ -12,7 +12,9 @@
 
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
+#include "Interface/Toolkit/Display.h"
 #include "Interface/Toolkit/Scene.h"
+#include "Interface/Toolkit/Surface.h"
 
 namespace veyrune::toolkit {
 
@@ -27,23 +29,29 @@ class Window {
                                                           const Appearance& appearance,
                                                           std::unique_ptr<View> root,
                                                           Options options);
-  ~Window();
+  ~Window() = default;
   Window(const Window&) = delete;
   Window& operator=(const Window&) = delete;
 
-  Scene& scene();
+  Scene& scene() { return surface_->scene(); }
   // The compositor asks the window to close. A lost connection quits the loop.
-  void setOnClose(std::function<void()> callback);
+  void setOnClose(std::function<void()> callback) { surface_->setOnClose(std::move(callback)); }
   // The scale of the display, now and as it changes.
-  void setOnScale(std::function<void(float)> callback);
-  void copy(std::string text);
+  void setOnScale(std::function<void(float)> callback) {
+    surface_->setOnScale(std::move(callback));
+  }
+  void copy(std::string text) { display_->copy(std::move(text)); }
   // Calls done with the clipboard's text; not called when it holds none.
-  void paste(std::function<void(std::string)> done);
+  void paste(std::function<void(std::string)> done) { display_->paste(std::move(done)); }
+  // Comes to the front with an activation token.
+  void activate(const std::string& token) { surface_->activate(token); }
 
  private:
-  struct Impl;
-  explicit Window(std::unique_ptr<Impl> impl);
-  std::unique_ptr<Impl> impl_;
+  Window(std::unique_ptr<Display> display, std::unique_ptr<Surface> surface)
+      : display_(std::move(display)), surface_(std::move(surface)) {}
+  // The surface goes before its display.
+  std::unique_ptr<Display> display_;
+  std::unique_ptr<Surface> surface_;
 };
 
 }  // namespace veyrune::toolkit

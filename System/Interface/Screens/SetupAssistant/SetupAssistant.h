@@ -27,6 +27,9 @@ class SetupAssistant final : public toolkit::View {
   SetupAssistant(Context& context, float topInset, Finished finished);
   ~SetupAssistant() override;
 
+  // Goes to the previous step; false on the first one and while setting up.
+  bool back();
+
  private:
   enum class Step { Language, Region, Network, Account, Applying };
 
@@ -37,6 +40,7 @@ class SetupAssistant final : public toolkit::View {
 
   Context& context_;
   float topInset_;
+  Step step_ = Step::Language;
   Finished finished_;
   toolkit::ScreenStack* stack_ = nullptr;
   setup::Request request_{.locale = "en_US.UTF-8", .timezone = "Etc/UTC"};

@@ -37,7 +37,7 @@ for package in $ours; do
   changed=$(dpkg --verify "$package")
   [ -z "$changed" ] || fail "$package: installed files differ: $changed"
 done
-for binary in veyrune veyrune-setup veyrune-settings veyrune-terminal; do
+for binary in veyrune veyrune-interface veyrune-setup veyrune-settings veyrune-terminal; do
   libraries=$(ldd "/usr/libexec/veyrune/$binary")
   ! grep 'not found' <<<"$libraries" || fail "$binary has unresolved libraries"
 done

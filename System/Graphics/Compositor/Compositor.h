@@ -1,68 +1,47 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// The integrated compositor: outputs, input, application windows and the layers
-// that the built-in interface paints, on wlroots. It knows nothing about what the
-// layers show.
+// The compositor: outputs, input, application windows, system gestures, window
+// transitions and recents, the session lock, and the channel to the graphical
+// interface that it starts and restarts. It draws nothing of the system itself
+// but the windows in transition. Authentication and the system's lifecycle are
+// its delegate's.
 #pragma once
 
-#include <cstdint>
-#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
-#include "Graphics/Content.h"
+#include "Foundation/UniqueFd.h"
 #include "Graphics/Input.h"
-#include "include/core/SkRect.h"
-#include "include/core/SkSize.h"
+#include "Graphics/SessionMode.h"
 
 namespace veyrune::graphics {
 
-// The stacking order of the layers, from the bottom. Application windows are
-// between Screen and Bars.
-enum class Band { Screen, Bars, Overlay, Keyboard };
-
-// A rectangle of the output that a Content paints. It starts hidden.
-class Layer {
- public:
-  virtual ~Layer() = default;
-
-  virtual void setBounds(const SkIRect& bounds) = 0;  // logical output coordinates
-  virtual SkIRect bounds() const = 0;
-  virtual void setVisible(bool visible) = 0;
-  virtual bool visible() const = 0;
-  virtual void damage(const SkIRect& local) = 0;
-  virtual void requestFrame() = 0;
-};
-
-struct Window {
-  std::uint64_t id = 0;
-  std::string title;
-  std::string appId;
-  bool active = false;
-
-  bool operator==(const Window&) const = default;
-};
-
-// What the owner of the compositor decides.
+// What the owner of the compositor decides. All calls arrive on the loop's thread.
 class CompositorDelegate {
  public:
   virtual ~CompositorDelegate() = default;
-
-  // The output appeared or changed.
-  virtual void outputChanged(SkISize size, float scale) = 0;
-  // A hardware key. True when the system or a built-in view took it; otherwise it
-  // goes to the focused application.
+  // A hardware key. True when the system took it; otherwise it goes to the
+  // focused client.
   virtual bool key(const KeyEvent& event) = 0;
   // The user touched the screen or pressed a key. False to drop the input, as
   // while the display is off.
   virtual bool userInput() = 0;
-  virtual void windowsChanged() = 0;
-  // Whether a focused application asks for text input.
-  virtual void textInputChanged() = 0;
+  // A frame that shows only the lock is on the display, or there is none to show.
+  virtual void lockPresented() = 0;
+  // Requests of the interface.
+  virtual void passwordSubmitted(std::string user, foundation::UniqueFd password) = 0;
+  virtual void setupCompleted(std::string user, foundation::UniqueFd password) = 0;
+  virtual void lockRequested() = 0;
+  virtual void suspendRequested() = 0;
+  virtual void restartRequested() = 0;
+  virtual void powerOffRequested() = 0;
+  virtual void logOutRequested() = 0;
+  // The interface ended too often to be started again.
+  virtual void interfaceFailed() = 0;
 };
 
 class Compositor {
@@ -70,6 +49,11 @@ class Compositor {
   struct Options {
     float scale = 1;   // buffer pixels for each logical pixel
     bool x11 = false;  // also run X11 applications, through Xwayland
+    // Screen capture and the test control, for tests only.
+    bool testHooks = false;
+    SessionMode mode = SessionMode::Session;
+    std::string user = {};                    // that the lock screen signs in
+    std::vector<std::string> interface = {};  // the interface program and arguments
   };
 
   // Creates the backend and the renderer and opens the Wayland socket. The
@@ -81,52 +65,34 @@ class Compositor {
   Compositor(const Compositor&) = delete;
   Compositor& operator=(const Compositor&) = delete;
 
-  // Starts the backend, which reports the output to the delegate.
+  // Starts the backend and the interface.
   foundation::Result<void> start();
+
   const std::string& socket() const;
   // The X11 display for applications; empty without Xwayland.
   std::string x11Display() const;
 
-  // content must outlive the layer, and the layer the compositor.
-  std::unique_ptr<Layer> createLayer(Band band, Content& content);
-
   void setDisplayOn(bool on);
   bool displayOn() const;
-
-  // While locked, applications are neither shown nor given any input.
+  // Locking takes effect at once: nothing but the lock is shown or given input,
+  // until this is called with false after an authentication.
   void setLocked(bool locked);
-  // Where application windows are shown.
-  void setWindowArea(const SkIRect& area);
-  // Hidden windows have no focus, as while a built-in screen is in front.
-  void setWindowsVisible(bool visible);
-  // For the opening transition of a window: its distance below its place and its
-  // opacity.
-  void setWindowTransition(float offset, float opacity);
-  std::vector<Window> windows() const;
-  void activate(std::uint64_t id);
-  // Asks the application to close the window.
-  void close(std::uint64_t id);
-
-  bool textInputWanted() const;
-  // A key of the on-screen keyboard, for the focused application.
-  void type(const KeyEvent& event);
-
-  void setClipboard(std::string text);
-  // Calls done with the text of the selection, or with an empty string.
-  void readClipboard(std::function<void(std::string)> done);
-
+  void setAuthentication(bool busy, const std::string& message);
+  void showMessage(const std::string& message);
+  void showPowerMenu();
+  void volumeKey(int direction);
+  void setMode(SessionMode mode);
   // An application keeps the display awake, as a video player does.
   bool idleInhibited() const;
-
-  // Delivers a touch to the layers and windows as the touchscreen would, for the
-  // test control of VEYRUNE_CONTROL.
-  void injectTouch(const TouchEvent& event);
+  // Asks every window to close and calls done once they have, or after a while.
+  void closeApplications(std::function<void()> done);
+  // One line of the test control; only with test hooks.
+  void control(const std::string& line);
 
   struct Impl;
 
  private:
   explicit Compositor(std::unique_ptr<Impl> impl);
-
   std::unique_ptr<Impl> impl_;
 };
 

@@ -1,176 +1,195 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// The root of the system's graphical presentation. It owns the compositor's
-// layers, composes the screens and overlays, and coordinates navigation, the
-// on-screen keyboard and the transitions. It decides nothing about the system:
-// the core owns the services and the lifecycle, and reports the state to show.
+// The root of the system's graphical interface, a client of the compositor. It
+// owns the interface's surfaces and the system's services, composes the screens
+// and overlays, and coordinates the on-screen keyboard. The compositor owns the
+// windows, the gestures and the lock and reports their state; the core behind it
+// decides about the system's lifecycle. This shows that state and asks for
+// changes. The compositor may end this process and start it again at any time.
 #pragma once
 
 #include <cstdint>
 #include <ctime>
+#include <map>
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
-#include "Core/Core.h"
-#include "Foundation/Animator.h"
+#include "Foundation/DisplayConfig.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
-#include "Graphics/Compositor/Compositor.h"
-#include "Graphics/DisplayGeometry.h"
-#include "Interface/Components/ApplicationHeader.h"
 #include "Interface/Components/Context.h"
+#include "Interface/Presentation/Activation.h"
 #include "Interface/Presentation/Clock.h"
+#include "Interface/Presentation/CompositorLink.h"
+#include "Interface/Presentation/InputMethod.h"
 #include "Interface/Presentation/Views.h"
 #include "Interface/Toolkit/Icons/Loader.h"
-#include "Interface/Toolkit/LayerHost.h"
+#include "Interface/Toolkit/Surface.h"
+#include "Services/Authentication/Authorization.h"
 
 namespace veyrune::interface {
 
 class Home;
-class LockScreen;
-class QuickSettings;
+class NavigationBar;
+class Recents;
+class SetupAssistant;
 class StatusBar;
 class VolumePanel;
 
-class Presentation final : public graphics::CompositorDelegate, public core::Shell {
+class Presentation {
  public:
   struct Options {
-    float scale = 1;
+    foundation::DisplayConfig display = {};
     // The program that shows Settings at a screen named by its argument.
     std::string settingsProgram = {};
-    // The opening of the display, such as a camera, in panel pixels. Empty when the
-    // display has none.
-    SkIRect opening = SkIRect::MakeEmpty();
   };
 
+  // The loop, the display, the link and the input method must outlive the result.
   static foundation::Result<std::unique_ptr<Presentation>> create(foundation::MainLoop& loop,
-                                                                  Options options,
-                                                                  core::Core& core);
-  ~Presentation() override;
-
-  foundation::Result<void> start();
-  const std::string& socket() const { return compositor_->socket(); }
-  std::string x11Display() const { return compositor_->x11Display(); }
-  // One line of the test control: "tap X Y", "open NAME", "key NAME" and such.
-  void control(const std::string& line);
-
-  void outputChanged(SkISize size, float scale) override;
-  bool key(const graphics::KeyEvent& event) override;
-  bool userInput() override;
-  void windowsChanged() override;
-  void textInputChanged() override;
-
-  // What the core asks the presentation to show.
-  void showLock() override;
-  void hideLock() override;
-  void setLockBusy(bool busy) override;
-  void showLockMessage(const std::string& message) override;
-  void setDisplayOn(bool on) override;
-  bool idleInhibited() const override;
-  void showPowerMenu() override;
-  void showMessage(const std::string& message) override;
+                                                                  toolkit::Display& display,
+                                                                  CompositorLink& link,
+                                                                  InputMethod& inputMethod,
+                                                                  Options options);
+  ~Presentation();
+  Presentation(const Presentation&) = delete;
+  Presentation& operator=(const Presentation&) = delete;
 
  private:
-  enum class Front { Home, Application, Setup, Nothing };
+  // The parts of one overlay that change together. The session has one, and the
+  // lock screen one of its own, while it exists.
+  struct Panels {
+    OverlayRoot* root = nullptr;
+    StatusBar* status = nullptr;
+    VolumePanel* volume = nullptr;
+  };
 
-  Presentation(foundation::MainLoop& loop, Options options, core::Core& core);
+  Presentation(foundation::MainLoop& loop, toolkit::Display& display, CompositorLink& link,
+               InputMethod& inputMethod, Options options);
   foundation::Result<void> initialize();
-  void createViews();
+  foundation::Result<void> createSurfaces();
+  // Fills an overlay with its shade and panels; restricted for the lock screen.
+  void fill(Panels& panels, bool restricted);
+  std::unique_ptr<StatusBar> makeStatusBar(bool restricted);
+  void connectLink();
   void connectServices();
 
-  // Navigation.
-  void showHome(toolkit::Transition transition);
-  void openSettings(const std::string& screen);
-  void launch(const std::string& id);
-  void showApplication(bool opening);
-  void closeFront();
-  void animateWindow();
+  // The state that the compositor reports.
+  void applyMode();
+  void setFront(Front front);
+  void windowsChanged();
+  void showLock();
+  void hideLock();
+  void finishUnlock();
+  void dropLock();
+  void displayChanged(bool on);
+  void sendDrawn();
 
-  // Layout of the layers, and the keyboard.
-  graphics::DisplayGeometry geometry() const;
-  void arrange();
+  // The on-screen keyboard and the overlay surface.
   void updateKeyboard();
   void updateOverlay();
-  void updateStatus();
   void type(const toolkit::KeyEvent& event);
-  void hideKeyboard();
 
   // Overlays.
-  void openQuickSettings();
-  void closeQuickSettings();
-  void closeOverlays();
+  Panels& front();
+  bool sessionModal() const;
+  void beginPull(bool restricted);
+  void closeShade(bool restricted);
+  void dismissSessionOverlays();
+  // Closes what is on top, as the back gesture and Escape do.
+  void closeTop();
+  void showPowerMenu();
+  void changeVolume(int direction);
   void showVolume();
+  void showMessage(const std::string& message);
   void refreshBanner();
   void refreshPrompts();
-  void applyPreferences();
-  void tell(const std::tm& time);
-
-  // The lock screen, and the notices of the lock.
-  void unlockRequested(auth::Secret password);
   void refreshLockNotifications();
 
+  void createAuthorization();
+  void sendApplications();
+  void applyPreferences();
+  void tell(const std::tm& time);
+  const toolkit::Appearance& appearance() const { return appearance_; }
+  // One line of the test control.
+  void control(const std::string& line);
+
   foundation::MainLoop& loop_;
+  toolkit::Display& display_;
+  CompositorLink& link_;
+  InputMethod& inputMethod_;
   Options options_;
-  core::Core& core_;
+  SkIRect opening_ = SkIRect::MakeEmpty();
+  float statusHeight_ = 0;
+  toolkit::Appearance appearance_;
 
-  // The services belong to the core. The presentation reads and changes them
-  // through these references, and holds no state of its own about them.
-  services::Applications& applications_;
-  services::Network& network_;
-  services::Audio& audio_;
-  services::Power& power_;
-  services::Display& backlight_;
-  services::Bluetooth& bluetooth_;
-  services::Login& login_;
-  services::Notifications& notifications_;
-  services::SystemSettings& system_;
-  services::Preferences& preferences_;
-  auth::PasswordChange& password_;
+  // The services of the system, one object for each capability. The views read
+  // and change them through references, and keep no state of their own.
+  services::Applications applications_;
+  services::Network network_;
+  services::Audio audio_;
+  services::Power power_;
+  services::Display backlight_;
+  services::Bluetooth bluetooth_;
+  services::Login login_;
+  services::Notifications notifications_;
+  services::SystemSettings system_;
+  services::Preferences preferences_;
+  auth::PasswordChange password_;
+  std::unique_ptr<services::Authorization> authorization_;
 
-  std::unique_ptr<graphics::Compositor> compositor_;
   std::unique_ptr<icons::Loader> loader_;
   std::unique_ptr<Images> images_;
   std::unique_ptr<Context> context_;
+  std::unique_ptr<Activation> activation_;
 
-  std::unique_ptr<toolkit::LayerHost> screenLayer_;
-  std::unique_ptr<toolkit::LayerHost> barsLayer_;
-  std::unique_ptr<toolkit::LayerHost> overlayLayer_;
-  std::unique_ptr<toolkit::LayerHost> keyboardLayer_;
-  std::unique_ptr<toolkit::LayerHost> headerLayer_;
+  // Views, borrowed from the surfaces that own them.
   ScreenRoot* screenRoot_ = nullptr;
-  ApplicationHeader* header_ = nullptr;
-  OverlayRoot* overlay_ = nullptr;
-  StatusBar* status_ = nullptr;
-  StatusBar* lockStatus_ = nullptr;
-  LockScreen* lock_ = nullptr;
-  QuickSettings* quickSettings_ = nullptr;
-  VolumePanel* volume_ = nullptr;
-  Home* home_ = nullptr;  // while it is in front
+  Home* home_ = nullptr;
+  SetupAssistant* assistant_ = nullptr;
+  Recents* recents_ = nullptr;
+  NavigationBar* navigationBar_ = nullptr;
+  Panels session_;
+  LockRoot* lockRoot_ = nullptr;
+  Panels lockPanels_;
+
+  std::unique_ptr<toolkit::Surface> screen_;
+  std::unique_ptr<toolkit::Surface> status_;
+  std::unique_ptr<toolkit::Surface> navigation_;
+  std::unique_ptr<toolkit::Surface> overlay_;
+  std::unique_ptr<toolkit::Surface> keyboard_;
+  std::unique_ptr<toolkit::SessionLock> sessionLock_;
+  std::unique_ptr<toolkit::Surface> lockSurface_;
+
+  // What the compositor reported.
+  bool ready_ = false;
+  graphics::SessionMode mode_ = graphics::SessionMode::Session;
+  std::string user_;
+  bool locked_ = false;
+  Front front_ = Front::Home;
+
+  bool drawnSent_ = false;
+  bool overlayModal_ = false;
+  bool pulling_ = false;
+  struct Sent {
+    std::uint32_t icon = 0;
+    SkIRect area = SkIRect::MakeEmpty();
+  };
+  std::map<std::string, Sent> sent_;  // what the compositor has of each application
 
   std::unique_ptr<Clock> clock_;
-  Front front_ = Front::Nothing;
-  SkISize size_ = SkISize::MakeEmpty();
-  bool keyboardShown_ = false;
-  bool keyboardManual_ = false;
-  bool keyboardDismissed_ = false;
-  std::set<std::uint64_t> knownWindows_;
-  toolkit::Animator windowOpening_{1, 0.002F};
-  foundation::Source windowTimer_;
-  foundation::Source openingTimer_;
-  foundation::Source promptTimer_;
-
   std::string promptKey_;
   std::uint64_t prompt_ = 0;
   std::uint32_t bannerShown_ = 0;
   ImageSlot bannerIcon_;
+  foundation::Source applicationsTimer_;
+  foundation::Source promptTimer_;
   foundation::Source bannerTimer_;
   foundation::Source volumeTimer_;
   foundation::Source messageTimer_;
+  foundation::Source unlockTimer_;
   std::vector<services::Subscription> subscriptions_;
-  bool closing_ = false;
 };
 
 }  // namespace veyrune::interface
