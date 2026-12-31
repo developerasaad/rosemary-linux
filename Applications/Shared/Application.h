@@ -13,6 +13,7 @@
 
 #include "Foundation/Handle.h"
 #include "Foundation/MainLoop.h"
+#include "Foundation/Result.h"
 #include "Interface/Components/Dialog.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
@@ -33,6 +34,9 @@ class Root final : public toolkit::View {
   toolkit::Dialogs& dialogs() { return *dialogs_; }
   void showMessage(const std::string& message);
 
+  // Escape and the back gesture close a dialog first, then go back in the content.
+  bool handleKey(const toolkit::KeyEvent& event) override;
+
  protected:
   void layoutChildren(const toolkit::Appearance& appearance) override;
 
@@ -45,16 +49,21 @@ class Root final : public toolkit::View {
   foundation::Source timer_;
 };
 
-// One process for each application. A second start hands its argument to the
-// first and ends.
+// One process for each application. A second start hands its argument and its
+// activation token to the first and ends.
 class Instance {
  public:
-  Instance(const std::string& id, std::function<void(const std::string&)> open);
-  // True when another process has the application, and now has the argument.
-  bool forward(const std::string& argument);
+  // open receives a second start's argument; raise the token that lets the
+  // window come to the front.
+  Instance(const std::string& id, std::function<void(const std::string&)> open,
+           std::function<void(const std::string& token)> raise);
+  // True when another process has the application, and now has the request.
+  // Without the session bus there is no telling, and nothing may start.
+  foundation::Result<bool> forward(const std::string& argument);
 
  private:
   std::function<void(const std::string&)> open_;
+  std::function<void(const std::string&)> raise_;
   foundation::GObjectPtr<GApplication> application_;
 };
 

@@ -58,7 +58,6 @@ SkSize SectionHeader::onMeasure(const Constraints& constraints, const Appearance
 ListScreen::ListScreen(std::string title, std::function<void()> back, float topInset)
     : Panel(ColorRole::Background, 0, {0, topInset, 0, 0}) {
   Linear& column = emplace<Linear>(Axis::Vertical);
-  // A first screen without a title has no header: the application's header names it.
   if (back || !title.empty()) {
     column.emplace<ScreenHeader>(std::move(title), std::move(back));
   }

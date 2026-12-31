@@ -3,6 +3,7 @@
 #include "Applications/Shared/Application.h"
 
 #include <gio/gio.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <algorithm>
 #include <chrono>
@@ -19,6 +20,7 @@ namespace {
 constexpr auto kMessageTime = std::chrono::seconds(4);
 constexpr float kMessageMargin = 24;
 constexpr const char* kOpen = "open";
+constexpr const char* kRaise = "raise";
 
 }  // namespace
 
@@ -40,6 +42,21 @@ void Root::showMessage(const std::string& message) {
   timer_ = loop_.after(kMessageTime, [this] { message_->setVisible(false); });
 }
 
+bool Root::handleKey(const toolkit::KeyEvent& event) {
+  if (event.pressed && (event.keysym == XKB_KEY_Escape || event.keysym == XKB_KEY_XF86Back) &&
+      dialogs_->shown()) {
+    dialogs_->reject();
+    return true;
+  }
+  // Without a focused view the key arrives here first.
+  for (const auto& child : content_->children()) {
+    if (child->handleKey(event)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void Root::layoutChildren(const toolkit::Appearance& appearance) {
   const SkRect all = localBounds();
   content_->arrange(all, appearance);
@@ -52,30 +69,41 @@ void Root::layoutChildren(const toolkit::Appearance& appearance) {
       appearance);
 }
 
-Instance::Instance(const std::string& id, std::function<void(const std::string&)> open)
+Instance::Instance(const std::string& id, std::function<void(const std::string&)> open,
+                   std::function<void(const std::string&)> raise)
     : open_(std::move(open)),
+      raise_(std::move(raise)),
       application_(g_application_new(id.c_str(), G_APPLICATION_DEFAULT_FLAGS)) {
-  const foundation::GObjectPtr<GSimpleAction> action(
-      g_simple_action_new(kOpen, G_VARIANT_TYPE_STRING));
-  g_signal_connect(action.get(), "activate",
-                   G_CALLBACK(+[](GSimpleAction*, GVariant* argument, gpointer self) {
-                     static_cast<Instance*>(self)->open_(g_variant_get_string(argument, nullptr));
-                   }),
-                   this);
-  g_action_map_add_action(G_ACTION_MAP(application_.get()), G_ACTION(action.get()));
+  const auto add = [this](const char* name, GCallback callback) {
+    const foundation::GObjectPtr<GSimpleAction> action(
+        g_simple_action_new(name, G_VARIANT_TYPE_STRING));
+    g_signal_connect(action.get(), "activate", callback, this);
+    g_action_map_add_action(G_ACTION_MAP(application_.get()), G_ACTION(action.get()));
+  };
+  add(kOpen, G_CALLBACK(+[](GSimpleAction*, GVariant* argument, gpointer self) {
+        static_cast<Instance*>(self)->open_(g_variant_get_string(argument, nullptr));
+      }));
+  add(kRaise, G_CALLBACK(+[](GSimpleAction*, GVariant* token, gpointer self) {
+        static_cast<Instance*>(self)->raise_(g_variant_get_string(token, nullptr));
+      }));
 }
 
-bool Instance::forward(const std::string& argument) {
+foundation::Result<bool> Instance::forward(const std::string& argument) {
+  // Taken, so that programs started from here do not use it.
+  const char* given = g_getenv("XDG_ACTIVATION_TOKEN");
+  const std::string token = given ? given : "";
+  g_unsetenv("XDG_ACTIVATION_TOKEN");
   GError* error = nullptr;
   if (!g_application_register(application_.get(), nullptr, &error)) {
-    // Without a session bus each start is an application of its own.
-    g_warning("%s", error->message);
+    const std::string message = error->message;
     g_error_free(error);
-    return false;
+    return foundation::Error{"application", message};
   }
   if (!g_application_get_is_remote(application_.get())) {
     return false;
   }
+  g_action_group_activate_action(G_ACTION_GROUP(application_.get()), kRaise,
+                                 g_variant_new_string(token.c_str()));
   g_action_group_activate_action(G_ACTION_GROUP(application_.get()), kOpen,
                                  g_variant_new_string(argument.c_str()));
   g_dbus_connection_flush_sync(g_application_get_dbus_connection(application_.get()), nullptr,

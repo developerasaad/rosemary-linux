@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Interface/Components/Context.h"
@@ -32,6 +33,8 @@ class SettingsScreen : public toolkit::ListScreen {
  protected:
   // Calls update() after each change of the signal, from the loop.
   void watch(services::Signal& signal);
+  // Makes the rows again from populate(). Rows that stay keep their view, so
+  // that only what changed is drawn.
   void repopulate();
 
   // Rows.
@@ -42,6 +45,14 @@ class SettingsScreen : public toolkit::ListScreen {
                            const std::string& subtitle = {});
   void section(const std::string& title);
   void note(const std::string& text);
+  // A view of its own among the rows, made anew each time.
+  template <typename T, typename... Arguments>
+  T& custom(Arguments&&... arguments) {
+    drop();
+    T& added = rows().emplace<T>(std::forward<Arguments>(arguments)...);
+    made(Kind::View, {});
+    return added;
+  }
   // Shows a dialog whose callbacks act on this screen; they are dropped once the
   // screen has gone.
   void ask(toolkit::DialogRequest request);
@@ -53,6 +64,17 @@ class SettingsScreen : public toolkit::ListScreen {
   Context& context_;
 
  private:
+  friend class Settings;
+  enum class Kind { Row, Section, Note, View };
+  // The child at the cursor if it was made as this, which is then kept.
+  toolkit::View* reuse(Kind kind, const std::string& key);
+  // Removes the children from the cursor on.
+  void drop();
+  // Records the child just added at the cursor.
+  void made(Kind kind, const std::string& key);
+  // What made each of the rows' children, in order.
+  std::vector<std::pair<Kind, std::string>> made_;
+  std::size_t cursor_ = 0;
   std::vector<services::Subscription> subscriptions_;
   foundation::Source pending_;
   std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
@@ -65,7 +87,8 @@ class Settings final : public toolkit::View {
   // topInset keeps headers clear of the status bar.
   Settings(Context& context, float topInset);
 
-  // Shows the root screen, or one by name below it: "wifi" or "bluetooth".
+  // Shows a screen by name, such as "wifi", above what is shown; an empty name
+  // keeps what is shown, the root screen at first.
   void open(const std::string& name);
   void push(Factory factory);
   void pop();
@@ -76,12 +99,23 @@ class Settings final : public toolkit::View {
   bool handleKey(const toolkit::KeyEvent& event) override;
 
  private:
-  void show(toolkit::Transition transition);
+  // A screen on the way to the one shown. The shown one is in the stack; those
+  // below are held here with their scroll position and input.
+  struct Entry {
+    std::string name;
+    SettingsScreen* screen = nullptr;
+    std::unique_ptr<toolkit::View> held;
+  };
+
+  void descend(std::string name, const Factory& factory, toolkit::Transition transition);
+  // Shows the screen below the current one again.
+  void back(std::size_t depth);
+  void keep(std::unique_ptr<toolkit::View> left);
 
   Context& context_;
   float topInset_;
   toolkit::ScreenStack* stack_ = nullptr;
-  std::vector<Factory> history_;
+  std::vector<Entry> history_;
 };
 
 // The factories of the screens of each area.

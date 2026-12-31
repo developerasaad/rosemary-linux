@@ -13,6 +13,8 @@ View& ScreenStack::show(std::unique_ptr<View> screen, Transition transition) {
   finish();
   leaving_ = current_;
   current_ = &add(std::move(screen));
+  // A screen that comes back was disabled as it left.
+  current_->setEnabled(true);
   transition_ = transition;
   if (transition == Transition::None || !leaving_) {
     finish();
@@ -77,7 +79,10 @@ void ScreenStack::apply() {
 void ScreenStack::finish() {
   if (leaving_) {
     View* leaving = std::exchange(leaving_, nullptr);
-    remove(*leaving);
+    std::unique_ptr<View> removed = remove(*leaving);
+    if (left_) {
+      left_(std::move(removed));
+    }
   }
   if (current_) {
     current_->setOffset({0, 0});

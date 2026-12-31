@@ -6,7 +6,9 @@
 // their own navigation.
 #pragma once
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 #include "Foundation/Animator.h"
 #include "Interface/Toolkit/View.h"
@@ -26,6 +28,12 @@ class ScreenStack final : public View {
   // Shows screen. A transition that is still running is finished first, so that
   // the next one starts at once.
   View& show(std::unique_ptr<View> screen, Transition transition);
+  // Ends a running transition at once.
+  void settle() { finish(); }
+  // Receives each screen that has left, to keep it; otherwise it is destroyed.
+  void setOnLeft(std::function<void(std::unique_ptr<View>)> callback) {
+    left_ = std::move(callback);
+  }
   View* current() const { return current_; }
 
   bool clipsChildren() const override { return true; }
@@ -37,6 +45,7 @@ class ScreenStack final : public View {
 
   View* current_ = nullptr;
   View* leaving_ = nullptr;
+  std::function<void(std::unique_ptr<View>)> left_;
   Transition transition_ = Transition::None;
   Animator progress_{0, 0.002F};
 };

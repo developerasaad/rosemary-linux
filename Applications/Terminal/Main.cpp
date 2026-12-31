@@ -21,8 +21,20 @@ namespace {
 using namespace veyrune;
 
 int run() {
-  apps::Instance instance("org.veyrune.Terminal", [](const std::string&) {});
-  if (instance.forward({})) {
+  toolkit::Window* shown = nullptr;
+  apps::Instance instance(
+      "org.veyrune.Terminal", [](const std::string&) {},
+      [&shown](const std::string& token) {
+        if (shown) {
+          shown->activate(token);
+        }
+      });
+  const auto forwarded = instance.forward({});
+  if (!forwarded) {
+    g_critical("%s", forwarded.error().describe().c_str());
+    return 1;
+  }
+  if (forwarded.value()) {
     return 0;
   }
 
@@ -57,6 +69,7 @@ int run() {
     return 1;
   }
   window = std::move(opened).value();
+  shown = window.get();
   window->setOnClose([&loop, view] {
     view->dialogs().show({.title = "Close Terminal?",
                           .message = "Programs running in it stop.",
@@ -67,6 +80,7 @@ int run() {
     window->scene().setAppearance(apps::appearanceFor(preferences.state().dark));
   });
   loop.run();
+  shown = nullptr;
   return 0;
 }
 

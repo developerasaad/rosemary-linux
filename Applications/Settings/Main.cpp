@@ -22,12 +22,25 @@ using namespace veyrune;
 
 int run(const std::string& screen) {
   interface::Settings* settings = nullptr;
-  apps::Instance instance("org.veyrune.Settings", [&settings](const std::string& name) {
-    if (settings && !name.empty()) {
-      settings->open(name);
-    }
-  });
-  if (instance.forward(screen)) {
+  toolkit::Window* shownWindow = nullptr;
+  apps::Instance instance(
+      "org.veyrune.Settings",
+      [&settings](const std::string& name) {
+        if (settings && !name.empty()) {
+          settings->open(name);
+        }
+      },
+      [&shownWindow](const std::string& token) {
+        if (shownWindow) {
+          shownWindow->activate(token);
+        }
+      });
+  const auto forwarded = instance.forward(screen);
+  if (!forwarded) {
+    g_critical("%s", forwarded.error().describe().c_str());
+    return 1;
+  }
+  if (forwarded.value()) {
     return 0;
   }
 
@@ -81,6 +94,7 @@ int run(const std::string& screen) {
     return 1;
   }
   toolkit::Window& shown = *window.value();
+  shownWindow = &shown;
   shown.setOnClose([&loop] { loop.quit(); });
   shown.setOnScale([&images](float scale) { images.setScale(scale); });
   const services::Subscription theme = preferences.changed().connect([&shown, &preferences] {
@@ -88,6 +102,7 @@ int run(const std::string& screen) {
   });
   settings->open(screen);
   loop.run();
+  shownWindow = nullptr;
   return 0;
 }
 

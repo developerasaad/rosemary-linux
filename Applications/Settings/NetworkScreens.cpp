@@ -49,7 +49,7 @@ class WifiScreen final : public SettingsScreen {
       const auto& current = context_.network.state();
       context_.network.setWifiEnabled(!(current && current->wifiEnabled), context_.report("Wi-Fi"));
     });
-    rows().emplace<NetworkList>(
+    custom<NetworkList>(
         context_,
         NetworkList::Actions{
             .details = [this](const std::string& ssid) { settings_.push(detailScreen(ssid)); },
@@ -218,7 +218,7 @@ class IpScreen final : public SettingsScreen {
     });
     if (!ip.automatic) {
       field("Address, such as 192.168.1.20", ip.address);
-      auto& prefix = rows().emplace<toolkit::TextField>("Prefix length, such as 24");
+      auto& prefix = custom<toolkit::TextField>("Prefix length, such as 24");
       prefix.setText(std::to_string(ip.prefix));
       prefix.setOnChange([this](const std::string& text) {
         const bool digits = !text.empty() && text.size() <= 2 &&
@@ -229,7 +229,7 @@ class IpScreen final : public SettingsScreen {
     }
     field("DNS servers, separated by commas", ip.dns);
     note("Leave DNS empty to use the servers of the network.");
-    auto& save = rows().emplace<toolkit::Button>("Save", toolkit::ButtonStyle::Filled);
+    auto& save = custom<toolkit::Button>("Save", toolkit::ButtonStyle::Filled);
     save.setOnClick([this] {
       context_.network.configure(ssid_, profile_, context_.report("Could not save"));
       settings_.pop();
@@ -238,7 +238,7 @@ class IpScreen final : public SettingsScreen {
 
  private:
   void field(const char* placeholder, std::string& value) {
-    auto& added = rows().emplace<toolkit::TextField>(placeholder);
+    auto& added = custom<toolkit::TextField>(placeholder);
     added.setText(value);
     added.setOnChange([&value](const std::string& text) { value = text; });
   }
@@ -257,7 +257,7 @@ class AddScreen final : public SettingsScreen {
   }
 
   void populate() override {
-    auto& name = rows().emplace<toolkit::TextField>("Network name (SSID)");
+    auto& name = custom<toolkit::TextField>("Network name (SSID)");
     name.setText(network_.ssid);
     name.setOnChange([this](const std::string& text) { network_.ssid = text; });
     const auto security = static_cast<std::size_t>(network_.security);
@@ -277,19 +277,19 @@ class AddScreen final : public SettingsScreen {
                  repopulate();
                });
       });
-      auto& identity = rows().emplace<toolkit::TextField>("Identity");
+      auto& identity = custom<toolkit::TextField>("Identity");
       identity.setText(network_.identity);
       identity.setOnChange([this](const std::string& text) { network_.identity = text; });
     }
     toolkit::TextField* password = nullptr;
     if (network_.security != WifiSecurity::Open) {
-      password = &rows().emplace<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
+      password = &custom<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
     }
     toggle("Hidden network", network_.hidden, [this](bool on) {
       network_.hidden = on;
       repopulate();
     });
-    auto& save = rows().emplace<toolkit::Button>("Connect", toolkit::ButtonStyle::Filled);
+    auto& save = custom<toolkit::Button>("Connect", toolkit::ButtonStyle::Filled);
     save.setOnClick([this, password] {
       services::NewNetwork network = network_;
       network.password = password ? password->text() : std::string();

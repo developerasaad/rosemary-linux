@@ -18,7 +18,7 @@ namespace {
 
 class RootScreen final : public SettingsScreen {
  public:
-  explicit RootScreen(Settings& settings) : SettingsScreen(settings, "", true) {
+  explicit RootScreen(Settings& settings) : SettingsScreen(settings, "Settings", true) {
     watch(context_.network.changed());
     watch(context_.bluetooth.changed());
     watch(context_.audio.changed());
@@ -82,14 +82,41 @@ void SettingsScreen::watch(services::Signal& signal) {
 }
 
 void SettingsScreen::repopulate() {
-  rows().clearChildren();
+  cursor_ = 0;
   populate();
+  drop();
+}
+
+toolkit::View* SettingsScreen::reuse(Kind kind, const std::string& key) {
+  if (cursor_ >= made_.size() || made_[cursor_] != std::pair(kind, key)) {
+    drop();
+    return nullptr;
+  }
+  return rows().children()[cursor_++].get();
+}
+
+void SettingsScreen::drop() {
+  while (made_.size() > cursor_) {
+    rows().remove(*rows().children().back());
+    made_.pop_back();
+  }
+}
+
+void SettingsScreen::made(Kind kind, const std::string& key) {
+  made_.emplace_back(kind, key);
+  ++cursor_;
 }
 
 toolkit::ListRow& SettingsScreen::row(const std::string& title, const std::string& subtitle) {
-  toolkit::ListRow& added = rows().emplace<toolkit::ListRow>(title);
-  added.setSubtitle(subtitle);
-  return added;
+  auto* kept = static_cast<toolkit::ListRow*>(reuse(Kind::Row, title));
+  if (!kept) {
+    kept = &rows().emplace<toolkit::ListRow>(title);
+    made(Kind::Row, title);
+  }
+  kept->setSubtitle(subtitle);
+  kept->setTrailing(toolkit::Trailing::None);
+  kept->setOnClick({});
+  return *kept;
 }
 
 toolkit::ListRow& SettingsScreen::link(const std::string& title, const std::string& subtitle,
@@ -110,15 +137,22 @@ toolkit::ListRow& SettingsScreen::toggle(const std::string& title, bool on,
 }
 
 void SettingsScreen::section(const std::string& title) {
-  rows().emplace<toolkit::SectionHeader>(title);
+  if (!reuse(Kind::Section, title)) {
+    rows().emplace<toolkit::SectionHeader>(title);
+    made(Kind::Section, title);
+  }
 }
 
 void SettingsScreen::note(const std::string& text) {
+  if (reuse(Kind::Note, text)) {
+    return;
+  }
   auto& panel =
       rows().emplace<toolkit::Panel>(std::nullopt, 0.0F, toolkit::Insets::symmetric(16, 8));
   auto& label = panel.emplace<toolkit::Label>(text, toolkit::TextRole::Label,
                                               toolkit::ColorRole::TextSecondary);
   label.setMaxLines(4);
+  made(Kind::Note, text);
 }
 
 void SettingsScreen::ask(toolkit::DialogRequest request) {
@@ -138,51 +172,87 @@ void SettingsScreen::choose(const std::string& title, std::vector<std::string> o
 
 Settings::Settings(Context& context, float topInset) : context_(context), topInset_(topInset) {
   stack_ = &emplace<toolkit::ScreenStack>();
+  stack_->setOnLeft([this](std::unique_ptr<toolkit::View> left) { keep(std::move(left)); });
 }
 
 void Settings::open(const std::string& name) {
+  if (history_.empty()) {
+    descend(
+        {}, [](Settings& settings) { return std::make_unique<RootScreen>(settings); },
+        toolkit::Transition::None);
+  }
+  Factory factory;
+  if (name == "wifi") {
+    factory = wifiScreen();
+  } else if (name == "bluetooth") {
+    factory = bluetoothScreen();
+  } else if (name == "display") {
+    factory = displayScreen();
+  } else if (name == "sound") {
+    factory = soundScreen();
+  } else if (name == "about") {
+    factory = aboutScreen();
+  }
+  if (!factory || history_.back().name == name) {
+    return;
+  }
   // A dialog of the screen being left does not stay over the next one.
   context_.dialogs.reject();
-  history_ = {[](Settings& settings) { return std::make_unique<RootScreen>(settings); }};
-  if (name == "wifi") {
-    history_.push_back(wifiScreen());
-  } else if (name == "bluetooth") {
-    history_.push_back(bluetoothScreen());
-  } else if (name == "display") {
-    history_.push_back(displayScreen());
-  } else if (name == "sound") {
-    history_.push_back(soundScreen());
-  } else if (name == "about") {
-    history_.push_back(aboutScreen());
+  // An area that is open below goes back to it, with what was done there.
+  for (std::size_t i = 0; i < history_.size(); ++i) {
+    if (history_[i].name == name) {
+      back(i + 1);
+      return;
+    }
   }
-  show(toolkit::Transition::None);
+  descend(name, factory, toolkit::Transition::None);
 }
 
-void Settings::push(Factory factory) {
-  history_.push_back(std::move(factory));
-  show(toolkit::Transition::Forward);
-}
+void Settings::push(Factory factory) { descend({}, factory, toolkit::Transition::Forward); }
 
 void Settings::pop() {
   if (history_.size() > 1) {
-    history_.pop_back();
-    show(toolkit::Transition::Back);
+    back(history_.size() - 1);
   }
 }
 
-void Settings::show(toolkit::Transition transition) {
+void Settings::descend(std::string name, const Factory& factory, toolkit::Transition transition) {
   if (auto* target = host()) {
     target->focus(nullptr);
   }
-  // Copied, as populating may change the history.
-  const Factory factory = history_.back();
   std::unique_ptr<SettingsScreen> screen = factory(*this);
-  screen->populate();
+  screen->repopulate();
+  history_.push_back({.name = std::move(name), .screen = screen.get(), .held = nullptr});
   stack_->show(std::move(screen), transition);
 }
 
+void Settings::back(std::size_t depth) {
+  if (auto* target = host()) {
+    target->focus(nullptr);
+  }
+  // A screen still leaving is handed back first.
+  stack_->settle();
+  history_.resize(depth);
+  std::unique_ptr<toolkit::View> below = std::move(history_.back().held);
+  if (below) {
+    // Its service may have changed while it was out of sight.
+    history_.back().screen->update();
+    stack_->show(std::move(below), toolkit::Transition::Back);
+  }
+}
+
+void Settings::keep(std::unique_ptr<toolkit::View> left) {
+  for (Entry& entry : history_) {
+    if (entry.screen == left.get()) {
+      entry.held = std::move(left);
+      return;
+    }
+  }
+}
+
 bool Settings::handleKey(const toolkit::KeyEvent& event) {
-  if (event.pressed && event.keysym == XKB_KEY_Escape) {
+  if (event.pressed && (event.keysym == XKB_KEY_Escape || event.keysym == XKB_KEY_XF86Back) &&
+      history_.size() > 1) {
     pop();
     return true;
   }

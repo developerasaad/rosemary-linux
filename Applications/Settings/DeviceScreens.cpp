@@ -153,7 +153,7 @@ class DisplayScreen final : public SettingsScreen {
   void populate() override {
     if (const auto& brightness = context_.backlight.state()) {
       section("Brightness");
-      auto& slider = rows().emplace<toolkit::Slider>("Brightness");
+      auto& slider = custom<toolkit::Slider>("Brightness");
       slider.setValue(static_cast<float>(brightness->percent) / 100);
       slider.setOnChange([this](float value) {
         const int percent = std::max(services::kMinimumBrightnessPercent,
@@ -212,7 +212,7 @@ class SoundScreen final : public SettingsScreen {
       return;
     }
     section("Volume");
-    output_ = &rows().emplace<toolkit::Slider>("Volume");
+    output_ = &custom<toolkit::Slider>("Volume");
     output_->setValue(static_cast<float>(volume->level));
     output_->setOnChange([this](float value) {
       context_.audio.setVolume(static_cast<double>(value), context_.report("Volume"));
@@ -230,7 +230,7 @@ class SoundScreen final : public SettingsScreen {
     }
     if (const auto& microphone = context_.audio.input()) {
       section("Microphone");
-      input_ = &rows().emplace<toolkit::Slider>("Microphone level");
+      input_ = &custom<toolkit::Slider>("Microphone level");
       input_->setValue(static_cast<float>(microphone->level));
       input_->setOnChange([this](float value) {
         context_.audio.setInputVolume(static_cast<double>(value), context_.report("Microphone"));
@@ -292,7 +292,7 @@ class NotificationsScreen final : public SettingsScreen {
         },
         "Otherwise only their number is shown");
     section("Waiting");
-    rows().emplace<NotificationList>(context_);
+    custom<NotificationList>(context_);
   }
 };
 
