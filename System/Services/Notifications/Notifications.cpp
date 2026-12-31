@@ -235,8 +235,8 @@ struct Notifications::Impl {
       return;
     }
     // The sender may then raise its window.
-    tokens([this, alive = std::weak_ptr<bool>(alive), id, actionKey](const std::string& token) {
-      if (alive.expired() || !has(id)) {
+    tokens([this, guard = std::weak_ptr<bool>(alive), id, actionKey](const std::string& token) {
+      if (guard.expired() || !has(id)) {
         return;
       }
       if (!token.empty()) {

@@ -171,7 +171,7 @@ foundation::Result<void> Presentation::createSurfaces() {
 
   auto screenRoot = std::make_unique<ScreenRoot>();
   screenRoot_ = screenRoot.get();
-  auto recents = std::make_unique<Recents>(statusHeight_, static_cast<float>(kNavigationHeight),
+  auto recents = std::make_unique<Recents>(static_cast<float>(kNavigationHeight),
                                            [this] { link_.closeAll(); });
   recents_ = recents.get();
   recents_->setEmpty(true);

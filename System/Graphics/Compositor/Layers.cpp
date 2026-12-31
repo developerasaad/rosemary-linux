@@ -103,8 +103,8 @@ void Compositor::Impl::arrangeLayers() {
   if (!output) {
     return;
   }
-  const SkISize size = logicalSize();
-  const wlr_box full = {0, 0, size.width(), size.height()};
+  const SkISize screen = logicalSize();
+  const wlr_box full = {0, 0, screen.width(), screen.height()};
   wlr_box usable = full;
   // Exclusive zones first, from the layers on top, so that the others fit them.
   for (const bool exclusive : {true, false}) {

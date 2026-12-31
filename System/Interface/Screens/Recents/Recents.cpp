@@ -19,8 +19,7 @@ constexpr float kIcons = 56;
 
 }  // namespace
 
-Recents::Recents(float topInset, float bottomInset, std::function<void()> clearAll)
-    : topInset_(topInset), bottomInset_(bottomInset) {
+Recents::Recents(float bottomInset, std::function<void()> clearAll) : bottomInset_(bottomInset) {
   empty_ = &emplace<toolkit::Label>("No recent items", toolkit::TextRole::Headline,
                                     toolkit::ColorRole::TextSecondary);
   empty_->setAlignment(toolkit::TextAlignment::Center);

@@ -220,7 +220,7 @@ void Compositor::Impl::keyboardKey(KeyboardDevice& keyboard, const wlr_keyboard_
 void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time) {
   const SkPoint point = {static_cast<float>(x), static_cast<float>(y)};
   TouchPoint touch;
-  const SkISize size = logicalSize();
+  const SkISize screen = logicalSize();
   const bool gestures = !locked && options.mode == SessionMode::Session;
   if (navigationTouch) {
     // A second finger takes no part while the first one navigates.
@@ -228,15 +228,16 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
     return;
   }
   const int navigationArea = navigationHeight();
-  if (gestures && navigationArea > 0 && y >= static_cast<double>(size.height() - navigationArea)) {
+  if (gestures && navigationArea > 0 &&
+      y >= static_cast<double>(screen.height() - navigationArea)) {
     touch.owner = TouchPoint::Owner::Navigation;
     touches[id] = touch;
     navigationTouch = id;
-    navigation.begin(point, milliseconds(time), static_cast<float>(size.width()));
+    navigation.begin(point, milliseconds(time), static_cast<float>(screen.width()));
     return;
   }
   if (!locked && options.mode != SessionMode::Greeter && !backTouch &&
-      (x < kEdgeWidth || x >= static_cast<double>(size.width() - kEdgeWidth))) {
+      (x < kEdgeWidth || x >= static_cast<double>(screen.width() - kEdgeWidth))) {
     backTouch = id;
     backGesture.begin(point, x < kEdgeWidth);
   }

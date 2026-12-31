@@ -68,9 +68,9 @@ void Compositor::Impl::addLockSurface(wlr_session_lock_surface_v1* handle) {
   });
   // Before the first buffer, so that it is drawn at the display's scale at once.
   preferScale(handle->surface);
-  const SkISize size = logicalSize();
-  wlr_session_lock_surface_v1_configure(handle, static_cast<std::uint32_t>(size.width()),
-                                        static_cast<std::uint32_t>(size.height()));
+  const SkISize screen = logicalSize();
+  wlr_session_lock_surface_v1_configure(handle, static_cast<std::uint32_t>(screen.width()),
+                                        static_cast<std::uint32_t>(screen.height()));
   sessionLock->surfaces.push_back(std::move(owned));
 }
 

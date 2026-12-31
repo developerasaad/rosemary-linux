@@ -16,8 +16,8 @@ namespace veyrune::interface {
 
 class Recents final : public toolkit::View {
  public:
-  // topInset and bottomInset keep clear of the bars.
-  Recents(float topInset, float bottomInset, std::function<void()> clearAll);
+  // bottomInset keeps the button clear of the navigation area.
+  Recents(float bottomInset, std::function<void()> clearAll);
 
   void setEmpty(bool empty);
   // Where the cards go, on a screen of this size.
@@ -29,7 +29,6 @@ class Recents final : public toolkit::View {
   void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
-  float topInset_;
   float bottomInset_;
   toolkit::Label* empty_ = nullptr;
   toolkit::Button* clear_ = nullptr;
