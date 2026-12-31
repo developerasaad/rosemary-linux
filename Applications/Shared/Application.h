@@ -18,6 +18,7 @@
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Theme/Appearance.h"
+#include "Interface/Toolkit/Transient.h"
 #include "Interface/Toolkit/View.h"
 
 namespace veyrune::apps {
@@ -43,7 +44,7 @@ class Root final : public toolkit::View {
  private:
   foundation::MainLoop& loop_;
   toolkit::View* content_ = nullptr;
-  toolkit::Panel* message_ = nullptr;
+  toolkit::Transient* message_ = nullptr;
   toolkit::Label* messageText_ = nullptr;
   toolkit::Dialogs* dialogs_ = nullptr;
   foundation::Source timer_;

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "Interface/Toolkit/Backdrop.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
@@ -74,14 +75,18 @@ OverlayRoot::OverlayRoot() {
   shadeSlot_ = &emplace<toolkit::View>();
   volume_ = &emplace<toolkit::Transient>(SkPoint{48, 0});
   banner_ = &emplace<toolkit::Transient>(SkPoint{0, -48});
-  power_ = &emplace<toolkit::Transient>(SkPoint{0, 32});
   dialogs_ = &emplace<toolkit::Dialogs>();
-  message_ = &emplace<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
-                                      toolkit::Insets::symmetric(16, 10));
-  messageText_ = &message_->emplace<toolkit::Label>("", toolkit::TextRole::Label);
+  power_ = &emplace<toolkit::Dialogs>();
+  // The overlay blurs once, below everything, rather than each dialog again.
+  dialogs_->setBlurs(false);
+  power_->setBlurs(false);
+  message_ = &emplace<toolkit::Transient>(SkPoint{0, 8});
+  auto panel = std::make_unique<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
+                                                toolkit::Insets::symmetric(16, 10));
+  messageText_ = &panel->emplace<toolkit::Label>("", toolkit::TextRole::Label);
   messageText_->setMaxLines(3);
   messageText_->setAlignment(toolkit::TextAlignment::Center);
-  message_->setVisible(false);
+  message_->set(std::move(panel));
 }
 
 QuickSettings& OverlayRoot::setShade(std::unique_ptr<QuickSettings> shade) {
@@ -90,9 +95,23 @@ QuickSettings& OverlayRoot::setShade(std::unique_ptr<QuickSettings> shade) {
 }
 
 void OverlayRoot::setMessage(const std::string& message) {
+  if (message.empty()) {
+    message_->hide();
+    return;
+  }
   messageText_->setText(message);
-  message_->setVisible(!message.empty());
+  message_->show();
   requestLayout();
+}
+
+float OverlayRoot::backdrop() const {
+  return std::max({shade_ ? shade_->backdrop() : 0.0F, dialogs_->backdrop(), power_->backdrop()});
+}
+
+void OverlayRoot::paint(SkCanvas& canvas, const toolkit::Appearance&) const {
+  if (blursSurface_) {
+    toolkit::blurBackdrop(canvas, localBounds(), backdrop());
+  }
 }
 
 bool OverlayRoot::anything() const {
@@ -101,7 +120,7 @@ bool OverlayRoot::anything() const {
 }
 
 bool OverlayRoot::modal() const {
-  return (shade_ && shade_->open()) || power_->shown() || dialogs_->shown();
+  return (shade_ && shade_->open()) || dialogs_->shown() || power_->shown();
 }
 
 std::optional<std::vector<SkIRect>> OverlayRoot::inputArea() const {
@@ -127,6 +146,7 @@ void OverlayRoot::setBottomInset(float inset) {
   if (inset != bottomInset_) {
     bottomInset_ = inset;
     dialogs_->setBottomInset(inset);
+    power_->setBottomInset(inset);
     requestLayout();
   }
 }
@@ -155,8 +175,8 @@ void OverlayRoot::layoutChildren(const toolkit::Appearance& appearance) {
   volume_->arrange(volumeArea(), appearance);
   banner_->arrange(bannerArea(), appearance);
   // Their scrims cover the whole display.
-  power_->arrange(all, appearance);
   dialogs_->arrange(all, appearance);
+  power_->arrange(all, appearance);
   const float width = std::max(size().width() - 48, 0.0F);
   const SkSize message = message_->measure({width, 120}, appearance);
   message_->arrange(SkRect::MakeXYWH(24, bottom - message.height() - 24, width, message.height()),
@@ -172,6 +192,7 @@ LockRoot::LockRoot(std::unique_ptr<LockScreen> screen) {
   leaving_->set(std::move(screen));
   leaving_->show(false);
   overlay_ = &emplace<OverlayRoot>();
+  overlay_->setBlursSurface(true);
 }
 
 void LockRoot::leave(std::function<void()> done) {

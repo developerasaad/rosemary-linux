@@ -23,6 +23,19 @@ float bezier(float t, float p0, float p1, float p2, float p3) {
   return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
 }
 
+// The eased fraction of a cubic Bezier from (0, 0) to (1, 1) at the time
+// fraction x.
+float eased(const std::array<float, 4>& control, float x) {
+  float low = 0;
+  float high = 1;
+  // x rises with t, so the parameter of x is found by bisection.
+  for (int i = 0; i < 24; ++i) {
+    const float middle = (low + high) / 2;
+    (bezier(middle, 0.0F, control[0], control[2], 1.0F) < x ? low : high) = middle;
+  }
+  return bezier((low + high) / 2, 0.0F, control[1], control[3], 1.0F);
+}
+
 // The eased fraction at the time fraction x, both from 0 to 1.
 float emphasized(float x) {
   const bool first = x <= kJoinX;
@@ -71,17 +84,19 @@ void Animator::release(float target, float velocity, const Curve& curve) {
 
 Animator::State Animator::sample(float seconds) const {
   const float period = std::max(curve_.period.count(), kShortestPeriod);
-  if (curve_.kind == Curve::Kind::Emphasized) {
+  if (curve_.kind == Curve::Kind::Emphasized || curve_.kind == Curve::Kind::Eased) {
     if (seconds >= period) {
       return {target_, 0.0F};
     }
+    const auto share = [this](float at) {
+      return curve_.kind == Curve::Kind::Eased ? eased(curve_.control, at) : emphasized(at);
+    };
     constexpr float kStep = 0.001F;
     const float x = seconds / period;
     const float distance = target_ - startValue_;
     const float slope =
-        (emphasized(std::min(x + kStep, 1.0F)) - emphasized(std::max(x - kStep, 0.0F))) /
-        (2 * kStep);
-    return {startValue_ + distance * emphasized(x), distance * slope / period};
+        (share(std::min(x + kStep, 1.0F)) - share(std::max(x - kStep, 0.0F))) / (2 * kStep);
+    return {startValue_ + distance * share(x), distance * slope / period};
   }
   if (curve_.kind == Curve::Kind::Timed) {
     if (seconds >= period) {

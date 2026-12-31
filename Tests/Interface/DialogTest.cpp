@@ -56,9 +56,58 @@ TEST_F(DialogTest, ReplacesADialogThatIsLeaving) {
   shown.reject();
   const auto second = shown.show({.title = "Second"});
   EXPECT_TRUE(shown.shown());
+  // The first goes on leaving below the second, over the same backdrop.
+  EXPECT_EQ(shown.children().size(), 2U);
+  settle();
   EXPECT_EQ(shown.children().size(), 1U);
+  EXPECT_FLOAT_EQ(shown.backdrop(), 1);
   shown.close(second, false);
   EXPECT_FALSE(shown.visible());
+  EXPECT_TRUE(shown.children().empty());
+}
+
+TEST_F(DialogTest, LeavesWhereItIsWhileTheRoomChanges) {
+  Dialogs& shown = dialogs();
+  shown.show({.title = "Join?", .accept = "Join"});
+  settle();
+  const View& card = *shown.children().front();
+  const SkRect placed = card.bounds();
+  shown.reject();
+  // As when the keyboard goes while the dialog leaves.
+  shown.setBottomInset(300);
+  settle(3);
+  EXPECT_EQ(card.bounds(), placed);
+  EXPECT_EQ(card.offset(), SkPoint::Make(0, 0));
+  EXPECT_LT(card.opacity(), 1);
+  EXPECT_GT(shown.backdrop(), 0);
+  EXPECT_LT(shown.backdrop(), 1);
+}
+
+TEST_F(DialogTest, TravelsToItsNewPlaceRatherThanJumping) {
+  Dialogs& shown = dialogs();
+  shown.show({.title = "Join?", .accept = "Join"});
+  settle();
+  const View& card = *shown.children().front();
+  const float top = card.bounds().top();
+  shown.setBottomInset(300);
+  settle(1);
+  EXPECT_LT(card.bounds().top(), top);
+  EXPECT_GT(card.offset().y(), 0);
+  settle();
+  EXPECT_EQ(card.offset().y(), 0);
+}
+
+TEST_F(DialogTest, ClosesAMenuOnATapOutside) {
+  Dialogs& shown = dialogs();
+  int rejected = 0;
+  shown.show(
+      {.title = "Power", .reject = {}, .rejected = [&] { ++rejected; }, .dismissible = true});
+  settle();
+  const SkRect card = shown.children().front()->bounds();
+  tap(card.centerX(), card.top() + 4);
+  EXPECT_EQ(rejected, 0);
+  tap(10, 10);
+  EXPECT_EQ(rejected, 1);
 }
 
 TEST_F(DialogTest, LeavesWhenDismissedBeforeItsFirstFrame) {

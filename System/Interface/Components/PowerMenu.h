@@ -4,15 +4,13 @@
 
 #include <functional>
 
-#include "Interface/Components/Panel.h"
-#include "Interface/Toolkit/Input.h"
-#include "Interface/Toolkit/View.h"
+#include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::interface {
 
-// Lock, sleep, restart, power off and log out. What each does, and whether it is
-// confirmed first, is the root's to decide.
-class PowerMenu final : public toolkit::View {
+// Lock, sleep, restart, power off and log out, as the content of a dialog. What
+// each does, and whether it is confirmed first, is the root's to decide.
+class PowerMenu final : public toolkit::Linear {
  public:
   enum class Action { Lock, Suspend, Restart, PowerOff, LogOut };
   struct Available {
@@ -23,18 +21,7 @@ class PowerMenu final : public toolkit::View {
     bool logOut = false;
   };
 
-  PowerMenu(Available available, std::function<void(Action)> chosen, std::function<void()> close);
-
-  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
-  toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
-
- protected:
-  void layoutChildren(const toolkit::Appearance& appearance) override;
-
- private:
-  toolkit::Panel* card_ = nullptr;
-  std::function<void()> close_;
-  toolkit::TapRecognizer tap_;
+  PowerMenu(Available available, std::function<void(Action)> chosen);
 };
 
 }  // namespace veyrune::interface

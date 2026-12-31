@@ -103,6 +103,23 @@ TEST(Animator, FollowsTheEmphasizedPath) {
   EXPECT_EQ(animator.value(), 100.0F);
 }
 
+TEST(Animator, EasesAlongItsBezier) {
+  Animator animator(0, 0.001F);
+  // A deceleration: most of the way in the first half of its time.
+  animator.to(100, Curve::eased(0.2F, 0.05F, 0.7F, 0.1F, 1.0F));
+  Time now{std::chrono::seconds(1)};
+  animator.advance(now);
+  EXPECT_EQ(animator.value(), 0);
+  now += std::chrono::milliseconds(100);
+  animator.advance(now);
+  EXPECT_GT(animator.value(), 90);
+  EXPECT_LT(animator.value(), 100);
+  EXPECT_GT(animator.velocity(), 0);
+  now += std::chrono::milliseconds(101);
+  EXPECT_FALSE(animator.advance(now));
+  EXPECT_EQ(animator.value(), 100);
+}
+
 TEST(Animator, StopsWhereItIsSet) {
   Animator animator(0);
   animator.to(10, Curve::spring(0.3F, 1.0F));

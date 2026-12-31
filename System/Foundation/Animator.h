@@ -5,6 +5,7 @@
 // compositor.
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <optional>
 
@@ -15,24 +16,32 @@ using Time = std::chrono::steady_clock::time_point;
 
 // How an animated value travels to its target.
 struct Curve {
-  enum class Kind { Spring, Timed, Emphasized };
+  enum class Kind { Spring, Timed, Emphasized, Eased };
 
   Kind kind = Kind::Spring;
   // Spring: the period of the spring without damping. Timed: the duration.
   std::chrono::duration<float> period{0.35F};
   // Spring only, from 0.1 to 1; at 1 it does not overshoot.
   float damping = 1.0F;
+  // Eased only: the control points x1, y1, x2, y2 of the cubic Bezier from
+  // (0, 0) to (1, 1) that gives the value's share for the time's.
+  std::array<float, 4> control = {0, 0, 1, 1};
 
   static constexpr Curve spring(float seconds, float dampingRatio) {
-    return {Kind::Spring, std::chrono::duration<float>(seconds), dampingRatio};
+    return {Kind::Spring, std::chrono::duration<float>(seconds), dampingRatio, {}};
   }
   static constexpr Curve timed(float seconds) {
-    return {Kind::Timed, std::chrono::duration<float>(seconds), 1.0F};
+    return {Kind::Timed, std::chrono::duration<float>(seconds), 1.0F, {}};
+  }
+  // An easing as of CSS's cubic-bezier(). Like the emphasized one, it starts
+  // from the value, whatever the velocity.
+  static constexpr Curve eased(float seconds, float x1, float y1, float x2, float y2) {
+    return {Kind::Eased, std::chrono::duration<float>(seconds), 1.0F, {x1, y1, x2, y2}};
   }
   // Android's emphasized easing: a slow start, then most of the way quickly and a
   // long settle. It starts from rest, whatever the velocity.
   static constexpr Curve emphasized(float seconds) {
-    return {Kind::Emphasized, std::chrono::duration<float>(seconds), 1.0F};
+    return {Kind::Emphasized, std::chrono::duration<float>(seconds), 1.0F, {}};
   }
 };
 

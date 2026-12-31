@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -49,6 +50,8 @@ class QuickSettings final : public toolkit::View {
   // While the device is locked, only the controls that need no unlock are shown.
   void setLocked(bool locked);
   float expansion() const { return progress_.value(); }
+  // How far the backdrop behind the shade is dimmed and blurred, from 0 to 1.
+  float backdrop() const { return std::clamp(progress_.value(), 0.0F, 1.0F); }
   // Shown, or on the way to being shown.
   bool open() const { return progress_.target() > kClosed; }
   void settle(float stage, bool animated = true);

@@ -79,6 +79,10 @@ struct Motion {
   Curve snappy = Curve::spring(0.24F, 0.9F);     // controls
   Curve scroll = Curve::spring(0.7F, 1.0F);      // flung content
   Curve fade = Curve::timed(0.18F);
+  // Dialogs and menus come with Android's emphasized deceleration and go
+  // quicker, from where they are.
+  Curve enter = Curve::eased(0.28F, 0.05F, 0.7F, 0.1F, 1.0F);
+  Curve exit = Curve::timed(0.18F);
   float pressedScale = 0.96F;
   float flingSeconds = 0.22F;  // how far a release carries, per unit of velocity
 };

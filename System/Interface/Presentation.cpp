@@ -267,10 +267,12 @@ void Presentation::fill(Panels& panels, bool restricted) {
     volumeTimer_ = loop_.after(kVolumeTime, [this] { front().root->volume().hide(); });
   });
   root.volume().set(std::move(volume));
-  for (toolkit::Transient* each : {&root.volume(), &root.banner(), &root.power()}) {
+  for (toolkit::Transient* each : {&root.volume(), &root.banner(), &root.toast()}) {
     each->setOnHidden([this] { updateOverlay(); });
   }
-  root.dialogs().setOnChanged([this] { updateOverlay(); });
+  for (toolkit::Dialogs* each : {&root.dialogs(), &root.power()}) {
+    each->setOnChanged([this] { updateOverlay(); });
+  }
   root.setOnEscape([this] { closeTop(); });
   if (!restricted) {
     root.setOnArranged([this] {
@@ -508,7 +510,7 @@ void Presentation::hideLock() {
   }
   OverlayRoot& overlay = *lockPanels_.root;
   overlay.dialogs().reject();
-  overlay.power().hide(false);
+  overlay.power().reject(false);
   overlay.volume().hide(false);
   overlay.shade()->settle(QuickSettings::kClosed, false);
   unlockTimer_ = loop_.after(kUnlockDeadline, [this] { finishUnlock(); });
@@ -542,7 +544,7 @@ void Presentation::displayChanged(bool on) {
   // Nothing typed and nothing open stays while the display is off.
   for (OverlayRoot* root : {session_.root, lockPanels_.root}) {
     if (root) {
-      root->power().hide(false);
+      root->power().reject(false);
       root->shade()->settle(QuickSettings::kClosed, false);
     }
   }
@@ -653,7 +655,7 @@ void Presentation::dismissSessionOverlays() {
     promptKey_.clear();
   }
   root.dialogs().reject(false);
-  root.power().hide(false);
+  root.power().reject(false);
   root.banner().hide(false);
   root.volume().hide(false);
   root.shade()->settle(QuickSettings::kClosed, false);
@@ -668,10 +670,10 @@ void Presentation::closeTop() {
     return;
   }
   OverlayRoot& root = *front().root;
-  if (root.dialogs().shown()) {
+  if (root.power().shown()) {
+    root.power().reject();
+  } else if (root.dialogs().shown()) {
     root.dialogs().reject();
-  } else if (root.power().shown()) {
-    root.power().hide();
   } else if (root.shade()->open()) {
     root.shade()->settle(QuickSettings::kClosed);
   } else if (locked_ && lockRoot_) {
@@ -694,47 +696,52 @@ void Presentation::showPowerMenu() {
       .powerOff = state && state->canPowerOff,
       .logOut = !locked && mode_ == graphics::SessionMode::Session,
   };
-  const auto confirm = [this, restricted](const std::string& title, const std::string& accept,
-                                          std::function<void()> act) {
-    if (OverlayRoot* root = restricted ? lockPanels_.root : session_.root) {
-      root->dialogs().show({.title = title,
-                            .accept = accept,
-                            .accepted = [act = std::move(act)](const auto&) { act(); },
-                            .key = title});
+  const auto dialogs = [this, restricted]() -> toolkit::Dialogs* {
+    OverlayRoot* root = restricted ? lockPanels_.root : session_.root;
+    return root ? &root->power() : nullptr;
+  };
+  // A confirmation replaces the menu over the same backdrop.
+  const auto confirm = [dialogs](const std::string& title, const std::string& accept,
+                                 std::function<void()> act) {
+    if (toolkit::Dialogs* shown = dialogs()) {
+      shown->show({.title = title,
+                   .accept = accept,
+                   .accepted = [act = std::move(act)](const auto&) { act(); },
+                   .key = title});
     }
   };
-  const auto close = [this, restricted] {
-    if (OverlayRoot* root = restricted ? lockPanels_.root : session_.root) {
-      root->power().hide();
+  const auto close = [dialogs] {
+    if (toolkit::Dialogs* shown = dialogs()) {
+      shown->reject();
     }
-    updateOverlay();
   };
-  auto menu = std::make_unique<PowerMenu>(
-      available,
-      [this, confirm, close](PowerMenu::Action action) {
+  const auto chosen = [this, confirm, close](PowerMenu::Action action) {
+    switch (action) {
+      case PowerMenu::Action::Lock:
         close();
-        switch (action) {
-          case PowerMenu::Action::Lock:
-            link_.lock();
-            break;
-          case PowerMenu::Action::Suspend:
-            link_.suspend();
-            break;
-          case PowerMenu::Action::Restart:
-            confirm("Restart the device?", "Restart", [this] { link_.restart(); });
-            break;
-          case PowerMenu::Action::PowerOff:
-            confirm("Power off the device?", "Power off", [this] { link_.powerOff(); });
-            break;
-          case PowerMenu::Action::LogOut:
-            confirm("Log out?", "Log out", [this] { link_.logOut(); });
-            break;
-        }
-      },
-      close);
+        link_.lock();
+        break;
+      case PowerMenu::Action::Suspend:
+        close();
+        link_.suspend();
+        break;
+      case PowerMenu::Action::Restart:
+        confirm("Restart the device?", "Restart", [this] { link_.restart(); });
+        break;
+      case PowerMenu::Action::PowerOff:
+        confirm("Power off the device?", "Power off", [this] { link_.powerOff(); });
+        break;
+      case PowerMenu::Action::LogOut:
+        confirm("Log out?", "Log out", [this] { link_.logOut(); });
+        break;
+    }
+  };
   panels.root->shade()->settle(QuickSettings::kClosed, false);
-  panels.root->power().set(std::move(menu));
-  panels.root->power().show();
+  panels.root->power().show(
+      {.content = [available, chosen] { return std::make_unique<PowerMenu>(available, chosen); },
+       .reject = {},
+       .key = "power",
+       .dismissible = true});
   updateOverlay();
 }
 

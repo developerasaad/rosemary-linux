@@ -26,20 +26,25 @@ constexpr const char* kRaise = "raise";
 
 Root::Root(foundation::MainLoop& loop) : loop_(loop) {
   content_ = &emplace<toolkit::Overlay>();
-  message_ = &emplace<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
-                                      toolkit::Insets::symmetric(16, 10));
-  messageText_ = &message_->emplace<toolkit::Label>("", toolkit::TextRole::Label);
+  message_ = &emplace<toolkit::Transient>(SkPoint{0, 8});
+  auto panel = std::make_unique<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
+                                                toolkit::Insets::symmetric(16, 10));
+  messageText_ = &panel->emplace<toolkit::Label>("", toolkit::TextRole::Label);
   messageText_->setMaxLines(3);
   messageText_->setAlignment(toolkit::TextAlignment::Center);
-  message_->setVisible(false);
+  message_->set(std::move(panel));
   dialogs_ = &emplace<toolkit::Dialogs>();
 }
 
 void Root::showMessage(const std::string& message) {
+  if (message.empty()) {
+    message_->hide();
+    return;
+  }
   messageText_->setText(message);
-  message_->setVisible(!message.empty());
+  message_->show();
   requestLayout();
-  timer_ = loop_.after(kMessageTime, [this] { message_->setVisible(false); });
+  timer_ = loop_.after(kMessageTime, [this] { message_->hide(); });
 }
 
 bool Root::handleKey(const toolkit::KeyEvent& event) {

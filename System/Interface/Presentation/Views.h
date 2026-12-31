@@ -65,11 +65,21 @@ class OverlayRoot final : public toolkit::View {
   QuickSettings* shade() { return shade_; }
   toolkit::Transient& volume() { return *volume_; }
   toolkit::Transient& banner() { return *banner_; }
-  toolkit::Transient& power() { return *power_; }
   toolkit::Dialogs& dialogs() { return *dialogs_; }
+  // The power menu and what it asks, above the other dialogs, so that neither
+  // ends the other.
+  toolkit::Dialogs& power() { return *power_; }
 
   // Shows a short message near the bottom; empty to remove it.
   void setMessage(const std::string& message);
+  // What shows the message.
+  toolkit::Transient& toast() { return *message_; }
+  // How far the backdrop behind what is shown is dimmed and blurred, from 0 to 1.
+  float backdrop() const;
+  // The lock screen's overlay blurs what lies below it in its own surface; the
+  // compositor blurs what lies behind the session's.
+  void setBlursSurface(bool blurs) { blursSurface_ = blurs; }
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
   // Whether anything is shown, and whether something takes the whole screen.
   bool anything() const;
   bool modal() const;
@@ -94,10 +104,11 @@ class OverlayRoot final : public toolkit::View {
   QuickSettings* shade_ = nullptr;
   toolkit::Transient* volume_ = nullptr;
   toolkit::Transient* banner_ = nullptr;
-  toolkit::Transient* power_ = nullptr;
   toolkit::Dialogs* dialogs_ = nullptr;
-  toolkit::Panel* message_ = nullptr;
+  toolkit::Dialogs* power_ = nullptr;
+  toolkit::Transient* message_ = nullptr;
   toolkit::Label* messageText_ = nullptr;
+  bool blursSurface_ = false;
   float bannerHeight_ = 112;
   float bottomInset_ = 0;
   std::function<void()> arranged_;
