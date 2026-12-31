@@ -42,6 +42,9 @@ class SettingsScreen : public toolkit::ListScreen {
                            const std::string& subtitle = {});
   void section(const std::string& title);
   void note(const std::string& text);
+  // Shows a dialog whose callbacks act on this screen; they are dropped once the
+  // screen has gone.
+  void ask(toolkit::DialogRequest request);
   // A dialog that chooses one of the options.
   void choose(const std::string& title, std::vector<std::string> options, std::size_t selected,
               std::function<void(std::size_t)> chosen);
@@ -52,6 +55,7 @@ class SettingsScreen : public toolkit::ListScreen {
  private:
   std::vector<services::Subscription> subscriptions_;
   foundation::Source pending_;
+  std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
 };
 
 class Settings final : public toolkit::View {

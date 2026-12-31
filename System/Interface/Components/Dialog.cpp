@@ -114,7 +114,7 @@ void Dialogs::reject() {
   if (!shown()) {
     return;
   }
-  const auto rejected = std::move(request_.rejected);
+  const auto rejected = ownerGone() ? std::function<void()>() : std::move(request_.rejected);
   clear();
   if (rejected) {
     rejected();
@@ -123,7 +123,8 @@ void Dialogs::reject() {
 
 void Dialogs::accept(std::vector<std::string> values) {
   // Copied first: the button or field that called this is destroyed below.
-  const auto accepted = std::move(request_.accepted);
+  const auto accepted = ownerGone() ? std::function<void(const std::vector<std::string>&)>()
+                                    : std::move(request_.accepted);
   clear();
   if (accepted) {
     accepted(values);
@@ -133,6 +134,8 @@ void Dialogs::accept(std::vector<std::string> values) {
     explicit_bzero(value.data(), value.size());
   }
 }
+
+bool Dialogs::ownerGone() const { return request_.owner && request_.owner->expired(); }
 
 void Dialogs::clear() {
   fields_.clear();

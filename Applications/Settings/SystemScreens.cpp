@@ -29,8 +29,7 @@ class SecurityScreen final : public SettingsScreen {
 
  private:
   void askPassword() {
-    context_.dialogs.show(
-        {.title = "Change password",
+    ask({.title = "Change password",
          .fields = {{"Current password", true}, {"New password", true}, {"Repeat new", true}},
          .accept = "Change",
          .accepted = [context = &context_](const std::vector<std::string>& values) {

@@ -121,14 +121,19 @@ void SettingsScreen::note(const std::string& text) {
   label.setMaxLines(4);
 }
 
+void SettingsScreen::ask(toolkit::DialogRequest request) {
+  request.owner = alive_;
+  context_.dialogs.show(std::move(request));
+}
+
 void SettingsScreen::choose(const std::string& title, std::vector<std::string> options,
                             std::size_t selected, std::function<void(std::size_t)> chosen) {
-  context_.dialogs.show({.title = title,
-                         .choices = std::move(options),
-                         .selected = selected,
-                         .accepted = [chosen = std::move(chosen)](const auto& values) {
-                           chosen(static_cast<std::size_t>(std::stoul(values.front())));
-                         }});
+  ask({.title = title,
+       .choices = std::move(options),
+       .selected = selected,
+       .accepted = [chosen = std::move(chosen)](const auto& values) {
+         chosen(static_cast<std::size_t>(std::stoul(values.front())));
+       }});
 }
 
 Settings::Settings(Context& context, float topInset) : context_(context), topInset_(topInset) {
@@ -136,6 +141,8 @@ Settings::Settings(Context& context, float topInset) : context_(context), topIns
 }
 
 void Settings::open(const std::string& name) {
+  // A dialog of the screen being left does not stay over the next one.
+  context_.dialogs.reject();
   history_ = {[](Settings& settings) { return std::make_unique<RootScreen>(settings); }};
   if (name == "wifi") {
     history_.push_back(wifiScreen());

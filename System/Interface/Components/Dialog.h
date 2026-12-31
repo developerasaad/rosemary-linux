@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -37,6 +38,8 @@ struct DialogRequest {
   // gone by then.
   std::function<void(const std::vector<std::string>&)> accepted = {};
   std::function<void()> rejected = {};
+  // Whoever the callbacks act on. Once it has gone, neither is called.
+  std::optional<std::weak_ptr<const void>> owner = {};
 };
 
 // Fills its parent; it is visible while a dialog is shown.
@@ -62,6 +65,7 @@ class Dialogs final : public View {
  private:
   void accept(std::vector<std::string> values);
   void clear();
+  bool ownerGone() const;
 
   DialogRequest request_;
   std::vector<TextField*> fields_;

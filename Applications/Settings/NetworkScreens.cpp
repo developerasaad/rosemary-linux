@@ -120,13 +120,13 @@ class DetailScreen final : public SettingsScreen {
     if (details->profile) {
       auto& forget = row("Forget network");
       forget.setOnClick([this, name = details->name] {
-        context_.dialogs.show({.title = "Forget " + name + "?",
-                               .message = "The saved password and settings are removed.",
-                               .accept = "Forget",
-                               .accepted = [this](const auto&) {
-                                 context_.network.forget(ssid_, context_.report("Forget"));
-                                 settings_.pop();
-                               }});
+        ask({.title = "Forget " + name + "?",
+             .message = "The saved password and settings are removed.",
+             .accept = "Forget",
+             .accepted = [this](const auto&) {
+               context_.network.forget(ssid_, context_.report("Forget"));
+               settings_.pop();
+             }});
       });
     }
     section("Details");

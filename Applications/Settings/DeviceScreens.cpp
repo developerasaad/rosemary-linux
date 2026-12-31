@@ -122,8 +122,7 @@ class DeviceScreen final : public SettingsScreen {
       });
       auto& forget = row("Forget device");
       forget.setOnClick([this, name = device.name] {
-        context_.dialogs.show(
-            {.title = "Forget " + name + "?", .accept = "Forget", .accepted = [this](const auto&) {
+        ask({.title = "Forget " + name + "?", .accept = "Forget", .accepted = [this](const auto&) {
                context_.bluetooth.remove(path_, context_.report("Forget"));
                settings_.pop();
              }});
