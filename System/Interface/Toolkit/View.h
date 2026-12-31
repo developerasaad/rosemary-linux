@@ -164,11 +164,6 @@ class View {
   virtual void appearanceChanged() {}
   // appearanceChanged() for the view and everything below it.
   void announceAppearance();
-  // What the view made for an appearance, such as tinted or dark images, is
-  // stale: the appearance changed, or the view joined a tree that shows one.
-  virtual void appearanceChanged() {}
-  // appearanceChanged() for the view and everything below it.
-  void announceAppearance();
 
   virtual Semantics semantics() const { return {}; }
   // Appends this view and its descendants; origin is the parent's in the surface.
