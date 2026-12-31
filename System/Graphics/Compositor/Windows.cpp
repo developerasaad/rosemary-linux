@@ -159,18 +159,33 @@ std::vector<Toplevel*> Compositor::Impl::recentWindows() const {
   return result;
 }
 
-const Application* Compositor::Impl::application(const std::string& appId) const {
-  if (const auto found = applications.find(appId); found != applications.end()) {
-    return &found->second;
+namespace {
+
+// By its name, or else by one that differs from it in case only.
+template <typename Map>
+auto findByName(Map& applications, const std::string& appId) {
+  auto found = applications.find(appId);
+  if (found != applications.end()) {
+    return found;
   }
-  const foundation::GCharPtr lower(g_ascii_strdown(appId.c_str(), -1));
-  for (const auto& [id, each] : applications) {
-    const foundation::GCharPtr other(g_ascii_strdown(id.c_str(), -1));
-    if (std::string_view(other.get()) == lower.get()) {
-      return &each;
+  for (found = applications.begin(); found != applications.end(); ++found) {
+    if (g_ascii_strcasecmp(found->first.c_str(), appId.c_str()) == 0) {
+      break;
     }
   }
-  return nullptr;
+  return found;
+}
+
+}  // namespace
+
+const Application* Compositor::Impl::application(const std::string& appId) const {
+  const auto found = findByName(applications, appId);
+  return found == applications.end() ? nullptr : &found->second;
+}
+
+std::string Compositor::Impl::iconOf(const std::string& appId) const {
+  const auto found = findByName(applications, appId);
+  return found == applications.end() || found->second.tile.isEmpty() ? std::string() : found->first;
 }
 
 void Compositor::Impl::windowsChanged() {
@@ -367,8 +382,11 @@ void Compositor::Impl::onUnmap(Toplevel& window) {
   } else if (stage->has(window.id)) {
     // Keep drawing it while it leaves.
     stage->freeze(window.id, usableArea.size());
-    const std::uint32_t id = window.id;
-    stage->fade(id, foundation::Curve::timed(0.2F), [this, id] { stage->remove(id); });
+    // What is on its way into its tile on home goes on there.
+    if (front != Front::Home || stage->linkedIcon(window.id).empty()) {
+      const std::uint32_t id = window.id;
+      stage->fade(id, foundation::Curve::timed(0.2F), [this, id] { stage->remove(id); });
+    }
   }
   window.mapped = false;
   window.revealed = false;
@@ -583,6 +601,59 @@ void Compositor::Impl::drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRe
   Draw draw{&canvas, layerRenderer.get(), alpha};
   wlr_surface_for_each_surface(window->surface(), drawSurface, &draw);
   canvas.restore();
+}
+
+namespace {
+
+// The buffers that the scene graph shows in a tree, from the bottom up.
+template <typename Visit>
+void forEachBuffer(wlr_scene_tree* tree, const Visit& visit) {
+  wlr_scene_node_for_each_buffer(
+      &tree->node,
+      [](wlr_scene_buffer* buffer, int x, int y, void* data) {
+        (*static_cast<const Visit*>(data))(buffer, x, y);
+      },
+      const_cast<Visit*>(&visit));
+}
+
+}  // namespace
+
+void Compositor::Impl::drawBelowOverlay(SkCanvas& canvas) const {
+  const auto draw = [this, &canvas](wlr_scene_buffer* buffer, int x, int y) {
+    if (stageLayer && buffer == stageLayer->node) {
+      canvas.save();
+      canvas.translate(static_cast<float>(x), static_cast<float>(y));
+      stage->paint(canvas);
+      canvas.restore();
+    } else if (wlr_scene_surface* shown = wlr_scene_surface_try_from_buffer(buffer)) {
+      Draw surface{&canvas, layerRenderer.get(), 1};
+      drawSurface(shown->surface, x, y, &surface);
+    }
+  };
+  for (wlr_scene_tree* tree : {backgroundTree, bottomTree, applications_, stageTree, topTree}) {
+    forEachBuffer(tree, draw);
+  }
+}
+
+std::uint64_t Compositor::Impl::belowOverlayState() const {
+  std::uint64_t state = 0;
+  const auto mix = [&state](std::uint64_t value) {
+    state ^= value + 0x9E3779B97F4A7C15ULL + (state << 6) + (state >> 2);
+  };
+  const auto add = [this, &mix](wlr_scene_buffer* buffer, int x, int y) {
+    mix(reinterpret_cast<std::uintptr_t>(buffer));
+    mix((static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) |
+        static_cast<std::uint32_t>(y));
+    if (stageLayer && buffer == stageLayer->node) {
+      mix(stage->generation());
+    } else if (wlr_scene_surface* shown = wlr_scene_surface_try_from_buffer(buffer)) {
+      mix(shown->surface->current.seq);
+    }
+  };
+  for (wlr_scene_tree* tree : {backgroundTree, bottomTree, applications_, stageTree, topTree}) {
+    forEachBuffer(tree, add);
+  }
+  return state;
 }
 
 }  // namespace veyrune::graphics

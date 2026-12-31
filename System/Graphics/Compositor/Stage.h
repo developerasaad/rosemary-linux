@@ -34,6 +34,7 @@ struct Pose {
   float alpha = 1;
   float splash = 0;  // how much of the launch splash covers the window
   float chip = 0;    // the icon above a recents card
+  float window = 1;  // how much of the window shows; none once only its icon is left
 };
 
 class Stage final : public Content {
@@ -50,6 +51,9 @@ class Stage final : public Content {
     std::function<sk_sp<SkImage>(const std::string& appId)> label;
     // Draws into an image of this size that lives on the graphics device.
     std::function<sk_sp<SkImage>(SkISize, const std::function<void(SkCanvas&)>&)> snapshot;
+    // Home is to leave out the icon of this name, or to draw it again. Returns
+    // the serial of the message.
+    std::function<std::uint32_t(const std::string& icon, bool hidden)> hideIcon;
   };
 
   explicit Stage(Source source) : source_(std::move(source)) {}
@@ -68,6 +72,22 @@ class Stage final : public Content {
                std::function<void()> done = {}, std::optional<SkPoint> release = std::nullopt);
   // Fades an item out where it is heading, and then calls done.
   void fade(std::uint64_t id, const foundation::Curve& curve, std::function<void()> done);
+  // Home does not draw the icon of this name while the item travels from or to its
+  // tile there; empty for none.
+  void linkIcon(std::uint64_t id, const std::string& icon);
+  void unlinkIcon(std::uint64_t id) { linkIcon(id, {}); }
+  std::string linkedIcon(std::uint64_t id) const;
+  // The item has arrived on its tile: home draws the icon again, and the item
+  // stays until handedOver() says that home has, unless it is used again first.
+  // Returns whether it waits for that.
+  bool handOver(std::uint64_t id);
+  // Home shows the icons as of this serial.
+  void handedOver(std::uint32_t serial);
+  // Tells a new interface which icons are hidden.
+  void announceIcons();
+  // Items heading from one rectangle head to another, as when their tile moved.
+  void redirect(const std::string& icon, const SkRect& from, const SkRect& to,
+                const foundation::Curve& curve);
   // Keeps drawing the window's present contents once the window has gone.
   void freeze(std::uint64_t id, SkISize size);
   // Their pixels were on a GPU that was reset.
@@ -78,11 +98,14 @@ class Stage final : public Content {
   void clear();
   void raise(std::uint64_t id);
   bool has(std::uint64_t id) const { return items_.contains(id); }
+  // Differs after every change to what is drawn.
+  std::uint64_t generation() const { return generation_; }
   // The application of an item, empty for none.
   std::string application(std::uint64_t id) const;
   std::optional<Pose> pose(std::uint64_t id) const;
   bool empty() const { return items_.empty() && !back_; }
-  std::vector<std::uint64_t> ids() const { return order_; }
+  // The items that are not on their way out, bottom first.
+  std::vector<std::uint64_t> ids() const;
   // The arrow of the back gesture at a side edge; nullopt to remove it.
   struct Back {
     bool fromLeft = true;
@@ -99,12 +122,14 @@ class Stage final : public Content {
   void paint(SkCanvas& canvas) override;
 
  private:
-  enum Value { Left, Top, Right, Bottom, Radius, Alpha, Splash, Chip, kValues };
+  enum Value { Left, Top, Right, Bottom, Radius, Alpha, Splash, Chip, Window, kValues };
   struct Item {
     std::string appId;
     std::array<foundation::Animator, kValues> values;
     std::function<void()> done;
     sk_sp<SkImage> frozen;
+    std::string icon;            // the hidden icon it stands for
+    std::uint32_t handover = 0;  // the serial that home must show before it goes
   };
   static Pose read(const Item& item);
   static std::array<float, kValues> write(const Pose& pose);
@@ -113,6 +138,9 @@ class Stage final : public Content {
   void paintChip(SkCanvas& canvas, const std::string& appId, const sk_sp<SkImage>& icon,
                  const Pose& pose) const;
   void changed();
+  bool linked(const std::string& icon) const;
+  // Returns the serial of the message if home draws the old icon again.
+  std::uint32_t link(Item& item, const std::string& icon);
 
   Source source_;
   SceneLayer* layer_ = nullptr;
@@ -121,6 +149,7 @@ class Stage final : public Content {
   std::uint32_t splashColor_ = 0xFF202124;
   std::map<std::uint64_t, Item> items_;
   std::vector<std::uint64_t> order_;  // bottom first
+  std::uint64_t generation_ = 0;
   std::optional<Back> back_;
 };
 

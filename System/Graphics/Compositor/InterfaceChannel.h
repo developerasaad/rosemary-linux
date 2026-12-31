@@ -46,6 +46,9 @@ class InterfaceHandler {
   virtual void submitPassword(std::string user, foundation::UniqueFd password) = 0;
   virtual void completeSetup(std::string user, foundation::UniqueFd password) = 0;
   virtual void interfaceDrawn() = 0;
+  // The next buffer of home shows the icons as of this serial.
+  virtual void acknowledgeIcons(std::uint32_t serial) = 0;
+  virtual void setBackdrop(float strength) = 0;
   virtual CompositorDelegate& delegate() = 0;
   // The interface ended too often to be started again.
   virtual void interfaceEnded() = 0;
@@ -79,6 +82,7 @@ class InterfaceChannel {
   void sendControl(const std::string& line);
   void sendReady();
   void sendRedraw();
+  void sendTileIcon(const std::string& appId, bool hidden, std::uint32_t serial);
 
  private:
   struct Requests;

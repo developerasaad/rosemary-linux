@@ -111,6 +111,8 @@ float OverlayRoot::backdrop() const {
 void OverlayRoot::paint(SkCanvas& canvas, const toolkit::Appearance&) const {
   if (blursSurface_) {
     toolkit::blurBackdrop(canvas, localBounds(), backdrop());
+  } else if (backdropDrawn_) {
+    backdropDrawn_(backdrop());
   }
 }
 

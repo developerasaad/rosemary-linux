@@ -148,6 +148,13 @@ struct CompositorLink::Listener {
     }
   }
 
+  static void tileIcon(void* data, veyrune_interface_v1*, const char* appId, std::uint32_t hidden,
+                       std::uint32_t serial) {
+    if (self(data)->events_.tileIcon) {
+      self(data)->events_.tileIcon(appId, hidden != 0, serial);
+    }
+  }
+
   static const veyrune_interface_v1_listener kListener;
 };
 
@@ -168,6 +175,7 @@ const veyrune_interface_v1_listener CompositorLink::Listener::kListener = {
     .control = control,
     .redraw = redraw,
     .ready = ready,
+    .tile_icon = tileIcon,
 };
 
 CompositorLink::~CompositorLink() {
@@ -181,7 +189,7 @@ toolkit::Display::Binder CompositorLink::binder() {
                 std::uint32_t version) {
     if (interface == veyrune_interface_v1_interface.name && !link_) {
       link_ = static_cast<veyrune_interface_v1*>(
-          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 2U)));
+          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 3U)));
       veyrune_interface_v1_add_listener(link_, &Listener::kListener, this);
     }
   };
@@ -280,5 +288,20 @@ void CompositorLink::restart() { veyrune_interface_v1_restart(link_); }
 void CompositorLink::powerOff() { veyrune_interface_v1_power_off(link_); }
 void CompositorLink::logOut() { veyrune_interface_v1_log_out(link_); }
 void CompositorLink::drawn() { veyrune_interface_v1_drawn(link_); }
+
+void CompositorLink::acknowledgeIcons(std::uint32_t serial) {
+  if (veyrune_interface_v1_get_version(link_) >=
+      VEYRUNE_INTERFACE_V1_ACKNOWLEDGE_ICONS_SINCE_VERSION) {
+    veyrune_interface_v1_acknowledge_icons(link_, serial);
+  }
+}
+
+void CompositorLink::setBackdrop(float strength) {
+  if (strength != backdrop_ &&
+      veyrune_interface_v1_get_version(link_) >= VEYRUNE_INTERFACE_V1_SET_BACKDROP_SINCE_VERSION) {
+    backdrop_ = strength;
+    veyrune_interface_v1_set_backdrop(link_, wl_fixed_from_double(static_cast<double>(strength)));
+  }
+}
 
 }  // namespace veyrune::interface

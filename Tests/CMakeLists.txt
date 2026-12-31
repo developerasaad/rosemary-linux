@@ -51,9 +51,10 @@ target_link_libraries(interface_tests
 gtest_discover_tests(interface_tests
   PROPERTIES TIMEOUT 60 ENVIRONMENT "VEYRUNE_GALLERY_DIR=${VEYRUNE_GALLERY_DIR}")
 
-# The compositor's gesture recognizers and recents geometry.
+# The compositor's gesture recognizers, recents geometry and transition items.
 veyrune_add_test(compositor_tests
   Compositor/GesturesTest.cpp
+  Compositor/StageTest.cpp
   LIBRARIES Veyrune::Compositor)
 
 # Authentication: the lock state machine and greetd's protocol.

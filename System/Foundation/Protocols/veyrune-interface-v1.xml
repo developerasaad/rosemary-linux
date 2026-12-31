@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="2">
+  <interface name="veyrune_interface_v1" version="3">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -116,6 +116,16 @@ SPDX-License-Identifier: BSD-3-Clause
     <event name="ready">
       <description summary="the state sent on bind is complete"/>
     </event>
+    <event name="tile_icon" since="3">
+      <description summary="home draws or leaves out an application's icon">
+        While a window travels from or to the application's tile on home, the
+        compositor draws the icon, and home must not draw it too. The interface
+        answers with acknowledge_icons.
+      </description>
+      <arg name="app_id" type="string" summary="as given in set_application"/>
+      <arg name="hidden" type="uint"/>
+      <arg name="serial" type="uint"/>
+    </event>
 
     <request name="activate">
       <description summary="bring a window to the front"/>
@@ -212,6 +222,23 @@ SPDX-License-Identifier: BSD-3-Clause
         The compositor turns the display to the new content only then, so that the
         previous frame stays until there is something to replace it.
       </description>
+    </request>
+    <request name="acknowledge_icons" since="3">
+      <description summary="home shows the icons as of a tile_icon event">
+        Takes effect with the next buffer committed to the surface in the
+        "screen" namespace: that buffer shows the icons as of this serial, so the
+        compositor can replace its own drawing of an icon with home's in one
+        frame.
+      </description>
+      <arg name="serial" type="uint"/>
+    </request>
+    <request name="set_backdrop" since="3">
+      <description summary="how far to blur what lies behind the overlay">
+        From 0, sharp, to 1, fully blurred: the compositor blurs what it shows
+        below the interface's overlay surface. It applies while that surface is
+        mapped.
+      </description>
+      <arg name="strength" type="fixed"/>
     </request>
   </interface>
 </protocol>

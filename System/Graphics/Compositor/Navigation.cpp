@@ -74,7 +74,18 @@ Pose Compositor::Impl::homePose(const std::string& appId) const {
   if (!known || known->tile.isEmpty()) {
     pose.alpha = 0;
   }
+  // Only the icon is left of the window.
+  pose.window = 0;
   return pose;
+}
+
+void Compositor::Impl::arriveHome(std::uint64_t id) {
+  // As long as home may take to draw a frame, well past it.
+  constexpr std::chrono::milliseconds kIconWait{150};
+  if (stage->handOver(id)) {
+    iconDeadline = loop.after(kIconWait, [this] { stage->handedOver(iconSerial); });
+  }
+  updateVisibility();
 }
 
 // The velocity of a released finger in screen coordinates, bounded.
@@ -255,6 +266,9 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
       stage->set(window.id, window.appId(), start);
     }
   }
+  if (from == Front::Home && stage->has(window.id)) {
+    stage->linkIcon(window.id, iconOf(window.appId()));
+  }
   setFront(Front::Application);
   if (stage->has(window.id)) {
     stage->raise(window.id);
@@ -283,13 +297,9 @@ void Compositor::Impl::goHome(bool animate, std::optional<SkPoint> release) {
         }
         const std::uint32_t id = window->id;
         stage->raise(id);
+        stage->linkIcon(id, iconOf(window->appId()));
         stage->animate(
-            id, homePose(window->appId()), kHomeSpring,
-            [this, id] {
-              stage->remove(id);
-              updateVisibility();
-            },
-            release);
+            id, homePose(window->appId()), kHomeSpring, [this, id] { arriveHome(id); }, release);
       }
     }
   }
@@ -319,6 +329,7 @@ void Compositor::Impl::showRecents(std::optional<SkPoint> release) {
       }
       stage->set(window.id, window.appId(), start);
     }
+    stage->unlinkIcon(window.id);
     stage->animate(window.id, card, kRecentsSpring, {},
                    &window == current ? release : std::nullopt);
   }
@@ -410,6 +421,7 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId,
                            ? stage->pose(Stage::kSplash).value_or(tilePose(appId))
                            : tilePose(appId);
     stage->set(Stage::kSplash, appId, start);
+    stage->linkIcon(Stage::kSplash, iconOf(appId));
     Pose full = fullPose();
     full.splash = 1;
     stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds));
@@ -445,8 +457,9 @@ void Compositor::Impl::endLaunch(bool failed) {
   const std::string app = launch->app;
   launch.reset();
   if (stage->has(Stage::kSplash)) {
+    stage->linkIcon(Stage::kSplash, iconOf(app));
     stage->animate(Stage::kSplash, homePose(app), kHomeSpring,
-                   [this] { stage->remove(Stage::kSplash); });
+                   [this] { arriveHome(Stage::kSplash); });
   }
   if (failed) {
     channel->sendLaunchFailed(app);
@@ -503,6 +516,8 @@ void Compositor::Impl::followNavigation() {
              {.rect = rect,
               .radius = lerp(base.radius, kCardRadius, part),
               .splash = base.splash * (1 - part)});
+  // Under a finger it is the window again, not the icon.
+  stage->unlinkIcon(window->id);
   stage->raise(window->id);
   updateVisibility();
 }
@@ -534,6 +549,7 @@ void Compositor::Impl::followSwitch(float travel) {
     pose.rect.offset(offset, 0);
     pose.radius = kCardRadius;
     stage->set(shown->id, shown->appId(), pose);
+    stage->unlinkIcon(shown->id);
   };
   // Older windows lie to the left, newer ones to the right.
   place(quickSwitch->index, travel);

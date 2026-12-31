@@ -3,6 +3,7 @@
 #include "Interface/Components/Button.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -28,6 +29,19 @@ void Button::setIcon(sk_sp<SkImage> icon) {
   icon_ = std::move(icon);
   invalidate();
   requestLayout();
+}
+
+void Button::setIconShown(bool shown) {
+  if (shown != iconShown_) {
+    iconShown_ = shown;
+    invalidate();
+  }
+}
+
+SkRect Button::iconArea(const Appearance& appearance) const {
+  const float side = appearance.metrics.iconApplication;
+  return SkRect::MakeXYWH(std::round((size().width() - side) / 2), appearance.metrics.grid, side,
+                          side);
 }
 
 TextStyle Button::titleStyle(const Appearance& appearance) const {
@@ -65,9 +79,10 @@ void Button::paint(SkCanvas& canvas, const Appearance& appearance) const {
   const int saved = canvas.save();
   press(canvas, *this, appearance, pressDepth());
   if (style_ == ButtonStyle::Tile) {
-    const float side = metrics.iconApplication;
-    const SkRect icon = SkRect::MakeXYWH((bounds.width() - side) / 2, metrics.grid, side, side);
-    drawImage(canvas, icon_, icon);
+    const SkRect icon = iconArea(appearance);
+    if (iconShown_) {
+      drawImage(canvas, icon_, icon);
+    }
     block_.paint(canvas, SkRect::MakeLTRB(0, icon.bottom() + metrics.grid, bounds.width(),
                                           bounds.height() - metrics.grid / 2));
   } else {

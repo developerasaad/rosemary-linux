@@ -55,6 +55,8 @@ class CompositorLink {
     std::function<void(std::string)> control;
     std::function<void()> redraw;
     std::function<void()> ready;
+    // Home is to leave out the icon of this name, or to draw it again.
+    std::function<void(std::string appId, bool hidden, std::uint32_t serial)> tileIcon;
   };
 
   CompositorLink() = default;
@@ -95,6 +97,10 @@ class CompositorLink {
   void powerOff();
   void logOut();
   void drawn();
+  // The next buffer of home shows the icons as of this serial.
+  void acknowledgeIcons(std::uint32_t serial);
+  // How far the compositor blurs what lies behind the overlay, from 0 to 1.
+  void setBackdrop(float strength);
 
  private:
   struct Listener;
@@ -104,6 +110,7 @@ class CompositorLink {
   Events events_;
   std::vector<ApplicationWindow> windows_;
   std::uint32_t serial_ = 0;
+  float backdrop_ = 0;  // as last sent
   std::map<std::uint32_t, std::function<void(std::string)>> tokens_;
 };
 

@@ -113,6 +113,13 @@ struct InterfaceChannel::Requests {
     handler(resource).delegate().logOutRequested();
   }
   static void drawn(wl_client*, wl_resource* resource) { handler(resource).interfaceDrawn(); }
+  static void acknowledgeIcons(wl_client*, wl_resource* resource, std::uint32_t serial) {
+    handler(resource).acknowledgeIcons(serial);
+  }
+  static void setBackdrop(wl_client*, wl_resource* resource, wl_fixed_t strength) {
+    handler(resource).setBackdrop(
+        std::clamp(static_cast<float>(wl_fixed_to_double(strength)), 0.0F, 1.0F));
+  }
 
   static void destroyed(wl_resource* resource) {
     InterfaceChannel* owner = channel(resource);
@@ -143,6 +150,8 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .power_off = powerOff,
     .log_out = logOut,
     .drawn = drawn,
+    .acknowledge_icons = acknowledgeIcons,
+    .set_backdrop = setBackdrop,
 };
 
 InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* display,
@@ -153,7 +162,7 @@ InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* displ
       handler_(handler),
       command_(std::move(command)),
       testHooks_(testHooks) {
-  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 2, this, &bind);
+  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 3, this, &bind);
   wl_display_set_global_filter(display_, &filter, this);
   clientDestroy_.owner = this;
   clientDestroy_.listener.notify = [](wl_listener* listener, void*) {
@@ -368,6 +377,13 @@ void InterfaceChannel::sendControl(const std::string& line) {
 void InterfaceChannel::sendRedraw() {
   if (resource_) {
     veyrune_interface_v1_send_redraw(resource_);
+  }
+}
+
+void InterfaceChannel::sendTileIcon(const std::string& appId, bool hidden, std::uint32_t serial) {
+  if (resource_ &&
+      wl_resource_get_version(resource_) >= VEYRUNE_INTERFACE_V1_TILE_ICON_SINCE_VERSION) {
+    veyrune_interface_v1_send_tile_icon(resource_, appId.c_str(), hidden ? 1 : 0, serial);
   }
 }
 

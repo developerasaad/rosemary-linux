@@ -9,6 +9,7 @@
 #include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkImage.h"
+#include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 
 class SkCanvas;
@@ -29,6 +30,11 @@ class Button : public Pressable {
 
   void setTitle(std::string title);
   void setIcon(sk_sp<SkImage> icon);
+  // Leaves the icon of a tile out, while it is drawn elsewhere.
+  void setIconShown(bool shown);
+  // Where a tile draws its icon, in local coordinates: on whole logical pixels,
+  // as the compositor is told of it, so that a window can end exactly on it.
+  SkRect iconArea(const Appearance& appearance) const;
   // The accessible name of a button without a title.
   void setAccessibleName(std::string name) { name_ = std::move(name); }
 
@@ -45,6 +51,7 @@ class Button : public Pressable {
   std::string name_;
   ButtonStyle style_;
   sk_sp<SkImage> icon_;
+  bool iconShown_ = true;
   mutable TextBlock block_;
 };
 

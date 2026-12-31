@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <set>
 #include <utility>
 
 #include "Graphics/Compositor/Server.h"
@@ -37,8 +39,8 @@ void drawIcon(SkCanvas& canvas, const sk_sp<SkImage>& icon, float centreX, float
 }  // namespace
 
 std::array<float, Stage::kValues> Stage::write(const Pose& pose) {
-  return {pose.rect.left(), pose.rect.top(), pose.rect.right(), pose.rect.bottom(),
-          pose.radius,      pose.alpha,      pose.splash,       pose.chip};
+  return {pose.rect.left(), pose.rect.top(), pose.rect.right(), pose.rect.bottom(), pose.radius,
+          pose.alpha,       pose.splash,     pose.chip,         pose.window};
 }
 
 Pose Stage::read(const Item& item) {
@@ -47,7 +49,8 @@ Pose Stage::read(const Item& item) {
           .radius = at(Radius),
           .alpha = std::clamp(at(Alpha), 0.0F, 1.0F),
           .splash = std::clamp(at(Splash), 0.0F, 1.0F),
-          .chip = std::clamp(at(Chip), 0.0F, 1.0F)};
+          .chip = std::clamp(at(Chip), 0.0F, 1.0F),
+          .window = std::clamp(at(Window), 0.0F, 1.0F)};
 }
 
 Stage::Item& Stage::item(std::uint64_t id, const std::string& appId, const Pose& pose) {
@@ -74,6 +77,7 @@ void Stage::set(std::uint64_t id, const std::string& appId, const Pose& pose) {
     target.values[i].set(values[i]);
   }
   target.done = nullptr;
+  target.handover = 0;
   changed();
 }
 
@@ -93,6 +97,7 @@ void Stage::animate(std::uint64_t id, const Pose& pose, const foundation::Curve&
     }
   }
   found->second.done = std::move(done);
+  found->second.handover = 0;
   if (layer_) {
     layer_->requestFrame();
   }
@@ -139,6 +144,7 @@ void Stage::adopt(std::uint64_t window) {
   }
   remove(window);
   auto node = items_.extract(kSplash);
+  node.mapped().handover = 0;
   node.key() = window;
   node.mapped().done = nullptr;
   items_.insert(std::move(node));
@@ -147,17 +153,131 @@ void Stage::adopt(std::uint64_t window) {
 }
 
 void Stage::remove(std::uint64_t id) {
-  if (items_.erase(id) > 0) {
-    std::erase(order_, id);
-    changed();
+  const auto found = items_.find(id);
+  if (found == items_.end()) {
+    return;
   }
+  link(found->second, {});
+  items_.erase(found);
+  std::erase(order_, id);
+  changed();
 }
 
 void Stage::clear() {
+  for (auto& [id, each] : items_) {
+    link(each, {});
+  }
   items_.clear();
   order_.clear();
   back_.reset();
   changed();
+}
+
+bool Stage::linked(const std::string& icon) const {
+  return std::any_of(items_.begin(), items_.end(),
+                     [&icon](const auto& each) { return each.second.icon == icon; });
+}
+
+std::uint32_t Stage::link(Item& item, const std::string& icon) {
+  item.handover = 0;
+  if (item.icon == icon) {
+    return 0;
+  }
+  const std::string before = std::exchange(item.icon, {});
+  std::uint32_t shown = 0;
+  // Another item may still stand for the icon that this one leaves.
+  if (!before.empty() && !linked(before)) {
+    shown = source_.hideIcon(before, false);
+  }
+  if (!icon.empty()) {
+    if (!linked(icon)) {
+      source_.hideIcon(icon, true);
+    }
+    item.icon = icon;
+  }
+  return shown;
+}
+
+void Stage::linkIcon(std::uint64_t id, const std::string& icon) {
+  if (const auto found = items_.find(id); found != items_.end()) {
+    link(found->second, icon);
+  }
+}
+
+std::string Stage::linkedIcon(std::uint64_t id) const {
+  const auto found = items_.find(id);
+  return found == items_.end() ? std::string() : found->second.icon;
+}
+
+bool Stage::handOver(std::uint64_t id) {
+  const auto found = items_.find(id);
+  if (found == items_.end()) {
+    return false;
+  }
+  const std::uint32_t serial = link(found->second, {});
+  if (serial == 0) {
+    remove(id);
+    return false;
+  }
+  found->second.handover = serial;
+  found->second.done = nullptr;
+  return true;
+}
+
+void Stage::handedOver(std::uint32_t serial) {
+  std::vector<std::uint64_t> gone;
+  for (const auto& [id, each] : items_) {
+    if (each.handover != 0 && each.handover <= serial) {
+      gone.push_back(id);
+    }
+  }
+  for (const std::uint64_t id : gone) {
+    remove(id);
+  }
+}
+
+void Stage::announceIcons() {
+  // A new interface draws every icon: nothing is left to wait for.
+  handedOver(std::numeric_limits<std::uint32_t>::max());
+  std::set<std::string> hidden;
+  for (const auto& [id, each] : items_) {
+    if (!each.icon.empty()) {
+      hidden.insert(each.icon);
+    }
+  }
+  for (const std::string& icon : hidden) {
+    source_.hideIcon(icon, true);
+  }
+}
+
+void Stage::redirect(const std::string& icon, const SkRect& from, const SkRect& to,
+                     const foundation::Curve& curve) {
+  const std::array<float, 4> before = {from.left(), from.top(), from.right(), from.bottom()};
+  const std::array<float, 4> after = {to.left(), to.top(), to.right(), to.bottom()};
+  for (auto& [id, each] : items_) {
+    if (each.icon != icon || !std::equal(before.begin(), before.end(), each.values.begin(),
+                                         [](float wanted, const foundation::Animator& value) {
+                                           return value.target() == wanted;
+                                         })) {
+      continue;
+    }
+    for (std::size_t i = 0; i < after.size(); ++i) {
+      each.values[i].to(after[i], curve);
+    }
+    if (layer_) {
+      layer_->requestFrame();
+    }
+  }
+}
+
+std::vector<std::uint64_t> Stage::ids() const {
+  std::vector<std::uint64_t> found;
+  for (const std::uint64_t id : order_) {
+    if (const auto item = items_.find(id); item != items_.end() && item->second.handover == 0) {
+      found.push_back(id);
+    }
+  }
+  return found;
 }
 
 void Stage::raise(std::uint64_t id) {
@@ -189,6 +309,7 @@ void Stage::setBack(std::optional<Back> back) {
 void Stage::repaint() { changed(); }
 
 void Stage::changed() {
+  ++generation_;
   if (!layer_) {
     return;
   }
@@ -230,11 +351,17 @@ void Stage::paintItem(SkCanvas& canvas, std::uint64_t id, const Item& shown) con
   const sk_sp<SkImage> icon = source_.icon(shown.appId);
   SkRRect clip;
   clip.setRectXY(pose.rect, pose.radius, pose.radius);
+  // The window has gone before the item is down to an icon.
+  const float content = pose.alpha * std::clamp((pose.window - 0.15F) / 0.85F, 0.0F, 1.0F);
+  const float shorter = std::min(pose.rect.width(), pose.rect.height());
+  const float side = std::min(shorter, kSplashIcon);
   canvas.save();
   canvas.clipRRect(clip, true);
-  if (shown.frozen) {
+  if (content <= 0) {
+    // Nothing of the window is left.
+  } else if (shown.frozen) {
     SkPaint paint;
-    paint.setAlphaf(pose.alpha);
+    paint.setAlphaf(content);
     // Scaled to the width; the height is cropped, as for a live window.
     const float scale = pose.rect.width() / static_cast<float>(shown.frozen->width());
     canvas.drawImageRect(shown.frozen,
@@ -242,11 +369,9 @@ void Stage::paintItem(SkCanvas& canvas, std::uint64_t id, const Item& shown) con
                                           static_cast<float>(shown.frozen->height()) * scale),
                          SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone), &paint);
   } else if (id != kSplash && pose.splash < 1) {
-    source_.window(canvas, id, pose.rect, pose.alpha);
+    source_.window(canvas, id, pose.rect, content);
   }
   if (pose.splash > 0) {
-    const float shorter = std::min(pose.rect.width(), pose.rect.height());
-    const float side = std::min(shorter, kSplashIcon);
     // The background comes in as the item grows past the icon, so that at the
     // size of an icon on home only the icon is there.
     const float grown = std::clamp((shorter - side) / side, 0.0F, 1.0F);
@@ -254,10 +379,14 @@ void Stage::paintItem(SkCanvas& canvas, std::uint64_t id, const Item& shown) con
     paint.setColor(splashColor_);
     paint.setAlphaf(pose.alpha * pose.splash * grown);
     canvas.drawRect(pose.rect, paint);
+  }
+  canvas.restore();
+  // Outside the clip: at the size of its tile the icon is drawn as home draws it,
+  // with its own shape.
+  if (pose.splash > 0) {
     drawIcon(canvas, icon, pose.rect.centerX(), pose.rect.centerY(), side,
              pose.alpha * pose.splash);
   }
-  canvas.restore();
   if (pose.chip > 0) {
     paintChip(canvas, shown.appId, icon, pose);
   }

@@ -32,6 +32,7 @@
 
 namespace veyrune::graphics {
 
+class BackdropBlur;
 class SceneLayer;
 struct OutputState;
 struct KeyboardDevice;
@@ -169,6 +170,12 @@ struct Compositor::Impl final : InterfaceHandler {
   void windowsChanged();
   void drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRect& rect, float alpha);
   const Application* application(const std::string& appId) const;
+  // The name under which home shows the application's icon, empty for none.
+  std::string iconOf(const std::string& appId) const;
+  // What lies below the interface's overlay, and whether it changed.
+  void drawBelowOverlay(SkCanvas& canvas) const;
+  std::uint64_t belowOverlayState() const;
+  bool overlayShown() const;
 
   // Navigation.cpp: what is in front.
   void activate(Toplevel& window, bool animate);
@@ -228,6 +235,10 @@ struct Compositor::Impl final : InterfaceHandler {
   void setSplashColor(std::uint32_t argb) override;
   void setRecentsArea(SkIRect area) override;
   void interfaceDrawn() override { enableOutput(); }
+  void acknowledgeIcons(std::uint32_t serial) override { iconsAcknowledged = serial; }
+  void setBackdrop(float strength) override;
+  // An item reached its tile on home, which now draws the icon itself.
+  void arriveHome(std::uint64_t id);
   void submitPassword(std::string user, foundation::UniqueFd password) override;
   void completeSetup(std::string user, foundation::UniqueFd password) override;
   CompositorDelegate& delegate() override { return delegate_; }
@@ -248,12 +259,14 @@ struct Compositor::Impl final : InterfaceHandler {
   wlr_scene_output_layout* sceneLayout = nullptr;
   wlr_output_layout* outputLayout = nullptr;
 
-  // From the bottom: background, bottom, applications, stage, top, overlay, lock.
+  // From the bottom: background, bottom, applications, stage, top, blur, overlay,
+  // keyboard, lock.
   wlr_scene_tree* backgroundTree = nullptr;
   wlr_scene_tree* bottomTree = nullptr;
   wlr_scene_tree* applications_ = nullptr;
   wlr_scene_tree* stageTree = nullptr;
   wlr_scene_tree* topTree = nullptr;
+  wlr_scene_tree* backdropTree = nullptr;
   wlr_scene_tree* overlayTree = nullptr;
   wlr_scene_tree* keyboardTree = nullptr;  // above the overlays, whose dialogs type on it
   wlr_scene_tree* lockTree = nullptr;
@@ -262,6 +275,13 @@ struct Compositor::Impl final : InterfaceHandler {
   std::unique_ptr<LayerRenderer> layerRenderer;
   std::unique_ptr<Stage> stage;
   std::unique_ptr<SceneLayer> stageLayer;
+  std::unique_ptr<BackdropBlur> backdrop;
+  std::unique_ptr<SceneLayer> backdropLayer;
+  float backdropStrength = 0;  // as the interface last asked
+  std::uint32_t iconSerial = 0;
+  std::uint32_t iconsAcknowledged = 0;  // awaiting home's next buffer
+  // Ends the wait for home to draw an icon, should it never commit.
+  foundation::Source iconDeadline;
   std::unique_ptr<OutputState> output;
   std::vector<SceneLayer*> layers;
   std::string socket;

@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,9 @@ class Home final : public toolkit::View {
   // Icons have a dark form.
   void appearanceChanged() override { refresh(); }
   std::vector<Tile> tiles() const;
+  // While the compositor draws an icon on its way to or from its tile, home
+  // does not. name is the entry's, without ".desktop", or its startup class.
+  void setIconHidden(const std::string& name, bool hidden);
   // Called when tiles, their icons or the page shown change.
   void setOnTiles(std::function<void()> callback) { tilesChanged_ = std::move(callback); }
 
@@ -58,6 +62,7 @@ class Home final : public toolkit::View {
 
   void rebuild();
   void changed();
+  bool hidden(const Entry& entry) const;
 
   Context& context_;
   float topInset_;
@@ -70,6 +75,7 @@ class Home final : public toolkit::View {
   std::map<std::string, toolkit::Button*> tiles_;
   std::map<std::string, sk_sp<SkImage>> images_;
   std::map<std::string, ImageSlot> icons_;
+  std::set<std::string> hidden_;  // names whose icon is drawn elsewhere
   int capacity_ = 0;
   bool outdated_ = true;
   services::Subscription subscription_;

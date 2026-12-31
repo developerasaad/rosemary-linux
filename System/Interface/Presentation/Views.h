@@ -79,6 +79,9 @@ class OverlayRoot final : public toolkit::View {
   // The lock screen's overlay blurs what lies below it in its own surface; the
   // compositor blurs what lies behind the session's.
   void setBlursSurface(bool blurs) { blursSurface_ = blurs; }
+  // Called with backdrop() as the overlay is drawn, so that the compositor can
+  // blur what lies behind in step with it.
+  void setOnBackdrop(std::function<void(float)> callback) { backdropDrawn_ = std::move(callback); }
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
   // Whether anything is shown, and whether something takes the whole screen.
   bool anything() const;
@@ -109,6 +112,7 @@ class OverlayRoot final : public toolkit::View {
   toolkit::Transient* message_ = nullptr;
   toolkit::Label* messageText_ = nullptr;
   bool blursSurface_ = false;
+  std::function<void(float)> backdropDrawn_;
   float bannerHeight_ = 112;
   float bottomInset_ = 0;
   std::function<void()> arranged_;

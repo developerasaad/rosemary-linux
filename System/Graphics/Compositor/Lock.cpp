@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 
+#include "Graphics/Compositor/BackdropBlur.h"
 #include "Graphics/Compositor/OutputState.h"
 #include "Graphics/Compositor/Server.h"
 
@@ -102,13 +103,16 @@ void Compositor::Impl::setLocked(bool value) {
   locked = value;
   cancelTouches();
   wlr_scene_node_set_enabled(&lockBackstop->node, value);
-  for (wlr_scene_tree* tree : {backgroundTree, bottomTree, topTree, overlayTree, keyboardTree}) {
+  for (wlr_scene_tree* tree :
+       {backgroundTree, bottomTree, topTree, backdropTree, overlayTree, keyboardTree}) {
     wlr_scene_node_set_enabled(&tree->node, !value);
   }
   if (value) {
     unlockTimer.reset();
     // Nothing private remains on the stage or in a transition.
     stage->clear();
+    backdropStrength = 0;
+    backdrop->update(0, false);
     quickSwitch.reset();
     launch.reset();
     lockPending = true;

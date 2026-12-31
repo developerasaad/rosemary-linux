@@ -52,8 +52,6 @@ void Home::refresh() {
 
 std::vector<Home::Tile> Home::tiles() const {
   std::vector<Tile> found;
-  const float side = appearance().metrics.iconApplication;
-  const float inset = appearance().metrics.grid;
   for (std::size_t i = 0; i < entries_.size(); ++i) {
     const Entry& entry = entries_[i];
     Tile tile{
@@ -64,16 +62,31 @@ std::vector<Home::Tile> Home::tiles() const {
     const auto button = tiles_.find(entry.id);
     if (button != tiles_.end() && capacity_ > 0 &&
         static_cast<int>(i) / capacity_ == carousel_->screen()) {
-      // The icon's square within the tile, as Button draws it.
       const SkPoint origin = button->second->originInSurface();
-      const float left = origin.x() + (button->second->size().width() - side) / 2;
-      tile.area = SkIRect::MakeXYWH(static_cast<int>(std::lround(left)),
-                                    static_cast<int>(std::lround(origin.y() + inset)),
-                                    static_cast<int>(side), static_cast<int>(side));
+      tile.area = button->second->iconArea(appearance()).makeOffset(origin.x(), origin.y()).round();
     }
     found.push_back(std::move(tile));
   }
   return found;
+}
+
+void Home::setIconHidden(const std::string& name, bool hidden) {
+  if (hidden) {
+    hidden_.insert(name);
+  } else {
+    hidden_.erase(name);
+  }
+  for (const Entry& entry : entries_) {
+    if (const auto found = tiles_.find(entry.id); found != tiles_.end()) {
+      found->second->setIconShown(!this->hidden(entry));
+    }
+  }
+}
+
+bool Home::hidden(const Entry& entry) const {
+  const std::string_view id(entry.id);
+  const std::string name(id.ends_with(".desktop") ? id.substr(0, id.size() - 8) : id);
+  return hidden_.contains(name) || hidden_.contains(entry.startupClass);
 }
 
 void Home::changed() {
@@ -122,6 +135,7 @@ void Home::rebuild() {
     if (const auto known = images_.find(entry.id); known != images_.end()) {
       button.setIcon(known->second);
     }
+    button.setIconShown(!hidden(entry));
     tiles_[entry.id] = &button;
     context_.images.application(icons_[entry.id], entry.icon, appearance().metrics.iconApplication,
                                 appearance().dark, [this, id = entry.id](sk_sp<SkImage> image) {

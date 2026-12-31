@@ -128,6 +128,7 @@ foundation::Result<void> Presentation::initialize() {
   // Before the context, whose dialogs are the session overlay's.
   auto overlay = std::make_unique<OverlayRoot>();
   session_.root = overlay.get();
+  session_.root->setOnBackdrop([this](float strength) { link_.setBackdrop(strength); });
   context_ = std::make_unique<Context>(
       Context{.loop = loop_,
               .applications = applications_,
@@ -373,6 +374,14 @@ void Presentation::connectLink() {
              } else {
                screen_->setOnDrawn([this] { sendDrawn(); });
              }
+           },
+       .tileIcon =
+           [this](const std::string& appId, bool hidden, std::uint32_t serial) {
+             if (home_) {
+               home_->setIconHidden(appId, hidden);
+             }
+             // Before home is drawn again, so that its next buffer is the one.
+             link_.acknowledgeIcons(serial);
            }});
 }
 
@@ -593,6 +602,8 @@ void Presentation::updateOverlay() {
   }
   OverlayRoot& root = *session_.root;
   if (!ready_ || locked_ || !root.anything()) {
+    // No longer drawn, it reports no backdrop of its own.
+    link_.setBackdrop(0);
     if (overlay_->mapped()) {
       overlay_->scene().focus(nullptr);
       overlay_->setMapped(false);

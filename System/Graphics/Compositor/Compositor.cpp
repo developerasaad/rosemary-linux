@@ -11,6 +11,7 @@
 #include <sstream>
 #include <utility>
 
+#include "Graphics/Compositor/BackdropBlur.h"
 #include "Graphics/Compositor/Devices.h"
 #include "Graphics/Compositor/OutputState.h"
 #include "Graphics/Compositor/Server.h"
@@ -184,7 +185,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   // Clients learn the logical size of the output from this.
   wlr_xdg_output_manager_v1_create(display, outputLayout);
   for (wlr_scene_tree** tree : {&backgroundTree, &bottomTree, &applications_, &stageTree, &topTree,
-                                &overlayTree, &keyboardTree, &lockTree}) {
+                                &backdropTree, &overlayTree, &keyboardTree, &lockTree}) {
     *tree = wlr_scene_tree_create(&scene->tree);
   }
   constexpr float kBlack[4] = {0, 0, 0, 1};
@@ -221,10 +222,26 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
           [this](SkISize pixels, const std::function<void(SkCanvas&)>& draw) {
             return layerRenderer->snapshot(pixels, draw);
           },
+      .hideIcon =
+          [this](const std::string& icon, bool hidden) {
+            channel->sendTileIcon(icon, hidden, ++iconSerial);
+            return iconSerial;
+          },
   });
   stage->setOutputScale(scale);
   stageLayer = std::make_unique<SceneLayer>(*this, stageTree, *stage);
   stage->attach(*stageLayer);
+  backdrop = std::make_unique<BackdropBlur>(BackdropBlur::Source{
+      .draw = [this](SkCanvas& canvas) { drawBelowOverlay(canvas); },
+      .state = [this] { return belowOverlayState(); },
+      .snapshot =
+          [this](SkISize pixels, const std::function<void(SkCanvas&)>& draw) {
+            return layerRenderer->snapshot(pixels, draw);
+          },
+  });
+  backdrop->setOutputScale(scale);
+  backdropLayer = std::make_unique<SceneLayer>(*this, backdropTree, *backdrop);
+  backdrop->attach(*backdropLayer);
 
   const char* name = wl_display_add_socket_auto(display);
   if (!name) {
@@ -292,6 +309,8 @@ void Compositor::Impl::addOutput(wlr_output* added) {
   wlr_cursor_unset_image(cursor);
   wlr_scene_rect_set_size(lockBackstop, size.width(), size.height());
   stageLayer->setBounds(SkIRect::MakeSize(size));
+  backdrop->setOutputScale(scale);
+  backdropLayer->setBounds(SkIRect::MakeSize(size));
   arrangeLayers();
   // The frame on the display, such as the login screen's, stays until the
   // interface has drawn.
@@ -379,6 +398,7 @@ void Compositor::Impl::recoverRenderer() {
     layer->buffers.reset();
   }
   stage->forgetSnapshots();
+  backdrop->forget();
   wlr_renderer* lost = std::exchange(renderer, fresh);
   wlr_allocator* unused = std::exchange(allocator, pool);
   layerRenderer = std::move(painting);
@@ -459,6 +479,8 @@ void Compositor::Impl::renderFrame() {
       layer->content().frame(time);
     }
   }
+  // After the transitions advanced, as the blur shows them.
+  backdrop->update(backdropStrength, overlayShown());
   bool painted = false;
   bool animating = false;
   for (SceneLayer* layer : layers) {
@@ -522,6 +544,9 @@ void Compositor::Impl::interfaceBound() {
   channel->sendFront(static_cast<std::uint32_t>(front));
   announced.clear();
   windowsChanged();
+  backdropStrength = 0;
+  iconsAcknowledged = 0;
+  stage->announceIcons();
   channel->sendReady();
 }
 
@@ -540,7 +565,20 @@ void Compositor::Impl::setApplication(const std::string& appId, wlr_buffer* icon
   if (icon) {
     known->icon = readImage(icon);
   }
-  known->tile = tile;
+  if (const SkIRect before = known->tile; before != tile) {
+    known->tile = tile;
+    // What is on its way to the tile follows it.
+    if (tile.isEmpty()) {
+      for (const std::uint64_t id : stage->ids()) {
+        if (stage->linkedIcon(id) == appId) {
+          stage->unlinkIcon(id);
+        }
+      }
+    } else {
+      stage->redirect(appId, SkRect::Make(before), SkRect::Make(tile),
+                      foundation::Curve::spring(0.3F, 1.0F));
+    }
+  }
   if (!stage->empty()) {
     stage->repaint();
   }
@@ -556,6 +594,23 @@ void Compositor::Impl::setLabel(const std::string& appId, wlr_buffer* label) {
 }
 
 void Compositor::Impl::setSplashColor(std::uint32_t argb) { stage->setSplashColor(argb); }
+
+void Compositor::Impl::setBackdrop(float strength) {
+  if (strength != backdropStrength) {
+    backdropStrength = locked ? 0 : strength;
+    scheduleFrame();
+  }
+}
+
+bool Compositor::Impl::overlayShown() const {
+  if (locked) {
+    return false;
+  }
+  return std::any_of(layerSurfaces.begin(), layerSurfaces.end(), [this](const auto& each) {
+    const wlr_layer_surface_v1* handle = each->handle;
+    return handle->surface->mapped && each->scene->tree->node.parent == overlayTree;
+  });
+}
 
 void Compositor::Impl::setRecentsArea(SkIRect area) {
   recentsArea = area;
@@ -610,6 +665,8 @@ Compositor::Impl::~Impl() {
   // The stage's layer before the stage, and both before the renderer.
   stageLayer.reset();
   stage.reset();
+  backdropLayer.reset();
+  backdrop.reset();
   applications.clear();
   output.reset();
   layerRenderer.reset();

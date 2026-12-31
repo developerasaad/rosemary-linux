@@ -39,6 +39,7 @@ add_library(veyrune_server_protocols STATIC "${protocol_dir}/veyrune-interface-v
 target_link_libraries(veyrune_server_protocols PUBLIC PkgConfig::CompositorSystem)
 
 add_library(veyrune_compositor STATIC
+  Compositor/BackdropBlur.cpp
   Compositor/Compositor.cpp
   Compositor/Gestures.cpp
   Compositor/InputMethod.cpp
