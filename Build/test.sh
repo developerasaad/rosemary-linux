@@ -56,7 +56,8 @@ in_overlay "$w" "apt-get -qq update
   ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
     ctest --test-dir /build/asan --output-on-failure --no-tests=error -E '^pam$'
   cmake -G Ninja -S . -B /build/tsan --toolchain /build/repository/Toolchain/Userspace.cmake \
-    -DVEYRUNE_SKIA_DIR=/build/skia -DVEYRUNE_SANITIZE=thread
+    -DVEYRUNE_SKIA_DIR=/build/skia -DVEYRUNE_SANITIZE=thread \
+    -DVEYRUNE_VETRIO_DIR=/build/vetrio/usr/share/veyrune-vetrio
   cmake --build /build/tsan --target foundation_tests authentication_tests
   ctest --test-dir /build/tsan --output-on-failure --no-tests=error -R '^(Greetd|LockMachine|MainLoop)'
   bash Tests/System/screens.sh /build/reference" || status=$?
