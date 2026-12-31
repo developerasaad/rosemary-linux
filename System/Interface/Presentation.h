@@ -20,9 +20,8 @@
 #include "Graphics/Compositor/Compositor.h"
 #include "Graphics/DisplayGeometry.h"
 #include "Interface/Components/ApplicationHeader.h"
-#include "Interface/Presentation/Applications.h"
+#include "Interface/Components/Context.h"
 #include "Interface/Presentation/Clock.h"
-#include "Interface/Presentation/Context.h"
 #include "Interface/Presentation/Views.h"
 #include "Interface/Toolkit/Animation/Animator.h"
 #include "Interface/Toolkit/Icons/Loader.h"
@@ -40,8 +39,8 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
  public:
   struct Options {
     float scale = 1;
-    // The applications the root opens; the composition root provides them.
-    Applications applications = {};
+    // The program that shows Settings at a screen named by its argument.
+    std::string settingsProgram = {};
     // The opening of the display, such as a camera, in panel pixels. Empty when the
     // display has none.
     SkIRect opening = SkIRect::MakeEmpty();
@@ -75,7 +74,7 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   void showMessage(const std::string& message) override;
 
  private:
-  enum class Front { Home, Settings, Terminal, Application, Setup, Nothing };
+  enum class Front { Home, Application, Setup, Nothing };
 
   Presentation(foundation::MainLoop& loop, Options options, core::Core& core);
   foundation::Result<void> initialize();
@@ -85,7 +84,6 @@ class Presentation final : public graphics::CompositorDelegate, public core::She
   // Navigation.
   void showHome(ui::Transition transition);
   void openSettings(const std::string& screen);
-  void openTerminal();
   void launch(const std::string& id);
   void showApplication(bool opening);
   void closeFront();

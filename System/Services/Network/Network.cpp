@@ -845,9 +845,11 @@ struct Network::Impl {
   }
 };
 
-Network::Network(foundation::MainLoop& loop) : impl_(std::make_unique<Impl>(loop)) {
+Network::Network(foundation::MainLoop& loop, Role role) : impl_(std::make_unique<Impl>(loop)) {
   Impl* impl = impl_.get();
-  impl->startAgent();
+  if (role == Role::System) {
+    impl->startAgent();
+  }
   nm_client_new_async(impl->cancellable.get(), finishAsync,
                       pendingAsync(impl->cancellable.get(), [impl](GObject*, GAsyncResult* result) {
                         GError* error = nullptr;

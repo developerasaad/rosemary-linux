@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Foundation/MainLoop.h"
+#include "Foundation/Role.h"
 #include "Foundation/Signal.h"
 
 namespace veyrune::services {
@@ -39,7 +40,9 @@ struct Notification {
 // as banners until they expire or are dismissed. Images are not kept.
 class Notifications {
  public:
-  explicit Notifications(foundation::MainLoop& loop);
+  // The system's process is the notification server. An application's object shows
+  // the server's list and asks it to change.
+  explicit Notifications(foundation::MainLoop& loop, Role role = Role::System);
   ~Notifications();
 
   // Newest first. Empty while another program owns the service's name.

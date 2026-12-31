@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "Interface/Components/Context.h"
 #include "Interface/Components/Controls.h"
 #include "Interface/Components/Widgets.h"
-#include "Interface/Presentation/Context.h"
 #include "Interface/Toolkit/View.h"
 
 namespace veyrune::screens {
@@ -18,8 +18,6 @@ namespace veyrune::screens {
 // graphical applications of the desktop entry standard.
 class Home final : public ui::View {
  public:
-  static constexpr const char* kSettings = "veyrune:settings";
-  static constexpr const char* kTerminal = "veyrune:terminal";
   static constexpr int kColumns = 4;
   static constexpr float kRowHeight = 100;
 

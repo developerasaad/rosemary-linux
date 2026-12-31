@@ -40,6 +40,7 @@ class TerminalView final : public ui::View {
   ui::EventResult handle(const ui::TouchEvent& event) override;
   bool handleKey(const ui::KeyEvent& event) override;
   void handleTextInput(const ui::TextInputEvent& event) override;
+  void handleTextInput(const ui::TextInputEvent& event) override;
   std::optional<ui::TextInputState> textInput() const override;
 
  protected:

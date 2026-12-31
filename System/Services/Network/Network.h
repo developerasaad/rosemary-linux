@@ -12,6 +12,7 @@
 #include "Foundation/Completion.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
+#include "Foundation/Role.h"
 #include "Foundation/Signal.h"
 #include "Services/Mapping.h"
 
@@ -107,7 +108,8 @@ struct NetworkState {
 // it can ask for the passwords of the networks that are connected here.
 class Network {
  public:
-  explicit Network(foundation::MainLoop& loop);
+  // Only the system's process answers NetworkManager's requests for passwords.
+  explicit Network(foundation::MainLoop& loop, Role role = Role::System);
   ~Network();
 
   // Empty while NetworkManager is unavailable.

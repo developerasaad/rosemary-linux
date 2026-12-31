@@ -64,6 +64,78 @@ constexpr const char* kInterface = R"(<node>
   </interface>
 </node>)";
 
+// The server's list for the applications of the session, such as Settings.
+constexpr const char* kListPath = "/org/veyrune/Notifications";
+constexpr const char* kListInterface = "org.veyrune.Notifications1";
+constexpr const char* kListType = "(a(usssssba(ss)))";
+constexpr const char* kListXml = R"(<node>
+  <interface name="org.veyrune.Notifications1">
+    <method name="List">
+      <arg type="a(usssssba(ss))" direction="out"/>
+    </method>
+    <method name="Dismiss">
+      <arg type="u" direction="in"/>
+    </method>
+    <method name="Invoke">
+      <arg type="u" direction="in"/>
+      <arg type="s" direction="in"/>
+    </method>
+    <signal name="Changed"/>
+  </interface>
+</node>)";
+
+GVariant* packList(const std::optional<std::vector<Notification>>& list) {
+  GVariantBuilder all;
+  g_variant_builder_init(&all, G_VARIANT_TYPE("a(usssssba(ss))"));
+  if (list) {
+    for (const Notification& each : *list) {
+      GVariantBuilder actions;
+      g_variant_builder_init(&actions, G_VARIANT_TYPE("a(ss)"));
+      for (const NotificationAction& action : each.actions) {
+        g_variant_builder_add(&actions, "(ss)", action.key.c_str(), action.label.c_str());
+      }
+      g_variant_builder_add(&all, "(usssssba(ss))", each.id, each.appName.c_str(),
+                            each.appIcon.c_str(), each.desktopEntry.c_str(), each.summary.c_str(),
+                            each.body.c_str(), static_cast<gboolean>(each.critical), &actions);
+    }
+  }
+  return g_variant_new("(a(usssssba(ss)))", &all);
+}
+
+std::vector<Notification> unpackList(GVariant* reply) {
+  std::vector<Notification> list;
+  const foundation::GVariantPtr all(g_variant_get_child_value(reply, 0));
+  GVariantIter items;
+  g_variant_iter_init(&items, all.get());
+  guint32 id = 0;
+  const char* appName = nullptr;
+  const char* appIcon = nullptr;
+  const char* desktopEntry = nullptr;
+  const char* summary = nullptr;
+  const char* body = nullptr;
+  gboolean critical = FALSE;
+  GVariantIter* actions = nullptr;
+  while (g_variant_iter_next(&items, "(u&s&s&s&s&sba(ss))", &id, &appName, &appIcon, &desktopEntry,
+                             &summary, &body, &critical, &actions)) {
+    Notification next{.id = id,
+                      .appName = appName,
+                      .appIcon = appIcon,
+                      .desktopEntry = desktopEntry,
+                      .summary = summary,
+                      .body = body,
+                      .actions = {},
+                      .critical = critical != FALSE};
+    const char* key = nullptr;
+    const char* label = nullptr;
+    while (g_variant_iter_next(actions, "(&s&s)", &key, &label)) {
+      next.actions.push_back({key, label});
+    }
+    g_variant_iter_free(actions);
+    list.push_back(std::move(next));
+  }
+  return list;
+}
+
 }  // namespace
 
 struct Notifications::Impl {
@@ -78,8 +150,92 @@ struct Notifications::Impl {
   foundation::GObjectPtr<GDBusConnection> bus;
   guint object = 0;
   guint name = 0;
+  Role role = Role::System;
+  // Of the server: the list's object for the applications.
+  foundation::Handle<GDBusNodeInfo, g_dbus_node_info_unref> listNode;
+  guint listObject = 0;
+  Subscription announce;
+  // Of an application: the signals that it follows.
+  guint follow = 0;
+  guint owner = 0;
+  foundation::Handle<GCancellable, g_object_unref> cancellable{g_cancellable_new()};
+
+  void fetch() {
+    g_dbus_connection_call(
+        bus.get(), kName, kListPath, kListInterface, "List", nullptr, G_VARIANT_TYPE(kListType),
+        G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, cancellable.get(),
+        [](GObject* source, GAsyncResult* result, gpointer data) {
+          GError* error = nullptr;
+          const foundation::GVariantPtr reply(
+              g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error));
+          if (!reply) {
+            // Cancelled as the object went, or there is no server: nothing to show.
+            g_clear_error(&error);
+            return;
+          }
+          auto* impl = static_cast<Impl*>(data);
+          impl->list = unpackList(reply.get());
+          impl->changed.emit();
+        },
+        this);
+  }
+  void request(const char* method, GVariant* arguments) {
+    g_dbus_connection_call(bus.get(), kName, kListPath, kListInterface, method, arguments, nullptr,
+                           G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, nullptr, nullptr, nullptr);
+  }
+  void connectClient() {
+    bus.reset(g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr));
+    if (!bus) {
+      return;
+    }
+    follow = g_dbus_connection_signal_subscribe(
+        bus.get(), kName, kListInterface, "Changed", kListPath, nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant*,
+           gpointer data) { static_cast<Impl*>(data)->fetch(); },
+        this, nullptr);
+    fetch();
+  }
+  static void listCall(GDBusConnection*, const gchar*, const gchar*, const gchar*,
+                       const gchar* method, GVariant* parameters, GDBusMethodInvocation* invocation,
+                       gpointer self) {
+    auto* impl = static_cast<Impl*>(self);
+    const std::string_view called = method;
+    if (called == "List") {
+      g_dbus_method_invocation_return_value(invocation, packList(impl->list));
+      return;
+    }
+    guint32 id = 0;
+    if (called == "Dismiss") {
+      g_variant_get(parameters, "(u)", &id);
+      impl->close(id, Reason::Dismissed);
+    } else {  // Invoke
+      const char* key = nullptr;
+      g_variant_get(parameters, "(u&s)", &id, &key);
+      impl->invoke(id, key);
+    }
+    g_dbus_method_invocation_return_value(invocation, nullptr);
+  }
+  void invoke(std::uint32_t id, const std::string& actionKey) {
+    if (!has(id)) {
+      return;
+    }
+    const Notification& notification = *find(id);
+    if (std::ranges::find(notification.actions, actionKey, &NotificationAction::key) ==
+        notification.actions.end()) {
+      return;
+    }
+    emit("ActionInvoked", g_variant_new("(us)", id, actionKey.c_str()));
+    close(id, Reason::Dismissed);
+  }
 
   ~Impl() {
+    g_cancellable_cancel(cancellable.get());
+    if (follow != 0) {
+      g_dbus_connection_signal_unsubscribe(bus.get(), follow);
+    }
+    if (listObject != 0) {
+      g_dbus_connection_unregister_object(bus.get(), listObject);
+    }
     if (object != 0) {
       g_dbus_connection_unregister_object(bus.get(), object);
     }
@@ -202,6 +358,9 @@ struct Notifications::Impl {
     if (impl->object == 0) {
       g_warning("%s", busError("notifications", foundation::GErrorPtr(error)).describe().c_str());
     }
+    static const GDBusInterfaceVTable listMethods{listCall, nullptr, nullptr, {}};
+    impl->listObject = g_dbus_connection_register_object(
+        connection, kListPath, impl->listNode->interfaces[0], &listMethods, impl, nullptr, nullptr);
   }
 
   static void acquiredName(GDBusConnection*, const gchar*, gpointer self) {
@@ -223,9 +382,22 @@ struct Notifications::Impl {
   }
 };
 
-Notifications::Notifications(foundation::MainLoop& loop) : impl_(std::make_unique<Impl>(loop)) {
+Notifications::Notifications(foundation::MainLoop& loop, Role role)
+    : impl_(std::make_unique<Impl>(loop)) {
   Impl* impl = impl_.get();
+  impl->role = role;
+  if (role == Role::Application) {
+    impl->connectClient();
+    return;
+  }
   impl->node.reset(g_dbus_node_info_new_for_xml(kInterface, nullptr));
+  impl->listNode.reset(g_dbus_node_info_new_for_xml(kListXml, nullptr));
+  impl->announce = impl->changed.connect([impl] {
+    if (impl->listObject != 0) {
+      g_dbus_connection_emit_signal(impl->bus.get(), nullptr, kListPath, kListInterface, "Changed",
+                                    nullptr, nullptr);
+    }
+  });
   impl->name = g_bus_own_name(G_BUS_TYPE_SESSION, kName, G_BUS_NAME_OWNER_FLAGS_NONE,
                               Impl::acquiredBus, Impl::acquiredName, Impl::lostName, impl, nullptr);
 }
@@ -233,22 +405,22 @@ Notifications::Notifications(foundation::MainLoop& loop) : impl_(std::make_uniqu
 Notifications::~Notifications() = default;
 
 const std::optional<std::vector<Notification>>& Notifications::list() const { return impl_->list; }
-
 Signal& Notifications::changed() { return impl_->changed; }
 
-void Notifications::dismiss(std::uint32_t id) { impl_->close(id, Reason::Dismissed); }
+void Notifications::dismiss(std::uint32_t id) {
+  if (impl_->role == Role::Application) {
+    impl_->request("Dismiss", g_variant_new("(u)", id));
+    return;
+  }
+  impl_->close(id, Reason::Dismissed);
+}
 
 void Notifications::invoke(std::uint32_t id, const std::string& actionKey) {
-  if (!impl_->has(id)) {
+  if (impl_->role == Role::Application) {
+    impl_->request("Invoke", g_variant_new("(us)", id, actionKey.c_str()));
     return;
   }
-  const Notification& notification = *impl_->find(id);
-  if (std::ranges::find(notification.actions, actionKey, &NotificationAction::key) ==
-      notification.actions.end()) {
-    return;
-  }
-  impl_->emit("ActionInvoked", g_variant_new("(us)", id, actionKey.c_str()));
-  impl_->close(id, Reason::Dismissed);
+  impl_->invoke(id, actionKey);
 }
 
 }  // namespace veyrune::services

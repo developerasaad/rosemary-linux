@@ -19,8 +19,6 @@
 #include <string>
 #include <vector>
 
-#include "Applications/Settings/Settings.h"
-#include "Applications/Terminal/TerminalView.h"
 #include "Foundation/Handle.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/UniqueFd.h"
@@ -118,24 +116,6 @@ class Control {
   std::string pending_;
 };
 
-// The first-party applications that the root opens. Only the composition root
-// links them.
-Applications bundledApplications() {
-  return Applications{
-      .settings = [](Context& context, float top,
-                     const std::string& screen) -> std::unique_ptr<ui::View> {
-        auto settings = std::make_unique<Settings>(context, top);
-        settings->open(screen);
-        return settings;
-      },
-      .terminal = [](ApplicationHost host) -> std::unique_ptr<ui::View> {
-        return std::make_unique<TerminalView>(
-            host.loop,
-            TerminalView::Clipboard{.copy = std::move(host.copy), .paste = std::move(host.paste)},
-            std::move(host.close), host.top);
-      }};
-}
-
 int run(bool greeter) {
   // No core dump or debugger may read a password from memory.
   prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
@@ -144,7 +124,7 @@ int run(bool greeter) {
   coreOptions.greeter = greeter;
   Presentation::Options options;
   options.scale = displayScale();
-  options.applications = bundledApplications();
+  options.settingsProgram = VEYRUNE_LIBEXEC_DIR "/veyrune-settings";
   options.opening = displayOpening();
   if (greeter) {
     const char* socket = g_getenv("GREETD_SOCK");

@@ -64,6 +64,7 @@ std::string stringProperty(GDBusProxy* proxy, const char* name) {
 }  // namespace
 
 struct Bluetooth::Impl {
+  Role role = Role::System;
   std::optional<BluetoothState> state;
   std::string adapter;  // the object path of the one in use
   Signal changed;
@@ -168,7 +169,9 @@ struct Bluetooth::Impl {
     watch("interface-removed", G_CALLBACK((onSignal2<Impl, &Impl::update>)));
     watch("interface-proxy-properties-changed", G_CALLBACK((onSignal4<Impl, &Impl::update>)));
     watch("notify::name-owner", G_CALLBACK((onSignal1<Impl, &Impl::restarted>)));
-    registerAgent();
+    if (role == Role::System) {
+      registerAgent();
+    }
     update();
   }
 
@@ -292,8 +295,9 @@ struct Bluetooth::Impl {
   }
 };
 
-Bluetooth::Bluetooth() : impl_(std::make_unique<Impl>()) {
+Bluetooth::Bluetooth(Role role) : impl_(std::make_unique<Impl>()) {
   Impl* impl = impl_.get();
+  impl->role = role;
   g_dbus_object_manager_client_new_for_bus(
       G_BUS_TYPE_SYSTEM, G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_NONE, "org.bluez", "/", nullptr,
       nullptr, nullptr, impl->cancellable.get(), finishAsync,

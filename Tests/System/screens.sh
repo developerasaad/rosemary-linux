@@ -40,7 +40,7 @@ as_user() {
 }
 start() { # [veyrune arguments...]
   rm -f -- "$run"/wayland-* "$run/control"
-  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 \
+  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 LIBGL_ALWAYS_SOFTWARE=1 \
     VEYRUNE_SCREENCOPY=1 VEYRUNE_CONTROL="$run/control" GREETD_SOCK="$run/no-greetd" \
     dbus-run-session /usr/libexec/veyrune/veyrune "$@" >>"$log" 2>&1 &
   pid=$!
@@ -66,6 +66,10 @@ expect() {
   state=$(sed -n 's/.*lock state: //p' "$log" | tail -n 1)
   [ "$state" = "$1" ] || fail "expected $1, found '$state'"
 }
+# window NAME: the application of that program runs.
+window() {
+  pgrep -u "$user" -f "/$1" >/dev/null || fail "$1 does not run"
+}
 shot() { # name
   kill -0 "$pid" 2>/dev/null || fail "veyrune stopped before the screen $1"
   as_user env WAYLAND_DISPLAY="$(socket)" grim "$run/$1.png" || fail "cannot capture $1"
@@ -75,6 +79,8 @@ shot() { # name
 start
 shot home
 tell open settings
+sleep 3
+window veyrune-settings
 shot settings
 tell open settings wifi
 shot settings-network
@@ -82,6 +88,8 @@ tell open settings display
 shot settings-display
 tell open settings about
 shot settings-about
+pkill -u "$user" -f /veyrune-settings || true
+sleep 1
 tell open home
 tell open quick
 shot quick-settings
@@ -89,9 +97,13 @@ tell open power
 shot power-menu
 tell open home
 tell open terminal
+sleep 3
+window veyrune-terminal
 tell "type echo Veyrune terminal"
 tell return
 shot terminal
+pkill -u "$user" -x veyrune-termina
+sleep 1
 tell open home
 
 # An X11 application through Xwayland, maximized like any other.

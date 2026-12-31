@@ -1,0 +1,75 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// veyrune-terminal: the Terminal application. The shell runs in a process of its
+// own, as the user.
+#include <glib.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "Applications/Shared/Application.h"
+#include "Applications/Terminal/TerminalView.h"
+#include "Foundation/MainLoop.h"
+#include "Interface/Toolkit/Window.h"
+#include "Services/Configuration/Preferences.h"
+
+namespace {
+
+using namespace veyrune;
+
+int run() {
+  apps::Instance instance("org.veyrune.Terminal", [](const std::string&) {});
+  if (instance.forward({})) {
+    return 0;
+  }
+
+  foundation::MainLoop loop;
+  services::Preferences preferences(services::Preferences::userFile());
+  preferences.watch();
+
+  std::unique_ptr<ui::Window> window;
+  auto root = std::make_unique<apps::Root>(loop);
+  apps::Root* view = root.get();
+  view->setContent(std::make_unique<screens::TerminalView>(
+      loop,
+      screens::TerminalView::Clipboard{.copy =
+                                           [&window](std::string text) {
+                                             if (window) {
+                                               window->copy(std::move(text));
+                                             }
+                                           },
+                                       .paste =
+                                           [&window](std::function<void(std::string)> done) {
+                                             if (window) {
+                                               window->paste(std::move(done));
+                                             }
+                                           }},
+      [&loop] { loop.quit(); }, 0.0F));
+
+  auto opened =
+      ui::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
+                       {.appId = "org.veyrune.Terminal", .title = "Terminal"});
+  if (!opened) {
+    g_critical("%s", opened.error().describe().c_str());
+    return 1;
+  }
+  window = std::move(opened).value();
+  window->setOnClose([&loop, view] {
+    view->dialogs().show({.title = "Close Terminal?",
+                          .message = "Programs running in it stop.",
+                          .accept = "Close",
+                          .accepted = [&loop](const auto&) { loop.quit(); }});
+  });
+  const services::Subscription theme = preferences.changed().connect([&window, &preferences] {
+    window->scene().setAppearance(apps::appearanceFor(preferences.state().dark));
+  });
+  loop.run();
+  return 0;
+}
+
+}  // namespace
+
+int main() { return run(); }

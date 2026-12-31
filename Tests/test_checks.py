@@ -55,7 +55,7 @@ class LayerTest(unittest.TestCase):
     def test_applications_use_the_toolkit_and_context(self):
         self.assertEqual(checks.check_layers(
             "Applications/Settings/Settings.cpp",
-            b'#include "Interface/Toolkit/View.h"\n#include "Interface/Presentation/Context.h"\n'),
+            b'#include "Interface/Toolkit/View.h"\n#include "Interface/Components/Context.h"\n'),
             [])
 
 

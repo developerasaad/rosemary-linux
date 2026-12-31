@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Foundation/Completion.h"
+#include "Foundation/Role.h"
 #include "Foundation/Signal.h"
 
 namespace veyrune::services {
@@ -47,7 +48,8 @@ struct BluetoothState {
 // the session. With several adapters the first one is used.
 class Bluetooth {
  public:
-  Bluetooth();
+  // Only the system's process is the pairing agent.
+  explicit Bluetooth(Role role = Role::System);
   ~Bluetooth();
 
   // Empty while BlueZ is unavailable.

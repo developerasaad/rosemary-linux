@@ -41,10 +41,7 @@ void Home::setOpening(const std::string& name) {
 }
 
 void Home::refresh() {
-  std::vector<Entry> entries = {
-      {kSettings, "Settings", "preferences-system"},
-      {kTerminal, "Terminal", "utilities-terminal"},
-  };
+  std::vector<Entry> entries;
   if (const auto& installed = context_.applications.entries()) {
     for (const services::ApplicationEntry& entry : *installed) {
       entries.push_back({entry.id, entry.name, entry.iconName});

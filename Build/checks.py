@@ -194,7 +194,8 @@ LAYER_RULES = [
     (GENERIC_COMPONENTS, ("Services/", "Core/", "Applications/") + SYSTEM_COMPONENTS),
     # Applications are provided by the composition root, not linked by the interface.
     (("System/Interface/",), ("Applications/",)),
-    (("Applications/",), ("Core/", "Interface/Presentation.h", "Interface/Screens/")),
+    (("Applications/",), ("Core/", "Graphics/Compositor/", "Interface/Presentation",
+                          "Interface/Screens/")),
 ]
 
 

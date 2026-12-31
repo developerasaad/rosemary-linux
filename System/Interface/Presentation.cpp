@@ -371,11 +371,7 @@ void Presentation::updateOverlay() {
 void Presentation::updateStatus() {
   std::string title;
   bool keyboard = false;
-  if (front_ == Front::Settings) {
-    title = "Settings";
-  } else if (front_ == Front::Terminal) {
-    title = "Terminal";
-  } else if (front_ == Front::Application) {
+  if (front_ == Front::Application) {
     for (const graphics::Window& window : compositor_->windows()) {
       if (window.active) {
         title = !window.title.empty() ? window.title : window.appId;
@@ -410,53 +406,24 @@ void Presentation::showHome(ui::Transition transition) {
 }
 
 void Presentation::openSettings(const std::string& screen) {
-  const bool already = front_ == Front::Settings;
-  compositor_->setWindowsVisible(false);
-  home_ = nullptr;
-  front_ = Front::Settings;
-  screenLayer_->scene().focus(nullptr);
-  screenRoot_->stack().show(
-      options_.applications.settings(*context_, kStatusHeight + ApplicationHeader::kHeight, screen),
-      already ? ui::Transition::None : ui::Transition::Open);
-  updateStatus();
-  updateKeyboard();
-}
-
-void Presentation::openTerminal() {
-  if (front_ == Front::Terminal) {
-    return;
+  // A window of Settings that is open already comes to the front; the program then
+  // hands the screen to it.
+  for (const graphics::Window& window : compositor_->windows()) {
+    if (window.appId == "org.veyrune.Settings") {
+      compositor_->activate(window.id);
+      showApplication(true);
+    }
   }
-  std::unique_ptr<ui::View> terminal = options_.applications.terminal(ApplicationHost{
-      .loop = loop_,
-      .top = kStatusHeight + ApplicationHeader::kHeight,
-      .copy = [this](std::string text) { compositor_->setClipboard(std::move(text)); },
-      .paste =
-          [this](std::function<void(std::string)> done) {
-            compositor_->readClipboard(std::move(done));
-          },
-      .close =
-          [this] {
-            if (front_ == Front::Terminal) {
-              showHome(ui::Transition::Close);
-            }
-          }});
-  compositor_->setWindowsVisible(false);
-  home_ = nullptr;
-  front_ = Front::Terminal;
-  screenRoot_->stack().show(std::move(terminal), ui::Transition::Open);
-  updateStatus();
-  updateKeyboard();
+  const char* command[] = {options_.settingsProgram.c_str(), screen.c_str(), nullptr};
+  GError* error = nullptr;
+  if (!g_spawn_async(nullptr, const_cast<char**>(command), nullptr, G_SPAWN_DEFAULT, nullptr,
+                     nullptr, nullptr, &error)) {
+    showMessage(error->message);
+    g_error_free(error);
+  }
 }
 
 void Presentation::launch(const std::string& id) {
-  if (id == Home::kSettings) {
-    openSettings({});
-    return;
-  }
-  if (id == Home::kTerminal) {
-    openTerminal();
-    return;
-  }
   // A window of the application that is open already comes to the front.
   std::string base = id.ends_with(".desktop") ? id.substr(0, id.size() - 8) : id;
   for (const graphics::Window& window : compositor_->windows()) {
@@ -522,28 +489,13 @@ void Presentation::animateWindow() {
 }
 
 void Presentation::closeFront() {
-  switch (front_) {
-    case Front::Application:
-      for (const graphics::Window& window : compositor_->windows()) {
-        if (window.active) {
-          compositor_->close(window.id);
-        }
-      }
-      break;
-    case Front::Settings:
-      showHome(ui::Transition::Close);
-      break;
-    case Front::Terminal:
-      overlay_->dialogs().show(
-          {.title = "Close Terminal?",
-           .message = "Programs running in it stop.",
-           .accept = "Close",
-           .accepted = [this](const auto&) { showHome(ui::Transition::Close); }});
-      break;
-    case Front::Home:
-    case Front::Setup:
-    case Front::Nothing:
-      break;
+  if (front_ != Front::Application) {
+    return;
+  }
+  for (const graphics::Window& window : compositor_->windows()) {
+    if (window.active) {
+      compositor_->close(window.id);
+    }
   }
 }
 
@@ -996,7 +948,7 @@ void Presentation::control(const std::string& line) {
     } else if (name == "settings") {
       openSettings(detail);
     } else if (name == "terminal") {
-      openTerminal();
+      launch("org.veyrune.Terminal.desktop");
     } else if (name == "quick") {
       openQuickSettings();
     } else if (name == "power") {

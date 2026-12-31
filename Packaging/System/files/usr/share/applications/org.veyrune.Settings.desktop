@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+[Desktop Entry]
+Type=Application
+Name=Settings
+Icon=preferences-system
+Exec=/usr/libexec/veyrune/veyrune-settings
+Categories=Settings;System;

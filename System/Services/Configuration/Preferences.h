@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <memory>
 #include <string>
 
 #include "Foundation/Signal.h"
@@ -31,11 +32,16 @@ class Preferences {
   Signal& changed() { return changed_; }
   // Saves and announces the new state.
   void set(const PreferenceState& state);
+  // Follows the file, so that a change by another process is announced too.
+  void watch();
 
  private:
+  PreferenceState read() const;
+  struct Monitor;
   std::filesystem::path file_;
   PreferenceState state_;
   Signal changed_;
+  std::shared_ptr<Monitor> monitor_;
 };
 
 }  // namespace veyrune::services

@@ -16,6 +16,6 @@ target_compile_definitions(veyrune PRIVATE
   G_LOG_DOMAIN="veyrune" VEYRUNE_LIBEXEC_DIR="${VEYRUNE_LIBEXEC_DIR}")
 target_include_directories(veyrune PRIVATE "${PROJECT_SOURCE_DIR}/System")
 target_link_libraries(veyrune
-  PRIVATE veyrune_warnings Veyrune::Applications Veyrune::Compositor Veyrune::Core
+  PRIVATE veyrune_warnings Veyrune::Compositor Veyrune::Core
     Veyrune::Icons Veyrune::Interface Veyrune::Services)
 install(TARGETS veyrune RUNTIME DESTINATION "${VEYRUNE_LIBEXEC_DIR}" COMPONENT veyrune)

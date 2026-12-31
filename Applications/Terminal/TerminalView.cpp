@@ -271,6 +271,16 @@ void TerminalView::send(const std::string& bytes) {
   }
 }
 
+void TerminalView::handleTextInput(const ui::TextInputEvent& event) {
+  if (event.commit.empty()) {
+    return;
+  }
+  ui::KeyEvent typed;
+  typed.pressed = true;
+  typed.text = event.commit;
+  handleKey(typed);
+}
+
 bool TerminalView::handleKey(const ui::KeyEvent& event) {
   if (!terminal_) {
     return false;

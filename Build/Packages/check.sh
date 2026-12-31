@@ -64,6 +64,8 @@ if [ "$name" = veyrune-vetrio ]; then
 fi
 if [ "$name" = veyrune ]; then
   for path in /usr/libexec/veyrune/veyrune /usr/libexec/veyrune/veyrune-setup \
+    /usr/libexec/veyrune/veyrune-settings /usr/libexec/veyrune/veyrune-terminal \
+    /usr/share/applications/org.veyrune.Settings.desktop /usr/share/applications/org.veyrune.Terminal.desktop \
     /usr/libexec/veyrune/veyrune-session /usr/libexec/veyrune/veyrune-greeter \
     /usr/lib/systemd/system/veyrune-setup.socket /etc/veyrune/greetd.toml /etc/pam.d/veyrune-lock; do
     [ -n "$(awk -v p=".$path" '$6 == p' <<<"$list")" ] || fail "$path is missing"

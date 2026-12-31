@@ -1,0 +1,96 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// veyrune-settings [screen]: the Settings application. It reads and changes the
+// system through the same services as the system's interface.
+#include <glib.h>
+
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "Applications/Settings/Settings.h"
+#include "Applications/Shared/Application.h"
+#include "Foundation/MainLoop.h"
+#include "Interface/Components/Context.h"
+#include "Interface/Toolkit/Icons/Loader.h"
+#include "Interface/Toolkit/Window.h"
+
+namespace {
+
+using namespace veyrune;
+
+int run(const std::string& screen) {
+  screens::Settings* settings = nullptr;
+  apps::Instance instance("org.veyrune.Settings", [&settings](const std::string& name) {
+    if (settings && !name.empty()) {
+      settings->open(name);
+    }
+  });
+  if (instance.forward(screen)) {
+    return 0;
+  }
+
+  foundation::MainLoop loop;
+  services::Applications applications;
+  services::Network network(loop, services::Role::Application);
+  services::Audio audio(loop);
+  services::Power power;
+  services::Display backlight;
+  services::Bluetooth bluetooth(services::Role::Application);
+  services::Login login;
+  services::Notifications notifications(loop, services::Role::Application);
+  services::SystemSettings system;
+  services::Preferences preferences(services::Preferences::userFile());
+  auth::PasswordChange password;
+  preferences.watch();
+
+  auto resolver = icons::Resolver::open(icons::IconPaths::system());
+  if (!resolver) {
+    g_critical("%s", resolver.error().describe().c_str());
+    return 1;
+  }
+  icons::Loader loader(loop, std::move(resolver).value());
+  screens::Images images(loader);
+
+  auto root = std::make_unique<apps::Root>(loop);
+  apps::Root* view = root.get();
+  screens::Context context{
+      .loop = loop,
+      .applications = applications,
+      .network = network,
+      .audio = audio,
+      .power = power,
+      .backlight = backlight,
+      .bluetooth = bluetooth,
+      .login = login,
+      .notifications = notifications,
+      .system = system,
+      .preferences = preferences,
+      .password = password,
+      .dialogs = view->dialogs(),
+      .images = images,
+      .message = [view](const std::string& message) { view->showMessage(message); }};
+  settings = &view->setContent(std::make_unique<screens::Settings>(context, 0.0F));
+
+  auto window =
+      ui::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
+                       {.appId = "org.veyrune.Settings", .title = "Settings"});
+  if (!window) {
+    g_critical("%s", window.error().describe().c_str());
+    return 1;
+  }
+  ui::Window& shown = *window.value();
+  shown.setOnClose([&loop] { loop.quit(); });
+  shown.setOnScale([&images](float scale) { images.setScale(scale); });
+  const services::Subscription theme = preferences.changed().connect([&shown, &preferences] {
+    shown.scene().setAppearance(apps::appearanceFor(preferences.state().dark));
+  });
+  settings->open(screen);
+  loop.run();
+  return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) { return run(argc > 1 ? argv[1] : ""); }

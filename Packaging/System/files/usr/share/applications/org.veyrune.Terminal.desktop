@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Icon=utilities-terminal
+Exec=/usr/libexec/veyrune/veyrune-terminal
+Categories=System;TerminalEmulator;
