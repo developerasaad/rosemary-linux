@@ -95,6 +95,7 @@ Presentation::~Presentation() {
   home_ = nullptr;
   keyboardLayer_.reset();
   overlayLayer_.reset();
+  headerLayer_.reset();
   barsLayer_.reset();
   screenLayer_.reset();
 }
@@ -412,8 +413,9 @@ void Presentation::openSettings(const std::string& screen) {
   home_ = nullptr;
   front_ = Front::Settings;
   screenLayer_->scene().focus(nullptr);
-  screenRoot_->stack().show(options_.applications.settings(*context_, kStatusHeight, screen),
-                            already ? ui::Transition::None : ui::Transition::Open);
+  screenRoot_->stack().show(
+      options_.applications.settings(*context_, kStatusHeight + ApplicationHeader::kHeight, screen),
+      already ? ui::Transition::None : ui::Transition::Open);
   updateStatus();
   updateKeyboard();
 }
@@ -424,7 +426,7 @@ void Presentation::openTerminal() {
   }
   std::unique_ptr<ui::View> terminal = options_.applications.terminal(ApplicationHost{
       .loop = loop_,
-      .top = kStatusHeight,
+      .top = kStatusHeight + ApplicationHeader::kHeight,
       .copy = [this](std::string text) { compositor_->setClipboard(std::move(text)); },
       .paste =
           [this](std::function<void(std::string)> done) {
@@ -806,8 +808,8 @@ void Presentation::applyPreferences() {
   screenRoot_->setWallpaper(state.wallpaper);
   lock_->setWallpaper(state.wallpaper);
   if (changed) {
-    for (ui::LayerHost* layer :
-         {screenLayer_.get(), barsLayer_.get(), overlayLayer_.get(), keyboardLayer_.get()}) {
+    for (ui::LayerHost* layer : {screenLayer_.get(), barsLayer_.get(), headerLayer_.get(),
+                                 overlayLayer_.get(), keyboardLayer_.get()}) {
       layer->scene().setAppearance(appearance);
     }
     if (home_) {

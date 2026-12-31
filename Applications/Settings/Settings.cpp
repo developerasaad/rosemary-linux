@@ -15,7 +15,7 @@ namespace {
 
 class RootScreen final : public SettingsScreen {
  public:
-  explicit RootScreen(Settings& settings) : SettingsScreen(settings, "Settings", true) {
+  explicit RootScreen(Settings& settings) : SettingsScreen(settings, "", true) {
     watch(context_.network.changed());
     watch(context_.bluetooth.changed());
     watch(context_.audio.changed());

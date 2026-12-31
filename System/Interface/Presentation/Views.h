@@ -81,7 +81,8 @@ class OverlayRoot final : public ui::View {
 // The on-screen keyboard with a control to hide it.
 class KeyboardPanel final : public ui::Panel {
  public:
-  static constexpr float kHeight = 276;
+  // The hide control above four rows of keys and their padding.
+  static constexpr float kHeight = 44 + 4 * ui::Metrics{}.keyHeight + 2 * 8;
 
   KeyboardPanel(std::function<void(const ui::KeyEvent&)> typed, std::function<void()> hide);
 };

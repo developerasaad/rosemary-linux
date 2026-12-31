@@ -47,6 +47,12 @@ Core::Core(foundation::MainLoop& loop, Options options)
       authorizationChanged_.emit();
     }
   }));
+  // A new lock timeout applies at once.
+  subscriptions_.push_back(services_.preferences.changed().connect([this] {
+    if (shell_) {
+      restartIdle();
+    }
+  }));
   if (!options_.greeter) {
     connectSession();
   }

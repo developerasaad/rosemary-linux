@@ -19,8 +19,9 @@ namespace {
 
 // The drawer's corners lie above the top edge of the display, out of sight.
 constexpr float kCorner = 24;
-// The most of the display the drawer covers; the rest dismisses it on a tap.
-constexpr float kMaxFraction = 0.9F;
+// The part of the display the drawer covers: the controls, and the notifications below
+// them. The rest dismisses it on a tap.
+constexpr float kCoverage = 0.9F;
 
 std::unique_ptr<ui::Button> wide(const std::string& title, std::function<void()> click) {
   auto button = std::make_unique<ui::Button>(title, ui::ButtonStyle::Tonal);
@@ -67,7 +68,7 @@ QuickSettings::QuickSettings(Context& context, Actions actions,
   detail_ = &content_->emplace<ui::Linear>(ui::Axis::Vertical, 8.0F);
   detail_->setVisible(false);
 
-  auto& tiles = main_->emplace<ui::Grid>(2, 72.0F, 8.0F);
+  auto& tiles = main_->emplace<ui::Grid>(2, ui::Metrics{}.tileHeight, 8.0F);
   wifi_ = &tiles.emplace<ui::ToggleTile>("Wi-Fi");
   wifi_->setOnToggle(
       [this](bool on) { context_.network.setWifiEnabled(on, context_.report("Wi-Fi")); });
@@ -272,11 +273,10 @@ ui::EventResult QuickSettings::handle(const ui::TouchEvent& event) {
 }
 
 void QuickSettings::layoutChildren(const ui::Appearance& appearance) {
-  // The drawer spans the display's width and hangs from its top edge. It is as tall as
-  // its content, up to most of the display.
+  // The drawer spans the display's width and hangs from its top edge.
   const float width = size().width();
-  const SkSize wanted = sheet_->measure({width, size().height() + kCorner}, appearance);
-  const float height = std::min(wanted.height(), size().height() * kMaxFraction);
+  const float height = size().height() * kCoverage;
+  sheet_->measure({width, height + kCorner}, appearance);
   sheet_->arrange(SkRect::MakeXYWH(0, -kCorner, width, height + kCorner), appearance);
 }
 
