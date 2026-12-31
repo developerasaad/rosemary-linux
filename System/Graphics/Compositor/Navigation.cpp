@@ -62,6 +62,24 @@ Pose Compositor::Impl::tilePose(const std::string& appId) const {
   return {.rect = tile, .radius = std::min(tile.width(), tile.height()) / 2, .splash = 1};
 }
 
+Toplevel& Compositor::Impl::dialogOf(Toplevel& window) const {
+  // The most recently used of its dialogs, which blocks it until answered.
+  for (auto it = toplevels.rbegin(); it != toplevels.rend(); ++it) {
+    Toplevel& each = **it;
+    if (&each != &window && each.mapped && each.revealed && !each.unmanaged() &&
+        each.childOf(window)) {
+      return each;
+    }
+  }
+  return window;
+}
+
+std::vector<Toplevel*> Compositor::Impl::cardWindows() const {
+  std::vector<Toplevel*> windows = recentWindows();
+  std::erase_if(windows, [](const Toplevel* window) { return window->closing; });
+  return windows;
+}
+
 RecentsLayout Compositor::Impl::recentsLayout() const {
   SkRect area = SkRect::Make(recentsArea);
   if (area.isEmpty()) {
@@ -161,10 +179,11 @@ void Compositor::Impl::updateFocus() {
   }
 }
 
-void Compositor::Impl::activate(Toplevel& window, bool animate) {
-  if (locked || !window.mapped) {
+void Compositor::Impl::activate(Toplevel& requested, bool animate) {
+  if (locked || !requested.mapped) {
     return;
   }
+  Toplevel& window = dialogOf(requested);
   const Front from = front;
   const std::uint32_t previous = active;
   window.minimized = false;
@@ -251,7 +270,7 @@ void Compositor::Impl::showRecents() {
   }
   commitSwitch();
   endLaunch(false);
-  const std::vector<Toplevel*> windows = recentWindows();
+  const std::vector<Toplevel*> windows = cardWindows();
   const Toplevel* current = front == Front::Application ? find(active) : nullptr;
   recentsScroll = 0;
   setFront(Front::Recents);
@@ -278,10 +297,7 @@ void Compositor::Impl::showRecents() {
 
 void Compositor::Impl::layoutRecents(const Curve& curve) {
   int index = 0;
-  for (Toplevel* window : recentWindows()) {
-    if (window->closing) {
-      continue;
-    }
+  for (Toplevel* window : cardWindows()) {
     const Pose card = cardPose(index++);
     if (!stage->has(window->id)) {
       Pose start = card;

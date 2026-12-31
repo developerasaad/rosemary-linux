@@ -81,7 +81,8 @@ class Compositor {
   void showMessage(const std::string& message);
   void showPowerMenu();
   void volumeKey(int direction);
-  void setMode(SessionMode mode);
+  // user is the account that the lock screen signs in.
+  void setMode(SessionMode mode, std::string user);
   // An application keeps the display awake, as a video player does.
   bool idleInhibited() const;
   // Asks every window to close and calls done once they have, or after a while.

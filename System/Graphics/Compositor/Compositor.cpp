@@ -637,8 +637,9 @@ void Compositor::showPowerMenu() { impl_->channel->sendPowerMenu(); }
 
 void Compositor::volumeKey(int direction) { impl_->channel->sendVolumeKey(direction); }
 
-void Compositor::setMode(SessionMode mode) {
+void Compositor::setMode(SessionMode mode, std::string user) {
   impl_->options.mode = mode;
+  impl_->options.user = std::move(user);
   impl_->channel->sendMode(mode, impl_->options.user);
 }
 

@@ -145,6 +145,12 @@ struct Compositor::Impl final : InterfaceHandler {
   Toplevel* find(std::uint32_t id) const;
   // Managed, mapped windows, the most recently used first.
   std::vector<Toplevel*> recentWindows() const;
+  // Those that have a card: without the ones asked to close.
+  std::vector<Toplevel*> cardWindows() const;
+  // The window's newest dialog, or itself.
+  Toplevel& dialogOf(Toplevel& window) const;
+  // The newest popup of the window in front, or null.
+  wlr_xdg_popup* popupOfActive() const;
   void windowsChanged();
   void drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRect& rect, float alpha);
   const Application* application(const std::string& appId) const;

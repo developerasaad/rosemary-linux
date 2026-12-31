@@ -426,7 +426,7 @@ void Compositor::Impl::scheduleHold() {
     }
     // The other cards appear around the window while the finger rests.
     recentsScroll = 0;
-    const std::vector<Toplevel*> windows = recentWindows();
+    const std::vector<Toplevel*> windows = cardWindows();
     for (std::size_t i = 0; i < windows.size(); ++i) {
       if (windows[i]->id == active) {
         continue;
@@ -448,7 +448,7 @@ void Compositor::Impl::recentsDown(int id, SkPoint point, std::chrono::milliseco
   touch.start = point;
   touch.last = point;
   touch.scrollStart = recentsScroll;
-  const std::vector<Toplevel*> windows = recentWindows();
+  const std::vector<Toplevel*> windows = cardWindows();
   for (std::size_t i = 0; i < windows.size(); ++i) {
     if (cardPose(static_cast<int>(i)).rect.contains(point.x(), point.y())) {
       touch.card = windows[i]->id;
@@ -475,7 +475,7 @@ void Compositor::Impl::recentsMotion(SkPoint point, std::chrono::milliseconds ti
                      ? RecentsTouch::Axis::Vertical
                      : RecentsTouch::Axis::Horizontal;
   }
-  const std::vector<Toplevel*> windows = recentWindows();
+  const std::vector<Toplevel*> windows = cardWindows();
   if (touch.axis == RecentsTouch::Axis::Horizontal) {
     const RecentsLayout layout = recentsLayout();
     const float margin = layout.pitch() * 0.3F;
@@ -511,7 +511,7 @@ void Compositor::Impl::recentsUp(SkPoint point, std::chrono::milliseconds time, 
     return;
   }
   touch.velocity.add(time, point);
-  const std::vector<Toplevel*> windows = recentWindows();
+  const std::vector<Toplevel*> windows = cardWindows();
   const int count = static_cast<int>(windows.size());
   switch (touch.axis) {
     case RecentsTouch::Axis::Undecided:
@@ -546,6 +546,28 @@ void Compositor::Impl::recentsUp(SkPoint point, std::chrono::milliseconds time, 
   layoutRecents(settle);
 }
 
+wlr_xdg_popup* Compositor::Impl::popupOfActive() const {
+  const Toplevel* current = find(active);
+  if (!current) {
+    return nullptr;
+  }
+  // The newest popup whose chain of parents ends at the window in front.
+  for (auto it = popups.rbegin(); it != popups.rend(); ++it) {
+    wlr_surface* parent = (*it)->handle->parent;
+    while (parent) {
+      const wlr_xdg_surface* shell = wlr_xdg_surface_try_from_wlr_surface(parent);
+      if (!shell || shell->role != WLR_XDG_SURFACE_ROLE_POPUP || !shell->popup) {
+        break;
+      }
+      parent = shell->popup->parent;
+    }
+    if (parent == current->surface()) {
+      return (*it)->handle;
+    }
+  }
+  return nullptr;
+}
+
 void Compositor::Impl::back() {
   if (locked) {
     channel->sendBack();
@@ -573,8 +595,8 @@ void Compositor::Impl::back() {
     case Front::Application:
       break;
   }
-  if (!popups.empty()) {
-    wlr_xdg_popup_destroy(popups.back()->handle);
+  if (wlr_xdg_popup* popup = popupOfActive()) {
+    wlr_xdg_popup_destroy(popup);
     return;
   }
   // The key that applications with a way back understand; others ignore it.

@@ -93,6 +93,10 @@ void Compositor::Impl::removeLock() {
 
 void Compositor::Impl::setLocked(bool value) {
   if (value == locked) {
+    // Locked again, as after a session that could not start: the lock is shown.
+    if (value && !lockPending) {
+      loop.post([this] { delegate_.lockPresented(); });
+    }
     return;
   }
   locked = value;
@@ -127,6 +131,10 @@ void Compositor::Impl::setLocked(bool value) {
       unlockTimer.reset();
       removeLock();
     });
+    // Locking took the cards off the screen.
+    if (front == Front::Recents) {
+      layoutRecents(foundation::Curve::spring(0.3F, 1.0F));
+    }
   }
   channel->sendLocked(value);
   updateVisibility();

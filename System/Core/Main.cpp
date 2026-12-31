@@ -87,7 +87,10 @@ class Session final : public core::Shell, public graphics::CompositorDelegate {
   void closeApplications(std::function<void()> done) override {
     compositor_->closeApplications(std::move(done));
   }
-  void setupEnded() override { compositor_->setMode(graphics::SessionMode::Greeter); }
+  void setupEnded() override {
+    // The account exists now.
+    compositor_->setMode(graphics::SessionMode::Greeter, core_.lockUser());
+  }
 
   // graphics::CompositorDelegate
   bool key(const graphics::KeyEvent& event) override {

@@ -118,7 +118,12 @@ void Compositor::Impl::initializeWindows() {
     }
     for (const auto& window : toplevels) {
       if (window->mapped && window->revealed && window->surface() == event->surface) {
-        activate(*window, true);
+        // A launch that only raised a running window ends with it.
+        if (launch && name && launch->token == name) {
+          finishLaunch(*window);
+        } else {
+          activate(*window, true);
+        }
         return;
       }
     }
@@ -296,6 +301,8 @@ void Compositor::Impl::checkReveal(Toplevel& window) {
           reveal(*waiting);
         });
       }
+      // The client may wait for a frame callback before it draws again.
+      scheduleFrame();
       return;
     }
   }

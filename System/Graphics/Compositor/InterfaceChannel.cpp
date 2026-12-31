@@ -242,7 +242,8 @@ void InterfaceChannel::spawn() {
     g_critical("interface: cannot start %s: %s", command_.front().c_str(), error->message);
     g_error_free(error);
     wl_client_destroy(client_);
-    handler_.interfaceEnded();
+    // Posted: at start the loop does not run yet, and a quit would be lost.
+    loop_.post([&handler = handler_] { handler.interfaceEnded(); });
     return;
   }
   pid_ = pid;

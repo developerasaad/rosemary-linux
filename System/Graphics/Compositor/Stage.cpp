@@ -63,6 +63,8 @@ Stage::Item& Stage::item(std::uint64_t id, const std::string& appId, const Pose&
 
 void Stage::set(std::uint64_t id, const std::string& appId, const Pose& pose) {
   Item& target = item(id, appId, pose);
+  // The splash is reused by the next launch.
+  target.appId = appId;
   const std::array<float, kValues> values = write(pose);
   for (std::size_t i = 0; i < kValues; ++i) {
     target.values[i].set(values[i]);
