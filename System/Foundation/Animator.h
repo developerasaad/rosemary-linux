@@ -1,18 +1,21 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
+//
+// The one animation primitive of the system, for the interface and the
+// compositor.
 #pragma once
 
 #include <chrono>
 #include <optional>
 
-namespace veyrune::toolkit {
+namespace veyrune::foundation {
 
 // The frame clock that animations advance on.
 using Time = std::chrono::steady_clock::time_point;
 
 // How an animated value travels to its target.
 struct Curve {
-  enum class Kind { Spring, Timed };
+  enum class Kind { Spring, Timed, Emphasized };
 
   Kind kind = Kind::Spring;
   // Spring: the period of the spring without damping. Timed: the duration.
@@ -25,6 +28,11 @@ struct Curve {
   }
   static constexpr Curve timed(float seconds) {
     return {Kind::Timed, std::chrono::duration<float>(seconds), 1.0F};
+  }
+  // Android's emphasized easing: a slow start, then most of the way quickly and a
+  // long settle. It starts from rest, whatever the velocity.
+  static constexpr Curve emphasized(float seconds) {
+    return {Kind::Emphasized, std::chrono::duration<float>(seconds), 1.0F};
   }
 };
 
@@ -71,4 +79,4 @@ class Animator {
   std::optional<Time> last_;   // the frame that value_ belongs to
 };
 
-}  // namespace veyrune::toolkit
+}  // namespace veyrune::foundation

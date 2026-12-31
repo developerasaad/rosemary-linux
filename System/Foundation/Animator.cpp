@@ -1,17 +1,45 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Toolkit/Animation/Animator.h"
+#include "Foundation/Animator.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-namespace veyrune::toolkit {
+namespace veyrune::foundation {
 namespace {
 
 // No travel lasts longer than this, whatever its parameters.
 constexpr float kLongest = 10.0F;
 constexpr float kShortestPeriod = 0.01F;
+
+// The two cubic segments of the emphasized path, as x1, y1, x2, y2, x3, y3 from
+// the end of the one before.
+constexpr float kJoinX = 0.166666F;
+constexpr float kJoinY = 0.4F;
+
+float bezier(float t, float p0, float p1, float p2, float p3) {
+  const float u = 1 - t;
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+}
+
+// The eased fraction at the time fraction x, both from 0 to 1.
+float emphasized(float x) {
+  const bool first = x <= kJoinX;
+  const float x0 = first ? 0.0F : kJoinX;
+  const float x1 = first ? 0.05F : 0.208333F;
+  const float x2 = first ? 0.133333F : 0.25F;
+  const float x3 = first ? kJoinX : 1.0F;
+  float low = 0;
+  float high = 1;
+  // x rises with t, so the parameter of x is found by bisection.
+  for (int i = 0; i < 24; ++i) {
+    const float middle = (low + high) / 2;
+    (bezier(middle, x0, x1, x2, x3) < x ? low : high) = middle;
+  }
+  const float t = (low + high) / 2;
+  return first ? bezier(t, 0.0F, 0.0F, 0.06F, kJoinY) : bezier(t, kJoinY, 0.82F, 1.0F, 1.0F);
+}
 
 }  // namespace
 
@@ -43,6 +71,18 @@ void Animator::release(float target, float velocity, const Curve& curve) {
 
 Animator::State Animator::sample(float seconds) const {
   const float period = std::max(curve_.period.count(), kShortestPeriod);
+  if (curve_.kind == Curve::Kind::Emphasized) {
+    if (seconds >= period) {
+      return {target_, 0.0F};
+    }
+    constexpr float kStep = 0.001F;
+    const float x = seconds / period;
+    const float distance = target_ - startValue_;
+    const float slope =
+        (emphasized(std::min(x + kStep, 1.0F)) - emphasized(std::max(x - kStep, 0.0F))) /
+        (2 * kStep);
+    return {startValue_ + distance * emphasized(x), distance * slope / period};
+  }
   if (curve_.kind == Curve::Kind::Timed) {
     if (seconds >= period) {
       return {target_, 0.0F};
@@ -91,11 +131,11 @@ bool Animator::advance(Time now) {
   last_ = now;
   const bool arrived = std::abs(value_ - target_) < epsilon_ && std::abs(velocity_) < 10 * epsilon_;
   const bool timedOut =
-      curve_.kind == Curve::Kind::Timed ? seconds >= curve_.period.count() : seconds >= kLongest;
+      curve_.kind == Curve::Kind::Spring ? seconds >= kLongest : seconds >= curve_.period.count();
   if (timedOut || (arrived && curve_.kind == Curve::Kind::Spring)) {
     set(target_);
   }
   return running_;
 }
 
-}  // namespace veyrune::toolkit
+}  // namespace veyrune::foundation

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Core/Core.h"
+#include "Foundation/Animator.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
 #include "Graphics/Compositor/Compositor.h"
@@ -23,7 +24,6 @@
 #include "Interface/Components/Context.h"
 #include "Interface/Presentation/Clock.h"
 #include "Interface/Presentation/Views.h"
-#include "Interface/Toolkit/Animation/Animator.h"
 #include "Interface/Toolkit/Icons/Loader.h"
 #include "Interface/Toolkit/LayerHost.h"
 

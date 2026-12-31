@@ -5,7 +5,7 @@
 #include <functional>
 #include <utility>
 
-#include "Interface/Toolkit/Animation/Animator.h"
+#include "Foundation/Animator.h"
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 

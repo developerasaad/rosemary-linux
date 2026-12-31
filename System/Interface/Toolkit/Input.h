@@ -6,33 +6,19 @@
 #pragma once
 
 #include <chrono>
-#include <deque>
 #include <optional>
 
 #include "Graphics/Input.h"
+#include "Graphics/VelocityTracker.h"
 #include "include/core/SkPoint.h"
 
 namespace veyrune::toolkit {
 
 using graphics::TouchEvent;
 using graphics::TouchPhase;
+using graphics::VelocityTracker;
 // A time on the clock of TouchEvent::time.
 using Millis = std::chrono::milliseconds;
-
-// The velocity of a finger over its last tenth of a second.
-class VelocityTracker {
- public:
-  void reset() { samples_.clear(); }
-  void add(Millis time, SkPoint position);
-  SkPoint velocity() const;  // logical pixels per second
-
- private:
-  struct Sample {
-    Millis time;
-    SkPoint position;
-  };
-  std::deque<Sample> samples_;
-};
 
 // A touch that is lifted again without moving.
 class TapRecognizer {
@@ -107,44 +93,6 @@ class DragRecognizer {
   float origin_ = 0;
   float translation_ = 0;
   VelocityTracker velocity_;
-};
-
-enum class EdgeSwipe { None, Home, Switcher };
-
-// The swipe up from the bottom edge: lifted past the threshold it goes home, held
-// still past the threshold it opens the switcher. One result per touch.
-class EdgeSwipeRecognizer {
- public:
-  struct Options {
-    float edgeTop = 0;     // touches that start at or below this y take part
-    float threshold = 48;  // upward travel that makes it a gesture
-    float holdSlop = 8;    // movement that still counts as holding
-    Millis hold{220};
-  };
-
-  explicit EdgeSwipeRecognizer(Options options) : options_(options) {}
-  void setEdgeTop(float edgeTop) { options_.edgeTop = edgeTop; }
-
-  EdgeSwipe handle(const TouchEvent& event);
-  // Reports the switcher for a finger that has been still long enough; the owner
-  // calls this at deadline().
-  EdgeSwipe advance(Millis now);
-  std::optional<Millis> deadline() const;
-  // How far the finger has travelled upwards, for following it; 0 when idle.
-  float travel() const { return id_ ? travel_ : 0; }
-
- private:
-  EdgeSwipe decide(EdgeSwipe result);
-  bool held(Millis now) const {
-    return travel_ >= options_.threshold && now - anchorTime_ >= options_.hold;
-  }
-
-  Options options_;
-  std::optional<int> id_;  // unset once decided
-  SkPoint start_ = {0, 0};
-  SkPoint anchor_ = {0, 0};  // where the finger came to rest
-  Millis anchorTime_{0};
-  float travel_ = 0;
 };
 
 }  // namespace veyrune::toolkit

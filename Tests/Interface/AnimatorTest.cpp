@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
-#include "Interface/Toolkit/Animation/Animator.h"
+#include "Foundation/Animator.h"
 
 #include <gtest/gtest.h>
 #include <rapidcheck.h>
@@ -11,7 +11,7 @@
 #include <ostream>
 #include <vector>
 
-namespace veyrune::toolkit {
+namespace veyrune::foundation {
 namespace {
 
 constexpr auto kFrame = std::chrono::microseconds(16667);
@@ -82,6 +82,25 @@ TEST(Animator, FinishesATimedCurveOnTime) {
   EXPECT_NEAR(animator.value(), 0.5F, 0.01F);
   EXPECT_FALSE(animator.advance(start + std::chrono::milliseconds(200)));
   EXPECT_EQ(animator.value(), 1);
+}
+
+TEST(Animator, FollowsTheEmphasizedPath) {
+  Animator animator(0, 0.001F);
+  animator.to(100, Curve::emphasized(0.6F));
+  const Time start{};
+  animator.advance(start);
+  float previous = 0;
+  for (int frame = 1; frame <= 37; ++frame) {
+    animator.advance(start + std::chrono::milliseconds(16 * frame));
+    EXPECT_GE(animator.value(), previous - 0.01F);
+    previous = animator.value();
+    // A third of the way in time, the value is already most of the way.
+    if (frame == 13) {
+      EXPECT_GT(animator.value(), 70.0F);
+    }
+  }
+  EXPECT_FALSE(animator.running());
+  EXPECT_EQ(animator.value(), 100.0F);
 }
 
 TEST(Animator, StopsWhereItIsSet) {
@@ -224,4 +243,4 @@ TEST(Animator, StaysContinuousAndSettles) {
 }
 
 }  // namespace
-}  // namespace veyrune::toolkit
+}  // namespace veyrune::foundation

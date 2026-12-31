@@ -5,34 +5,6 @@
 #include <cmath>
 
 namespace veyrune::toolkit {
-namespace {
-
-constexpr Millis kVelocityWindow{100};
-
-}  // namespace
-
-void VelocityTracker::add(Millis time, SkPoint position) {
-  samples_.push_back({time, position});
-  while (time - samples_.front().time > kVelocityWindow) {
-    samples_.pop_front();
-  }
-}
-
-SkPoint VelocityTracker::velocity() const {
-  if (samples_.size() < 2) {
-    return {0, 0};
-  }
-  const Sample& first = samples_.front();
-  const Sample& last = samples_.back();
-  const auto milliseconds = (last.time - first.time).count();
-  if (milliseconds <= 0) {
-    return {0, 0};
-  }
-  const float perSecond = 1000.0F / static_cast<float>(milliseconds);
-  return {(last.position.x() - first.position.x()) * perSecond,
-          (last.position.y() - first.position.y()) * perSecond};
-}
-
 bool TapRecognizer::handle(const TouchEvent& event) {
   if (event.phase == TouchPhase::Down) {
     if (!id_) {
@@ -128,53 +100,6 @@ DragRecognizer::State DragRecognizer::handle(const TouchEvent& event) {
     state_ = state_ == State::Dragging ? State::Finished : State::Failed;
   }
   return state_;
-}
-
-EdgeSwipe EdgeSwipeRecognizer::decide(EdgeSwipe result) {
-  id_.reset();
-  return result;
-}
-
-EdgeSwipe EdgeSwipeRecognizer::handle(const TouchEvent& event) {
-  if (event.phase == TouchPhase::Down) {
-    if (!id_ && event.position.y() >= options_.edgeTop) {
-      id_ = event.id;
-      start_ = anchor_ = event.position;
-      anchorTime_ = event.time;
-      travel_ = 0;
-    }
-    return EdgeSwipe::None;
-  }
-  if (id_ != event.id) {
-    return EdgeSwipe::None;
-  }
-  if (event.phase == TouchPhase::Cancel) {
-    return decide(EdgeSwipe::None);
-  }
-  // A finger that rested long enough before this event already chose.
-  if (held(event.time)) {
-    return decide(EdgeSwipe::Switcher);
-  }
-  travel_ = start_.y() - event.position.y();
-  if (event.phase == TouchPhase::Up) {
-    return decide(travel_ >= options_.threshold ? EdgeSwipe::Home : EdgeSwipe::None);
-  }
-  if (SkPoint::Distance(anchor_, event.position) > options_.holdSlop) {
-    anchor_ = event.position;
-    anchorTime_ = event.time;
-  }
-  return EdgeSwipe::None;
-}
-
-EdgeSwipe EdgeSwipeRecognizer::advance(Millis now) {
-  return id_ && held(now) ? decide(EdgeSwipe::Switcher) : EdgeSwipe::None;
-}
-
-std::optional<Millis> EdgeSwipeRecognizer::deadline() const {
-  if (!id_ || travel_ < options_.threshold) {
-    return std::nullopt;
-  }
-  return anchorTime_ + options_.hold;
 }
 
 }  // namespace veyrune::toolkit

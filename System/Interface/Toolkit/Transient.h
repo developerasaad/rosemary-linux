@@ -6,7 +6,7 @@
 #include <memory>
 #include <utility>
 
-#include "Interface/Toolkit/Animation/Animator.h"
+#include "Foundation/Animator.h"
 #include "Interface/Toolkit/View.h"
 
 namespace veyrune::toolkit {

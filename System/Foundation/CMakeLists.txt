@@ -4,6 +4,7 @@
 # for the services, and text helpers.
 pkg_check_modules(GObject REQUIRED IMPORTED_TARGET gobject-2.0 gio-2.0 gio-unix-2.0)
 add_library(veyrune_foundation STATIC
+  Animator.cpp
   Gio.cpp
   MainLoop.cpp
   SignalConnection.cpp

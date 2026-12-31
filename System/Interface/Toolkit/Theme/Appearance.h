@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
-#include "Interface/Toolkit/Animation/Animator.h"
+#include "Foundation/Animator.h"
 #include "include/core/SkColor.h"
 
 namespace veyrune::toolkit {
+
+using foundation::Animator;
+using foundation::Curve;
+using foundation::Time;
 
 enum class ColorRole {
   Background,     // behind everything
