@@ -90,7 +90,7 @@ TEST(Animator, FollowsTheEmphasizedPath) {
   const Time start{};
   animator.advance(start);
   float previous = 0;
-  for (int frame = 1; frame <= 37; ++frame) {
+  for (int frame = 1; frame <= 40; ++frame) {
     animator.advance(start + std::chrono::milliseconds(16 * frame));
     EXPECT_GE(animator.value(), previous - 0.01F);
     previous = animator.value();
