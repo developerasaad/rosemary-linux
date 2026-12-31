@@ -147,18 +147,19 @@ Veyrune 1.0 (`veyrune 1.0+1798654520`). The phone still had `chromium`, `qt6-way
 `xdg-desktop-portal-gtk`, `evtest`, `libdrm-tests` and `kmscube` installed.
 | Time | Event (logind session, process) |
 |---|---|
-| 00:52:11.70 | greetd opens the greeter's PAM session (session 21, `_greetd`) |
-| 00:52:11.82 | greeter's logind session starts (session 22); `veyrune --greeter` starts on Panfrost |
-| 00:52:18.31 | password accepted; `gkr-pam` stashes the password |
-| 00:52:18.45 | greeter's PAM session closed (session 21 removed) |
-| 00:52:18.47 | user's PAM session opens, logind session 23 for the user |
-| 00:52:18.68 | the user's `veyrune` starts on Panfrost, while the greeter's session 22 still exists |
-| 00:52:28.59 | greeter's session 22 removed, ten seconds after the user's session started |
-The journal shows that processes of the greeter's session (22) were still running ten
-seconds after the user's session (23) had started. It does not show which process, so
-the greeter's shutdown path is the first thing to measure. The journal also does not
-record what the screen showed during the handoff, so the black screen and the console
-flashes that were seen on the device are not explained by these entries.
+| 00:52:11.70 | greetd opens the greeter's session (session 21, `_greetd`) |
+| 00:52:11.82 | the `systemd --user` manager of `_greetd` starts (session 22, not a graphical session) |
+| 00:52:18.31 | password accepted |
+| 00:52:18.45 | greeter's session closed (session 21 removed): the greeter has exited |
+| 00:52:18.47 | user's session opens (session 23) |
+| 00:52:18.72 | the user's `veyrune` reports its GPU |
+| 00:52:28.59 | `user@107.service` stops and session 22 goes, after systemd's usual stop delay |
+
+The greeter exits before the user's session starts. For at least 0.27 s, from 00:52:18.45
+to 00:52:18.72, no compositor drew the display, and the user's first frame comes later
+still. The journal does not record what the panel showed in that time. A likely source of
+the console that was seen is the kernel's framebuffer console on VT 7, which the display
+returns to when no program drives it; this has not been observed or tested.
 
 ## Installed sessions
 
