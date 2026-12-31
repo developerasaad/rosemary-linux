@@ -1,0 +1,28 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# veyrune-console off|on: takes the kernel's framebuffer console off the display,
+# or gives it back. greetd.service runs it around greetd.
+#
+# When a compositor exits, the console would show its own framebuffer, black on a
+# quiet boot, until the next compositor draws. It does so by two ways, so both are
+# closed: detaching the console stops it panning its framebuffer in, and turning
+# fbdev emulation off stops the kernel restoring it as the display's last user
+# goes. Without them the last frame stays on the display.
+set -u
+emulation=/sys/module/drm_kms_helper/parameters/fbdev_emulation
+case ${1:-} in
+  off) bind=0 ;;
+  on) bind=1 ;;
+  *) echo "usage: veyrune-console off|on" >&2 && exit 2 ;;
+esac
+# set_emulation Y|N: absent on a kernel without it.
+set_emulation() {
+  [ ! -w "$emulation" ] || echo "$1" >"$emulation"
+}
+[ "$bind" = 0 ] || set_emulation Y
+for console in /sys/class/vtconsole/vtcon*; do
+  grep -q "frame buffer" "$console/name" 2>/dev/null && echo "$bind" >"$console/bind"
+done
+[ "$bind" = 1 ] || set_emulation N

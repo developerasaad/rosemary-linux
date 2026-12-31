@@ -166,10 +166,23 @@ messages and DRM warnings, which the panel shows during boot until greetd switch
 The device package adds `quiet vt.global_cursor_default=0` to the command line, which
 hides the cursor and systemd's status lines during boot.
 
-Since then the handoff changed: the compositor keeps the last frame until the interface
-of the new session has drawn, and `greetd` runs with `drm_kms_helper.fbdev_emulation=N`,
-so that the console does not take the display back in between. Neither has been observed
-on the panel yet.
+The cause of the black screen is the kernel console: as a compositor exits, the console puts
+its own framebuffer, black on a quiet boot, on the display. It does so by two ways. It pans
+its framebuffer in while it is bound (`drm_fb_helper_pan_display`, which does not look at
+`fbdev_emulation`), and the kernel restores it as the display's last user goes (which does).
+
+Read from `/sys/kernel/debug/dri/*/state` while the login screen's compositor exited and
+the next one started, on 31 December 2026:
+
+| `fbdev_emulation` | console | framebuffer on the display in between |
+|---|---|---|
+| `N` | bound | the console's |
+| `Y` | unbound | the console's (3 of 3) |
+| `N` | unbound | the last frame of the compositor that exited (2 of 2) |
+
+`veyrune-console` therefore unbinds the console and turns emulation off while `greetd`
+runs. The compositor also keeps the last frame until the interface of the new session has
+drawn. No full mode change was logged during the handoff.
 
 ## Installed sessions
 

@@ -181,6 +181,7 @@ void Core::startSession() {
     }
     execute(machine_.start(true));
     if (shell_) {
+      shell_->setLockBusy(false);
       shell_->showMessage("Could not start the session");
     }
   });
@@ -224,11 +225,15 @@ void Core::execute(const auth::LockMachine::Commands& commands) {
         shell_->setLockBusy(true);
         authenticator_->authenticate(std::move(secret),
                                      [this, attempt = command.attempt](auth::Verdict verdict) {
-                                       shell_->setLockBusy(false);
                                        execute(machine_.authenticated(attempt, verdict));
                                        // A session of a dropped attempt never starts.
                                        if (greetd_ && locked()) {
                                          greetd_->cancel();
+                                       }
+                                       // An accepted sign-in keeps showing the check: that
+                                       // frame stays on the display while the session starts.
+                                       if (!greetd_ || locked()) {
+                                         shell_->setLockBusy(false);
                                        }
                                      });
         break;
