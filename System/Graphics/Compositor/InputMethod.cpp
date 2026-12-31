@@ -5,6 +5,7 @@
 #include <glib.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace veyrune::graphics {
@@ -14,6 +15,9 @@ namespace {
 // A field that asks for text this soon after a tap on its application was the
 // one tapped.
 constexpr std::int64_t kTapWindow = 500 * 1000;  // microseconds
+// Half a touch target: how far from the text cursor's line a tap is still on the
+// field.
+constexpr double kLineReach = 24;
 
 wl_client* clientOf(wlr_text_input_v3* handle) { return wl_resource_get_client(handle->resource); }
 
@@ -60,12 +64,21 @@ void InputMethodRelay::focusChanged(wlr_surface* focused) {
   update(false);
 }
 
-void InputMethodRelay::tapped(wl_client* client) {
+// Clients tell the compositor of a tap on a field by asking for text again, which
+// opens the keyboard. Some, as terminals, ask for nothing more while the field
+// stays focused: for them a tap on the text cursor's line is a tap on the field.
+void InputMethodRelay::tapped(wl_client* client, const wlr_surface* surface, double y) {
   tappedClient_ = client;
   tappedAt_ = g_get_monotonic_time();
-  // A field that is enabled already, as a terminal is, asks for nothing more.
   const TextInput* input = focused();
-  if (dismissed_ && input && clientOf(input->handle) == client) {
+  if (!dismissed_ || !input || clientOf(input->handle) != client ||
+      input->handle->focused_surface != surface ||
+      !(input->handle->active_features & WLR_TEXT_INPUT_V3_FEATURE_CURSOR_RECTANGLE)) {
+    return;
+  }
+  const wlr_box& cursor = input->handle->current.cursor_rectangle;
+  const double line = cursor.y + cursor.height / 2.0;
+  if (std::abs(y - line) <= std::max(static_cast<double>(cursor.height), kLineReach)) {
     dismissed_ = false;
     update(false);
   }

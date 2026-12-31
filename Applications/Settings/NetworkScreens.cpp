@@ -49,7 +49,7 @@ class WifiScreen final : public SettingsScreen {
       const auto& current = context_.network.state();
       context_.network.setWifiEnabled(!(current && current->wifiEnabled), context_.report("Wi-Fi"));
     });
-    custom<NetworkList>(
+    list_ = &custom<NetworkList>(
         context_,
         NetworkList::Actions{
             .details = [this](const std::string& ssid) { settings_.push(detailScreen(ssid)); },
@@ -65,15 +65,17 @@ class WifiScreen final : public SettingsScreen {
     scan.setOnClick([this] { context_.network.scan(context_.report("Search failed")); });
   }
 
-  // Only the switch: the list follows the service itself.
+  // The switch and the list; the list also follows the service itself.
   void update() override {
     const auto& state = context_.network.state();
     const bool on = state && state->wifiEnabled;
     switch_->setTrailing(on ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
+    list_->refresh();
   }
 
  private:
   toolkit::ListRow* switch_ = nullptr;
+  NetworkList* list_ = nullptr;
 };
 
 class SavedScreen final : public SettingsScreen {
@@ -203,6 +205,7 @@ class DetailScreen final : public SettingsScreen {
 // Not rebuilt as the network changes, so that typing is not lost.
 class IpScreen final : public SettingsScreen {
  public:
+  void update() override {}
   IpScreen(Settings& settings, std::string ssid)
       : SettingsScreen(settings, "IP settings"), ssid_(std::move(ssid)) {
     if (const auto details = context_.network.details(ssid_); details && details->profile) {
@@ -249,6 +252,7 @@ class IpScreen final : public SettingsScreen {
 
 class AddScreen final : public SettingsScreen {
  public:
+  void update() override {}
   AddScreen(Settings& settings, std::string ssid, WifiSecurity security)
       : SettingsScreen(settings, "Add network") {
     network_.ssid = std::move(ssid);

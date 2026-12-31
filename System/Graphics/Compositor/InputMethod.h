@@ -28,9 +28,10 @@ class InputMethodRelay {
 
   // The keyboard focus moved.
   void focusChanged(wlr_surface* focused);
-  // The user tapped a surface of this client. As on Android, only a tap brings
-  // the keyboard up: a field that merely takes the focus does not.
-  void tapped(wl_client* client);
+  // The user tapped a surface of this client, y below its top. As on Android,
+  // only a tap on a text field brings the keyboard up: a field that merely takes
+  // the focus does not. surface is compared, never used.
+  void tapped(wl_client* client, const wlr_surface* surface, double y);
   // Hides the keyboard until the next tap; false when it was not shown.
   bool dismiss();
   bool shown() const { return active_; }

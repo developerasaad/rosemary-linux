@@ -235,13 +235,7 @@ bool Surface::Impl::create() {
   return true;
 }
 
-void Surface::Impl::destroyRole() {
-  display.forget(*this);
-  drawTimer.reset();
-  if (frameCallback) {
-    wl_callback_destroy(frameCallback);
-    frameCallback = nullptr;
-  }
+void Surface::Impl::releaseEgl() {
   if (eglSurface != EGL_NO_SURFACE) {
     display.makeCurrent(EGL_NO_SURFACE);
     eglDestroySurface(display.egl, eglSurface);
@@ -251,6 +245,16 @@ void Surface::Impl::destroyRole() {
     wl_egl_window_destroy(native);
     native = nullptr;
   }
+}
+
+void Surface::Impl::destroyRole() {
+  display.forget(*this);
+  drawTimer.reset();
+  if (frameCallback) {
+    wl_callback_destroy(frameCallback);
+    frameCallback = nullptr;
+  }
+  releaseEgl();
   if (toplevel) {
     xdg_toplevel_destroy(toplevel);
     toplevel = nullptr;
@@ -430,7 +434,7 @@ void Surface::Impl::failed(const char* what) {
   const EGLint error = eglGetError();
   g_warning("window: %s: EGL error %#x", what, static_cast<unsigned>(error));
   if (error == EGL_CONTEXT_LOST) {
-    display.loop.quit();
+    display.recover();
   }
 }
 
@@ -563,6 +567,11 @@ void Surface::setInputArea(std::optional<std::vector<SkIRect>> area) {
   if (impl_->surface && impl_->isConfigured) {
     wl_surface_commit(impl_->surface);
   }
+}
+
+void Surface::redraw() {
+  impl_->dirty = true;
+  impl_->schedule();
 }
 
 void Surface::minimize() {

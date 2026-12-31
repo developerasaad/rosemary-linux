@@ -275,6 +275,7 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
   touch.start = point;
   touch.startTime = time;
   touch.client = wl_resource_get_client(surface->resource);
+  touch.surface = surface;
   touches[id] = touch;
   if (layer) {
     focusedLayer = layer->handle->current.keyboard_interactive ==
@@ -364,7 +365,7 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
       break;
     case TouchPoint::Owner::Client:
       if (inputMethod && !cancelled && !touch.moved && time - touch.startTime < kTapTime) {
-        inputMethod->tapped(touch.client);
+        inputMethod->tapped(touch.client, touch.surface, touch.start.y() - touch.originY);
       }
       if (id == kPointerTouch) {
         break;

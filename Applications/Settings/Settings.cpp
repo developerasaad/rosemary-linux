@@ -35,18 +35,18 @@ class RootScreen final : public SettingsScreen {
         }
       }
     }
-    link("Network & internet", network, [this] { settings_.push(wifiScreen()); });
+    link("Network & internet", network, [this] { settings_.push(wifiScreen(), "wifi"); });
     if (const auto& bluetooth = context_.bluetooth.state(); bluetooth && bluetooth->adapter) {
       link("Connected devices", bluetooth->powered ? "Bluetooth on" : "Bluetooth off",
-           [this] { settings_.push(bluetoothScreen()); });
+           [this] { settings_.push(bluetoothScreen(), "bluetooth"); });
     }
     link("Display",
          std::string(context_.preferences.state().dark ? "Dark" : "Light") + " theme, wallpaper " +
              toolkit::kWallpaperNames.at(
                  static_cast<std::size_t>(context_.preferences.state().wallpaper)),
-         [this] { settings_.push(displayScreen()); });
+         [this] { settings_.push(displayScreen(), "display"); });
     if (context_.audio.state()) {
-      link("Sound", "Volume and devices", [this] { settings_.push(soundScreen()); });
+      link("Sound", "Volume and devices", [this] { settings_.push(soundScreen(), "sound"); });
     }
     link("Notifications", "Waiting notifications and the lock screen",
          [this] { settings_.push(notificationsScreen()); });
@@ -57,7 +57,8 @@ class RootScreen final : public SettingsScreen {
     link("Security", "Screen lock and password", [this] { settings_.push(securityScreen()); });
     link("Date & time", "Time zone and clock", [this] { settings_.push(dateTimeScreen()); });
     link("Language & region", "System language", [this] { settings_.push(languageScreen()); });
-    link("About device", "Model, software and storage", [this] { settings_.push(aboutScreen()); });
+    link("About device", "Model, software and storage",
+         [this] { settings_.push(aboutScreen(), "about"); });
   }
 };
 
@@ -208,7 +209,9 @@ void Settings::open(const std::string& name) {
   descend(name, factory, toolkit::Transition::None);
 }
 
-void Settings::push(Factory factory) { descend({}, factory, toolkit::Transition::Forward); }
+void Settings::push(Factory factory, std::string name) {
+  descend(std::move(name), factory, toolkit::Transition::Forward);
+}
 
 void Settings::pop() {
   if (history_.size() > 1) {
@@ -235,9 +238,10 @@ void Settings::back(std::size_t depth) {
   history_.resize(depth);
   std::unique_ptr<toolkit::View> below = std::move(history_.back().held);
   if (below) {
-    // Its service may have changed while it was out of sight.
-    history_.back().screen->update();
     stack_->show(std::move(below), toolkit::Transition::Back);
+    // Its service may have changed while it was out of sight. Updated once it is
+    // shown, with the appearance it is shown with.
+    history_.back().screen->update();
   }
 }
 

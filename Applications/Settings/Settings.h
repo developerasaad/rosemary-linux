@@ -90,7 +90,8 @@ class Settings final : public toolkit::View {
   // Shows a screen by name, such as "wifi", above what is shown; an empty name
   // keeps what is shown, the root screen at first.
   void open(const std::string& name);
-  void push(Factory factory);
+  // name is that of an area which open() knows, so that it is not stacked twice.
+  void push(Factory factory, std::string name = {});
   void pop();
 
   Context& context() { return context_; }

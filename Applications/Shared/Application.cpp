@@ -99,6 +99,11 @@ foundation::Result<bool> Instance::forward(const std::string& argument) {
     g_error_free(error);
     return foundation::Error{"application", message};
   }
+  // GLib registers a non-unique application without an error when there is no
+  // session bus.
+  if (!g_application_get_dbus_connection(application_.get())) {
+    return foundation::Error{"application", "no session bus"};
+  }
   if (!g_application_get_is_remote(application_.get())) {
     return false;
   }

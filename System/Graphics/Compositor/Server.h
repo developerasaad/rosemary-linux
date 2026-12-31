@@ -69,6 +69,7 @@ struct TouchPoint {
   std::uint32_t startTime = 0;
   bool moved = false;
   wl_client* client = nullptr;
+  const wlr_surface* surface = nullptr;  // compared, never used
 };
 
 // A layer surface of the interface.

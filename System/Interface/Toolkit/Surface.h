@@ -101,6 +101,9 @@ class Surface {
   void update(const LayerOptions& options);
   void setInputArea(std::optional<std::vector<SkIRect>> area);
 
+  // Draws the whole surface again, as when what was shown of it is lost.
+  void redraw();
+
   // Windows.
   void minimize();
   // Asks to come to the front with a token of the launcher.

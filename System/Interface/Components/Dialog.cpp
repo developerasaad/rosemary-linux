@@ -69,6 +69,7 @@ std::uint64_t Dialogs::show(DialogRequest request) {
   previous_ = host() ? host()->focused() : nullptr;
   request_ = std::move(request);
   origin_ = request_.origin;
+  list_ = !request_.choices.empty() || static_cast<bool>(request_.content);
   const std::uint64_t id = ++id_;
 
   // The card's background is painted here, as it changes shape on the way.
@@ -139,8 +140,11 @@ std::uint64_t Dialogs::show(DialogRequest request) {
   progress_.to(1, foundation::Curve::emphasized(kSeconds));
   animate();
   apply();
+  // Nothing behind the dialog takes keys or text while it is up.
   if (!fields_.empty()) {
     fields_.front()->focus();
+  } else if (ViewHost* target = host()) {
+    target->focus(nullptr);
   }
   if (changed_) {
     changed_();
@@ -190,7 +194,7 @@ void Dialogs::accept(std::vector<std::string> values) {
 void Dialogs::dismiss(bool animated) {
   open_ = false;
   ViewHost* target = host();
-  if (target && card_ && target->focused() && contains(*card_, target->focused())) {
+  if (target && card_ && (!target->focused() || contains(*card_, target->focused()))) {
     const View* root = this;
     while (root->parent()) {
       root = root->parent();
@@ -207,6 +211,9 @@ void Dialogs::dismiss(bool animated) {
   request_ = {};
   if (animated && target) {
     progress_.to(0, foundation::Curve::emphasized(kSeconds));
+  }
+  // Dismissed before its first frame, there is no way back to travel.
+  if (animated && target && progress_.running()) {
     animate();
     if (changed_) {
       changed_();
@@ -298,9 +305,8 @@ void Dialogs::layoutChildren(const Appearance& appearance) {
   const float height = std::max(size().height() - bottomInset_, 0.0F);
   const float limit = std::max(height - 2 * kMargin, 0.0F);
   for (const auto& child : children()) {
-    const bool list = !request_.choices.empty() || request_.content;
     const SkSize wanted = child->measure({width, limit}, appearance);
-    const float card = list ? limit * 0.8F : std::min(wanted.height(), limit);
+    const float card = list_ ? limit * 0.8F : std::min(wanted.height(), limit);
     child->arrange(SkRect::MakeXYWH((size().width() - width) / 2, (height - card) / 2, width, card),
                    appearance);
   }

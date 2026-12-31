@@ -100,6 +100,7 @@ class Dialogs final : public View {
   std::vector<TextField*> fields_;
   Animator progress_{0, 0.002F};
   bool open_ = false;
+  bool list_ = false;  // kept while it leaves, when the request has gone
   float bottomInset_ = 0;
   std::uint64_t id_ = 0;
   std::function<void()> changed_;

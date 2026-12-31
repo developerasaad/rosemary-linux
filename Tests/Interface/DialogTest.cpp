@@ -61,5 +61,13 @@ TEST_F(DialogTest, ReplacesADialogThatIsLeaving) {
   EXPECT_FALSE(shown.visible());
 }
 
+TEST_F(DialogTest, LeavesWhenDismissedBeforeItsFirstFrame) {
+  Dialogs& shown = dialogs();
+  const auto id = shown.show({.title = "Pair?"});
+  shown.close(id);
+  EXPECT_FALSE(shown.visible());
+  EXPECT_TRUE(shown.children().empty());
+}
+
 }  // namespace
 }  // namespace veyrune::toolkit

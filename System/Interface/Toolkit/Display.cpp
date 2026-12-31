@@ -434,13 +434,11 @@ foundation::Result<void> Display::Impl::initialize() {
                                8,
                                EGL_NONE};
   EGLint found = 0;
-  const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
   if (!eglBindAPI(EGL_OPENGL_ES_API) || !eglChooseConfig(egl, attributes, &config, 1, &found) ||
       found < 1) {
     return foundation::Error{"window", "no suitable EGL configuration"};
   }
-  context = eglCreateContext(egl, config, EGL_NO_CONTEXT, version);
-  if (context == EGL_NO_CONTEXT) {
+  if (!createContext()) {
     return foundation::Error{"window", "cannot create an OpenGL ES context"};
   }
   attachSource();
@@ -629,6 +627,34 @@ void Display::Impl::receive(std::function<void(std::string)> done) {
         return G_SOURCE_REMOVE;
       },
       this);
+}
+
+bool Display::Impl::createContext() {
+  const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+  context = eglCreateContext(egl, config, EGL_NO_CONTEXT, version);
+  return context != EGL_NO_CONTEXT;
+}
+
+void Display::Impl::recover() {
+  if (skia) {
+    skia->abandonContext();
+    skia.reset();
+  }
+  for (Surface::Impl* each : surfaces) {
+    each->releaseEgl();
+  }
+  eglMakeCurrent(egl, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  eglDestroyContext(egl, context);
+  if (!createContext()) {
+    g_critical("window: the graphics cannot be restored");
+    loop.quit();
+    return;
+  }
+  for (Surface::Impl* each : surfaces) {
+    if (each->isConfigured) {
+      each->configured();
+    }
+  }
 }
 
 bool Display::Impl::makeCurrent(EGLSurface surface) {

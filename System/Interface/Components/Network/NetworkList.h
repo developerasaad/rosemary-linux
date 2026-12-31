@@ -27,9 +27,10 @@ class NetworkList final : public toolkit::Linear {
   };
 
   NetworkList(Context& context, Actions actions);
+  // Shows the service's state now, as when it comes back into view.
+  void refresh();
 
  private:
-  void refresh();
   void choose(const std::string& ssid);
 
   Context& context_;

@@ -69,6 +69,7 @@ struct Surface::Impl final : SceneOutput {
   void schedule();
   void draw();
   void failed(const char* what);
+  void releaseEgl();
   void applySize();
   void applyInputArea();
   int pixels(int logical) const;
@@ -142,6 +143,9 @@ struct Display::Impl {
   void sendTextState();
   void receive(std::function<void(std::string)> done);
   bool makeCurrent(EGLSurface surface);
+  bool createContext();
+  // The GPU was reset: a new context for every surface.
+  void recover();
 
   foundation::MainLoop& loop;
   Display::Options options;

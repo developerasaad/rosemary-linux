@@ -144,9 +144,10 @@ client=$!
 sleep 3
 pgrep -u "$user" -x foot >/dev/null || fail "the test application does not run"
 shot application
-# The keyboard comes with a tap, not with the focus.
+# The keyboard comes with a tap on the text, not with the focus: here on the line
+# of the terminal's cursor, below the status bar.
 keyboard hidden
-tell tap 196 300
+tell tap 100 54
 keyboard shown
 tell "type echo typed into the application"
 tell return
