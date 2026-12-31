@@ -813,16 +813,25 @@ void Presentation::refreshBanner() {
   });
   root.setBannerHeight(shown->height());
   // The slot forgets the previous banner before that one is destroyed.
-  root.banner().set(std::move(banner));
   bannerIcon_ = {};
-  images_->application(bannerIcon_, newest.appIcon, Banner::kIconSize, preferences_.state().dark,
-                       [shown](sk_sp<SkImage> image) { shown->setIcon(std::move(image)); });
+  banner_ = shown;
+  bannerAppIcon_ = newest.appIcon;
+  root.banner().set(std::move(banner));
+  loadBannerIcon();
   root.banner().show();
   updateOverlay();
   if (newest.critical) {
     bannerTimer_.reset();
   } else {
     bannerTimer_ = loop_.after(kBannerTime, [this] { session_.root->banner().hide(); });
+  }
+}
+
+void Presentation::loadBannerIcon() {
+  if (banner_) {
+    images_->application(
+        bannerIcon_, bannerAppIcon_, Banner::kIconSize, preferences_.state().dark,
+        [shown = banner_](sk_sp<SkImage> image) { shown->setIcon(std::move(image)); });
   }
 }
 
@@ -1004,14 +1013,7 @@ void Presentation::applyPreferences() {
         surface->scene().setAppearance(appearance_);
       }
     }
-    if (home_) {
-      home_->refresh();
-    }
-    for (StatusBar* status : statusBars()) {
-      if (status) {
-        status->refresh();
-      }
-    }
+    loadBannerIcon();
   }
   // The splash behind an opening application.
   link_.setTheme(appearance_.color(toolkit::ColorRole::Background));

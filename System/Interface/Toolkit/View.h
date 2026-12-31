@@ -114,6 +114,9 @@ class View {
   // Moves the view and its children without a layout, for animations.
   SkPoint offset() const { return offset_; }
   void setOffset(SkPoint offset);
+  // Scales them about the view's centre without a layout, as they appear or go.
+  float scale() const { return scale_; }
+  void setScale(float scale);
   float opacity() const { return opacity_; }
   void setOpacity(float opacity);
   bool visible() const { return visible_; }
@@ -138,6 +141,10 @@ class View {
   void paintTree(SkCanvas& canvas, const Appearance& appearance) const;
   virtual void paint(SkCanvas&, const Appearance&) const {}
   virtual bool clipsChildren() const { return false; }
+  // What a view that clips keeps of its painting; its bounds by default.
+  virtual void clip(SkCanvas& canvas) const;
+  // Whether a touch at this point, in the view's coordinates, is its own.
+  virtual bool hits(SkPoint point) const { return localBounds().contains(point.x(), point.y()); }
 
   // A touch that this view or a descendant of it was offered first.
   virtual EventResult handle(const TouchEvent&) { return EventResult::Ignored; }
@@ -152,6 +159,16 @@ class View {
   // Advances animations to the frame; returns whether it needs more frames.
   virtual bool onFrame(Time) { return false; }
   bool advanceTree(Time now);
+  // What the view made for an appearance, such as tinted or dark images, is
+  // stale: the appearance changed, or the view joined a tree that shows one.
+  virtual void appearanceChanged() {}
+  // appearanceChanged() for the view and everything below it.
+  void announceAppearance();
+  // What the view made for an appearance, such as tinted or dark images, is
+  // stale: the appearance changed, or the view joined a tree that shows one.
+  virtual void appearanceChanged() {}
+  // appearanceChanged() for the view and everything below it.
+  void announceAppearance();
 
   virtual Semantics semantics() const { return {}; }
   // Appends this view and its descendants; origin is the parent's in the surface.
@@ -159,6 +176,8 @@ class View {
 
   // The position of the view in the surface.
   SkPoint originInSurface() const;
+  // A point of the surface in the view's coordinates, through any scale.
+  SkPoint toLocal(SkPoint point) const;
   ViewHost* host() const;
   // For the root of a tree only.
   void setHost(ViewHost* host);
@@ -195,6 +214,7 @@ class View {
   SkPoint offset_ = {0, 0};
   SkSize preferred_ = {0, 0};
   float opacity_ = 1;
+  float scale_ = 1;
   float flex_ = 0;
   Align alignX_ = Align::Stretch;
   Align alignY_ = Align::Stretch;

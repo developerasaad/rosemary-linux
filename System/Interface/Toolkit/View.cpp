@@ -41,6 +41,17 @@ void View::attach(std::unique_ptr<View> child) {
   }
   requestLayout();
   added.invalidate();
+  if (added.host()) {
+    added.announceAppearance();
+  }
+}
+
+void View::announceAppearance() {
+  appearanceChanged();
+  // By index, as a view may replace its children here.
+  for (std::size_t i = 0; i < children_.size(); ++i) {
+    children_[i]->announceAppearance();
+  }
 }
 
 void View::detach(View& child) {
@@ -79,6 +90,14 @@ void View::setOffset(SkPoint offset) {
   invalidate();
   offset_ = offset;
   invalidate();
+}
+
+void View::setScale(float scale) {
+  if (scale != scale_) {
+    invalidate();
+    scale_ = scale;
+    invalidate();
+  }
 }
 
 void View::setOpacity(float opacity) {
@@ -174,11 +193,16 @@ void View::paintTree(SkCanvas& canvas, const Appearance& appearance) const {
   }
   const int saved = canvas.save();
   canvas.translate(bounds_.x() + offset_.x(), bounds_.y() + offset_.y());
+  if (scale_ != 1) {
+    canvas.translate(bounds_.width() / 2, bounds_.height() / 2);
+    canvas.scale(scale_, scale_);
+    canvas.translate(-bounds_.width() / 2, -bounds_.height() / 2);
+  }
   // A view that clips, or has no children, paints nothing outside its bounds.
   const bool contained = clipsChildren() || children_.empty();
   if (!contained || !canvas.quickReject(localBounds())) {
     if (clipsChildren()) {
-      canvas.clipRect(localBounds());
+      clip(canvas);
     }
     if (opacity_ < 1) {
       canvas.saveLayerAlphaf(nullptr, opacity_);
@@ -189,6 +213,20 @@ void View::paintTree(SkCanvas& canvas, const Appearance& appearance) const {
     }
   }
   canvas.restoreToCount(saved);
+}
+
+void View::clip(SkCanvas& canvas) const { canvas.clipRect(localBounds()); }
+
+SkPoint View::toLocal(SkPoint point) const {
+  if (parent_) {
+    point = parent_->toLocal(point);
+  }
+  point -= SkPoint::Make(bounds_.x(), bounds_.y()) + offset_;
+  if (scale_ != 1 && scale_ > 0) {
+    const SkPoint middle = {bounds_.width() / 2, bounds_.height() / 2};
+    point = middle + (point - middle) * (1 / scale_);
+  }
+  return point;
 }
 
 SkPoint View::originInSurface() const {
@@ -230,6 +268,13 @@ void View::invalidate(const SkRect& local) {
   for (View* view = this; view; view = view->parent_) {
     if (!view->visible_ || (view->clipsChildren() && !rect.intersect(view->localBounds()))) {
       return;
+    }
+    if (view->scale_ != 1) {
+      const float x = view->bounds_.width() / 2;
+      const float y = view->bounds_.height() / 2;
+      const float s = view->scale_;
+      rect = SkRect::MakeLTRB(x + (rect.left() - x) * s, y + (rect.top() - y) * s,
+                              x + (rect.right() - x) * s, y + (rect.bottom() - y) * s);
     }
     rect.offset(view->bounds_.x() + view->offset_.x(), view->bounds_.y() + view->offset_.y());
     if (!view->parent_ && view->host_ && !rect.isEmpty()) {

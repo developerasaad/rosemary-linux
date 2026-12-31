@@ -36,6 +36,8 @@ class SettingsScreen : public toolkit::Panel {
   // A watched service, or how things are drawn, changed. By default the list is
   // made again.
   virtual void update() { repopulate(); }
+  // Rows' icons have a dark form.
+  void appearanceChanged() override;
 
  protected:
   // Calls update() after each change of the signal, from the loop.
@@ -118,7 +120,14 @@ class SettingsScreen : public toolkit::Panel {
   std::vector<std::pair<Kind, std::string>> made_;
   std::size_t cursor_ = 0;
   // The icon of each row that has one.
-  std::map<const toolkit::View*, ImageSlot> icons_;
+  struct RowIcon {
+    toolkit::ListRow* row = nullptr;
+    std::string name;
+    ImageSlot slot;
+  };
+  // Asks for a row's icon in the appearance shown.
+  void load(RowIcon& icon);
+  std::map<const toolkit::View*, RowIcon> icons_;
   std::vector<services::Subscription> subscriptions_;
   foundation::Source pending_;
   std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);

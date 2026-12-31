@@ -66,6 +66,8 @@ class QuickSettings final : public toolkit::View {
   toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
   bool intercept(const toolkit::TouchEvent& event) override;
   bool onFrame(toolkit::Time now) override;
+  // Its images are tinted for the appearance, whatever refreshed first.
+  void appearanceChanged() override { refresh(); }
 
  protected:
   void layoutChildren(const toolkit::Appearance& appearance) override;

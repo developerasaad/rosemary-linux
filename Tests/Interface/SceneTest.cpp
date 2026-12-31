@@ -22,10 +22,27 @@ namespace {
 
 class Interaction : public SceneTest {};
 
+// Records the appearance that it was last told of.
+class Themed final : public View {
+ public:
+  void appearanceChanged() override { dark = appearance().dark; }
+  bool dark = false;
+};
+
 SkIRect areaOf(const View& view) {
   const SkPoint origin = view.originInSurface();
   return SkRect::MakeXYWH(origin.x(), origin.y(), view.size().width(), view.size().height())
       .roundOut();
+}
+
+TEST_F(Interaction, TellsEveryViewOfTheAppearance) {
+  Overlay& root = show(std::make_unique<Overlay>());
+  Themed& nested = root.emplace<Overlay>().emplace<Themed>();
+  EXPECT_FALSE(nested.dark);
+  scene->setAppearance(Appearance::darkGraphite());
+  EXPECT_TRUE(nested.dark);
+  // A view added later, or back, learns it as it joins.
+  EXPECT_TRUE(root.emplace<Themed>().dark);
 }
 
 TEST_F(Interaction, DamagesOnlyWhatChanged) {

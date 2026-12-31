@@ -29,6 +29,8 @@ class NetworkList final : public toolkit::GroupedList {
   NetworkList(Context& context, Actions actions);
   // Shows the service's state now, as when it comes back into view.
   void refresh();
+  // The signal images are tinted for the appearance.
+  void appearanceChanged() override { refresh(); }
 
  private:
   void choose(const std::string& ssid);

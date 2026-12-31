@@ -39,6 +39,8 @@ class StatusBar final : public toolkit::View {
   void setOnPull(Pull pull) { pull_ = std::move(pull); }
   // Redraws the indicators from the services.
   void refresh();
+  // Their images are tinted for the appearance.
+  void appearanceChanged() override { refresh(); }
 
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
   toolkit::EventResult handle(const toolkit::TouchEvent& event) override;

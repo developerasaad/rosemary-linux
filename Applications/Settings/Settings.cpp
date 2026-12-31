@@ -221,8 +221,22 @@ void SettingsScreen::icon(toolkit::ListRow& row, const std::string& name) {
   if (!icons_.contains(&row)) {
     row.setTile(nullptr);
   }
-  context_.images.packaged(icons_[&row], "settings/" + name, kIconSize, appearance().dark,
-                           [&row](sk_sp<SkImage> image) { row.setTile(std::move(image)); });
+  RowIcon& icon = icons_[&row];
+  icon.row = &row;
+  icon.name = name;
+  load(icon);
+}
+
+void SettingsScreen::load(RowIcon& icon) {
+  context_.images.packaged(
+      icon.slot, "settings/" + icon.name, kIconSize, appearance().dark,
+      [row = icon.row](sk_sp<SkImage> image) { row->setTile(std::move(image)); });
+}
+
+void SettingsScreen::appearanceChanged() {
+  for (auto& [view, icon] : icons_) {
+    load(icon);
+  }
 }
 
 void SettingsScreen::separate(toolkit::GroupBreak::Kind kind, const std::string& text) {

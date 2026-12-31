@@ -38,6 +38,8 @@ class Home final : public toolkit::View {
        std::function<void(const std::string&)> open);
   // Reads the applications and their icons again.
   void refresh();
+  // Icons have a dark form.
+  void appearanceChanged() override { refresh(); }
   std::vector<Tile> tiles() const;
   // Called when tiles, their icons or the page shown change.
   void setOnTiles(std::function<void()> callback) { tilesChanged_ = std::move(callback); }

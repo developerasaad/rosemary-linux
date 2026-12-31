@@ -33,6 +33,7 @@
 
 namespace veyrune::interface {
 
+class Banner;
 class Home;
 class NavigationBar;
 class Recents;
@@ -112,6 +113,8 @@ class Presentation {
   void showVolume();
   void showMessage(const std::string& message);
   void refreshBanner();
+  // The icon of the banner shown, in the appearance shown.
+  void loadBannerIcon();
   void refreshPrompts();
   void refreshLockNotifications();
 
@@ -193,6 +196,9 @@ class Presentation {
   std::string promptKey_;
   std::uint64_t prompt_ = 0;
   std::uint32_t bannerShown_ = 0;
+  // The banner that the session overlay holds, and the icon it names.
+  Banner* banner_ = nullptr;
+  std::string bannerAppIcon_;
   ImageSlot bannerIcon_;
   foundation::Source applicationsTimer_;
   foundation::Source promptTimer_;

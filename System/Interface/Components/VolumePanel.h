@@ -19,6 +19,7 @@ class VolumePanel final : public toolkit::Panel {
   // Called on each touch, so that the panel stays while it is used.
   void setOnUse(std::function<void()> callback) { used_ = std::move(callback); }
   void refresh();
+  void appearanceChanged() override { refresh(); }
 
   bool intercept(const toolkit::TouchEvent& event) override;
 

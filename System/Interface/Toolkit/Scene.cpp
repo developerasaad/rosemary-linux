@@ -12,7 +12,7 @@ namespace {
 
 // The event in the coordinates of view.
 TouchEvent local(const View& view, TouchEvent event) {
-  event.position -= view.originInSurface();
+  event.position = view.toLocal(event.position);
   return event;
 }
 
@@ -26,12 +26,15 @@ TouchEvent cancelled(TouchEvent event) {
 Scene::Scene(foundation::MainLoop& loop, const Appearance& appearance, std::unique_ptr<View> root)
     : loop_(loop), appearance_(appearance), root_(std::move(root)) {
   root_->setHost(this);
+  // Views built before had no appearance to make anything for.
+  root_->announceAppearance();
 }
 
 Scene::~Scene() { root_->setHost(nullptr); }
 
 void Scene::setAppearance(const Appearance& appearance) {
   appearance_ = appearance;
+  root_->announceAppearance();
   requestLayout();
   damage(SkIRect::MakeSize(size_));
 }
@@ -86,7 +89,7 @@ View* Scene::dispatchDown(View& view, const TouchEvent& event) {
     }
     View& child = *children[i];
     const TouchEvent at = local(child, event);
-    if (child.localBounds().contains(at.position.x(), at.position.y())) {
+    if (child.hits(at.position)) {
       if (View* target = dispatchDown(child, event)) {
         return target;
       }

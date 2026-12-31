@@ -118,6 +118,10 @@ void Home::rebuild() {
       const auto open = open_;
       open(id);
     });
+    // Its last image until the one asked for arrives, so that nothing blinks.
+    if (const auto known = images_.find(entry.id); known != images_.end()) {
+      button.setIcon(known->second);
+    }
     tiles_[entry.id] = &button;
     context_.images.application(icons_[entry.id], entry.icon, appearance().metrics.iconApplication,
                                 appearance().dark, [this, id = entry.id](sk_sp<SkImage> image) {

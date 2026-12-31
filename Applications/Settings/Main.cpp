@@ -102,14 +102,12 @@ int run(const std::string& screen) {
     settings->refresh();
   });
   bool dark = preferences.state().dark;
-  const services::Subscription theme =
-      preferences.changed().connect([&shown, &preferences, &settings, &dark] {
-        if (preferences.state().dark != dark) {
-          dark = preferences.state().dark;
-          shown.scene().setAppearance(apps::appearanceFor(dark));
-          settings->refresh();
-        }
-      });
+  const services::Subscription theme = preferences.changed().connect([&shown, &preferences, &dark] {
+    if (preferences.state().dark != dark) {
+      dark = preferences.state().dark;
+      shown.scene().setAppearance(apps::appearanceFor(dark));
+    }
+  });
   settings->open(screen);
   loop.run();
   shownWindow = nullptr;
