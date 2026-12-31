@@ -368,9 +368,7 @@ void Compositor::Impl::onUnmap(Toplevel& window) {
     // Keep drawing it while it leaves.
     stage->freeze(window.id, usableArea.size());
     const std::uint32_t id = window.id;
-    Pose gone = stage->pose(id).value_or(fullPose());
-    gone.alpha = 0;
-    stage->animate(id, gone, foundation::Curve::timed(0.2F), [this, id] { stage->remove(id); });
+    stage->fade(id, foundation::Curve::timed(0.2F), [this, id] { stage->remove(id); });
   }
   window.mapped = false;
   window.revealed = false;

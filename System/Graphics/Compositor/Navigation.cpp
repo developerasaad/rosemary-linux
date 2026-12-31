@@ -434,7 +434,7 @@ void Compositor::Impl::finishLaunch(Toplevel& window) {
   launch.reset();
   // The splash becomes the window where it is. Launched from a window, without a
   // splash, it comes to the front as any other window does.
-  stage->adopt(window.id);
+  stage->adopt(dialogOf(window).id);
   activate(window, true);
 }
 

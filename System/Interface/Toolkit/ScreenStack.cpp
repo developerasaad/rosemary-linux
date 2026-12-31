@@ -11,8 +11,9 @@
 
 namespace veyrune::toolkit {
 
-// Darkens the screen below. It draws its own translucency rather than having the
-// view's opacity, which would need a layer of the whole display.
+// Lies between the two screens of a transition: it darkens the one below and
+// takes the touches that would reach it. It draws its own translucency rather
+// than having the view's opacity, which would need a layer of the whole display.
 class ScreenStack::Shade final : public View {
  public:
   void setStrength(float strength) {
@@ -21,7 +22,12 @@ class ScreenStack::Shade final : public View {
       invalidate();
     }
   }
+  EventResult handle(const TouchEvent&) override { return EventResult::Handled; }
+
   void paint(SkCanvas& canvas, const Appearance&) const override {
+    if (strength_ <= 0) {
+      return;
+    }
     SkPaint paint;
     paint.setColor(SK_ColorBLACK);
     paint.setAlphaf(strength_);
@@ -35,8 +41,7 @@ class ScreenStack::Shade final : public View {
 View& ScreenStack::show(std::unique_ptr<View> screen, Transition transition) {
   finish();
   View* const previous = current_;
-  const bool shaded = previous && motion_.shade > 0;
-  if (shaded && transition == Transition::Forward) {
+  if (previous && transition == Transition::Forward) {
     shade_ = &add(std::make_unique<Shade>());
   }
   current_ = &add(std::move(screen));
@@ -51,9 +56,7 @@ View& ScreenStack::show(std::unique_ptr<View> screen, Transition transition) {
   if (transition == Transition::Back) {
     // The screen that leaves is the deeper one: it stays on top.
     std::unique_ptr<View> top = remove(*leaving_);
-    if (shaded) {
-      shade_ = &add(std::make_unique<Shade>());
-    }
+    shade_ = &add(std::make_unique<Shade>());
     leaving_ = &add(std::move(top));
   }
   leaving_->setEnabled(false);

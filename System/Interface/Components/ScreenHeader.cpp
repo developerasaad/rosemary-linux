@@ -49,6 +49,7 @@ ListScreen::ListScreen(std::string title, std::function<void()> back, float topI
   if (back || !title.empty()) {
     column.emplace<ScreenHeader>(std::move(title), std::move(back));
   }
+  top_ = &column.emplace<Linear>(Axis::Vertical);
   ScrollView& scroll = column.emplace<ScrollView>();
   scroll.setFlex(1);
   rows_ = &scroll.setContent(std::make_unique<Linear>(Axis::Vertical, 0.0F, Insets{8, 0, 8, 24}));

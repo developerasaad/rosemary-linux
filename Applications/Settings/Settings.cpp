@@ -330,6 +330,9 @@ void Settings::descend(std::string name, const Factory& factory, toolkit::Transi
   if (auto* target = host()) {
     target->focus(nullptr);
   }
+  // A screen still leaving goes first, so that its end does not undo what the
+  // next one starts, such as a search for devices.
+  stack_->settle();
   std::unique_ptr<SettingsScreen> screen = factory(*this);
   SettingsScreen& shown = *screen;
   history_.push_back({.name = std::move(name), .screen = &shown, .held = nullptr});

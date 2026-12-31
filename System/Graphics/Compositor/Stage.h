@@ -66,6 +66,8 @@ class Stage final : public Content {
   // logical pixels a second.
   void animate(std::uint64_t id, const Pose& pose, const foundation::Curve& curve,
                std::function<void()> done = {}, std::optional<SkPoint> release = std::nullopt);
+  // Fades an item out where it is heading, and then calls done.
+  void fade(std::uint64_t id, const foundation::Curve& curve, std::function<void()> done);
   // Keeps drawing the window's present contents once the window has gone.
   void freeze(std::uint64_t id, SkISize size);
   // Their pixels were on a GPU that was reset.

@@ -81,6 +81,7 @@ struct Flashlight::Impl {
   foundation::SignalConnection monitorChanged;
   foundation::GObjectPtr<GDBusConnection> bus;
   std::uint64_t reads = 0;
+  std::uint64_t applied = 0;
   // While a write is on its way, what was asked for since, and who waits.
   std::optional<bool> writing;
   std::optional<bool> next;
@@ -94,8 +95,10 @@ struct Flashlight::Impl {
     runInThread<Led>(
         cancellable.get(), [file = device, root = leds] { return readLed(file, root); },
         [this, order = ++reads, done = std::move(done)](Led& found) {
-          // Reads on different threads can finish out of order.
-          if (order == reads) {
+          // Reads on different threads can finish out of order: an older one is
+          // dropped, but not for a newer one that has not finished.
+          if (order > applied) {
+            applied = order;
             apply(found);
           }
           if (done) {

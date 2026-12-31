@@ -30,8 +30,6 @@ constexpr float kCorner = 24;
 constexpr float kCoverage = 0.9F;
 // A release faster than this moves a stage on, in logical pixels a second.
 constexpr float kFling = 500;
-// The tiles' grid and its top, where a drag moves the shade rather than scrolls.
-constexpr float kDragTop = 260;
 
 }  // namespace
 
@@ -98,6 +96,7 @@ QuickSettings::QuickSettings(Context& context, services::Flashlight& flashlight,
       scroll.setContent(std::make_unique<toolkit::Linear>(toolkit::Axis::Vertical, 10.0F));
 
   auto& tiles = content.emplace<toolkit::Grid>(2, toolkit::Metrics{}.tileHeight, 8.0F);
+  tiles_ = &tiles;
   wifi_ = &tiles.emplace<toolkit::ToggleTile>("Wi-Fi");
   wifi_->setOnToggle(
       [this](bool on) { context_.network.setWifiEnabled(on, context_.report("Wi-Fi")); });
@@ -410,9 +409,11 @@ bool QuickSettings::intercept(const toolkit::TouchEvent& event) {
     drag_.handle(event);
     return false;
   }
-  // Drags that start on the tiles move the shade; those lower down scroll the
-  // notifications.
-  if (!drag_.follows(event.id) || event.position.y() > kDragTop) {
+  // Drags that start on the tiles or above move the shade; those lower down
+  // scroll the notifications.
+  const float tilesEnd =
+      tiles_->originInSurface().y() + tiles_->size().height() - originInSurface().y();
+  if (!drag_.follows(event.id) || event.position.y() > tilesEnd) {
     return false;
   }
   if (drag_.handle(event) != toolkit::DragRecognizer::State::Dragging) {

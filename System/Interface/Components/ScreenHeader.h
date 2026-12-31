@@ -29,8 +29,11 @@ class ListScreen : public Panel {
 
   // The rows of the screen. The scroll position stays when they change.
   Linear& rows() { return *rows_; }
+  // A row of the screen that does not scroll, below the header.
+  Linear& top() { return *top_; }
 
  private:
+  Linear* top_ = nullptr;
   Linear* rows_ = nullptr;
 };
 

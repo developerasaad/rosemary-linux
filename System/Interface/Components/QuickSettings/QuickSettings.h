@@ -86,6 +86,7 @@ class QuickSettings final : public toolkit::View {
   Actions actions_;
   toolkit::Panel* sheet_ = nullptr;
   toolkit::View* status_ = nullptr;
+  toolkit::View* tiles_ = nullptr;
   toolkit::Label* date_ = nullptr;
   toolkit::GlyphButton* settingsButton_ = nullptr;
   toolkit::GlyphButton* lockButton_ = nullptr;

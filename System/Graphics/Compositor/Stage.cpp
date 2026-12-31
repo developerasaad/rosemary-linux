@@ -98,6 +98,18 @@ void Stage::animate(std::uint64_t id, const Pose& pose, const foundation::Curve&
   }
 }
 
+void Stage::fade(std::uint64_t id, const foundation::Curve& curve, std::function<void()> done) {
+  const auto found = items_.find(id);
+  if (found == items_.end()) {
+    return;
+  }
+  found->second.values[Alpha].to(0, curve);
+  found->second.done = std::move(done);
+  if (layer_) {
+    layer_->requestFrame();
+  }
+}
+
 void Stage::freeze(std::uint64_t id, SkISize size) {
   const auto found = items_.find(id);
   if (found == items_.end() || found->second.frozen || size.isEmpty()) {
