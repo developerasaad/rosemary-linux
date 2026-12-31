@@ -22,6 +22,9 @@
 #include "Interface/Screens/Recents/Recents.h"
 #include "Interface/Screens/SetupAssistant/SetupAssistant.h"
 #include "Interface/Toolkit/Theme/Appearance.h"
+#include "Interface/Toolkit/Typography/Text.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkSurface.h"
 
 namespace veyrune::interface {
 namespace {
@@ -50,6 +53,9 @@ constexpr std::uint32_t kAnchorAll = kAnchorTop | kAnchorBottom | kAnchorSides;
 toolkit::Appearance appearanceFor(bool dark) {
   return dark ? toolkit::Appearance::darkGraphite() : toolkit::Appearance::light();
 }
+
+// The widest name of a recents card, in logical pixels.
+constexpr float kLabelWidth = 180;
 
 std::string format(const std::tm& time, const char* pattern) {
   std::array<char, 64> text{};
@@ -933,6 +939,28 @@ void Presentation::createAuthorization() {
   refreshPrompts();
 }
 
+// Light text for the dimmed wallpaper behind recents.
+sk_sp<SkImage> Presentation::labelImage(const std::string& name) const {
+  toolkit::TextStyle style =
+      toolkit::textStyle(appearance_, toolkit::TextRole::Label, toolkit::ColorRole::TextPrimary);
+  style.color = SK_ColorWHITE;
+  toolkit::TextBlock text;
+  text.set(name, style);
+  const SkSize size = text.measure(kLabelWidth);
+  const float scale = options_.display.scale;
+  const sk_sp<SkSurface> surface = SkSurfaces::Raster(
+      SkImageInfo::MakeN32Premul(std::max(static_cast<int>(std::ceil(size.width() * scale)), 1),
+                                 std::max(static_cast<int>(std::ceil(size.height() * scale)), 1)));
+  if (!surface) {
+    return nullptr;
+  }
+  SkCanvas& canvas = *surface->getCanvas();
+  canvas.clear(SK_ColorTRANSPARENT);
+  canvas.scale(scale, scale);
+  text.paint(canvas, SkRect::MakeWH(std::ceil(size.width()), size.height()));
+  return surface->makeImageSnapshot();
+}
+
 void Presentation::sendApplications() {
   if (!home_) {
     return;
@@ -945,11 +973,17 @@ void Presentation::sendApplications() {
       if (name.empty()) {
         continue;
       }
-      const Sent now = {.icon = tile.icon ? tile.icon->uniqueID() : 0, .area = tile.area};
+      const std::uint32_t icon = tile.icon ? tile.icon->uniqueID() : 0;
       Sent& last = sent_[name];
-      if (last.icon != now.icon || last.area != now.area) {
-        last = now;
+      if (last.icon != icon || last.area != tile.area) {
+        last.icon = icon;
+        last.area = tile.area;
         link_.setApplication(display_, name, tile.icon, tile.area);
+      }
+      // After the application, which the compositor then knows.
+      if (last.label != tile.name) {
+        last.label = tile.name;
+        link_.setLabel(display_, name, labelImage(tile.name));
       }
     }
   }

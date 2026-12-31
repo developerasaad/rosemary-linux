@@ -236,6 +236,7 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
     touches[id] = touch;
     navigationTouch = id;
     navigation.begin(point, milliseconds(time), static_cast<float>(screen.width()));
+    gesturePose.reset();
     return;
   }
   if (!locked && options.mode != SessionMode::Greeter && !backTouch &&

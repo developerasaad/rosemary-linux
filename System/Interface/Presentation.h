@@ -116,6 +116,7 @@ class Presentation {
   void refreshLockNotifications();
 
   void createAuthorization();
+  sk_sp<SkImage> labelImage(const std::string& name) const;
   void sendApplications();
   void applyPreferences();
   void tell(const std::tm& time);
@@ -182,6 +183,7 @@ class Presentation {
   bool overlayModal_ = false;
   bool pulling_ = false;
   struct Sent {
+    std::string label;
     std::uint32_t icon = 0;
     SkIRect area = SkIRect::MakeEmpty();
   };

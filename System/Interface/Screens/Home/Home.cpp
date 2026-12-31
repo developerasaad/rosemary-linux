@@ -56,7 +56,8 @@ std::vector<Home::Tile> Home::tiles() const {
   const float inset = appearance().metrics.grid;
   for (std::size_t i = 0; i < entries_.size(); ++i) {
     const Entry& entry = entries_[i];
-    Tile tile{.id = entry.id, .startupClass = entry.startupClass, .icon = nullptr};
+    Tile tile{
+        .id = entry.id, .name = entry.name, .startupClass = entry.startupClass, .icon = nullptr};
     if (const auto image = images_.find(entry.id); image != images_.end()) {
       tile.icon = image->second;
     }

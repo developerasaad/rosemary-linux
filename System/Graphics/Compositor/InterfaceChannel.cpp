@@ -75,6 +75,12 @@ struct InterfaceChannel::Requests {
       wlr_buffer_unlock(buffer);
     }
   }
+  static void setLabel(wl_client*, wl_resource* resource, const char* appId, wl_resource* label) {
+    if (wlr_buffer* buffer = wlr_buffer_try_from_resource(label)) {
+      handler(resource).setLabel(text(appId), buffer);
+      wlr_buffer_unlock(buffer);
+    }
+  }
   static void setTheme(wl_client*, wl_resource* resource, std::uint32_t color) {
     handler(resource).setSplashColor(color);
   }
@@ -126,6 +132,7 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .get_token = getToken,
     .launch_failed = launchFailed,
     .set_application = setApplication,
+    .set_label = setLabel,
     .set_theme = setTheme,
     .set_recents_area = setRecentsArea,
     .submit_password = submitPassword,
@@ -146,7 +153,7 @@ InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* displ
       handler_(handler),
       command_(std::move(command)),
       testHooks_(testHooks) {
-  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 1, this, &bind);
+  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 2, this, &bind);
   wl_display_set_global_filter(display_, &filter, this);
   clientDestroy_.owner = this;
   clientDestroy_.listener.notify = [](wl_listener* listener, void*) {

@@ -28,6 +28,7 @@ class Home final : public toolkit::View {
   // An application on home: its icon and, on the page shown, where the icon is.
   struct Tile {
     std::string id;  // of the desktop entry
+    std::string name;
     std::string startupClass;
     sk_sp<SkImage> icon;
     SkIRect area = SkIRect::MakeEmpty();  // in surface coordinates

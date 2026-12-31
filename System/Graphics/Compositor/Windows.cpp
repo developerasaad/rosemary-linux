@@ -569,15 +569,19 @@ void Compositor::Impl::drawWindow(SkCanvas& canvas, std::uint64_t id, const SkRe
   if (!window->x11) {
     wlr_xdg_surface_get_geometry(window->handle->base, &geometry);
   }
-  if (geometry.width <= 0 || geometry.height <= 0) {
+  if (geometry.width <= 0 || geometry.height <= 0 || usableArea.isEmpty() || !window->tree) {
     return;
   }
   canvas.save();
   canvas.clipRect(rect);
   canvas.translate(rect.left(), rect.top());
-  const float scaled = rect.width() / static_cast<float>(geometry.width);
+  // The window area scaled to rect, with the window where the scene shows it in
+  // that area: a dialog keeps its place and size, and a window that refused the
+  // size it was given looks in a transition as it does at its end.
+  const float scaled = rect.width() / static_cast<float>(usableArea.width());
   canvas.scale(scaled, scaled);
-  canvas.translate(static_cast<float>(-geometry.x), static_cast<float>(-geometry.y));
+  canvas.translate(static_cast<float>(window->tree->node.x - usableArea.x() - geometry.x),
+                   static_cast<float>(window->tree->node.y - usableArea.y() - geometry.y));
   Draw draw{&canvas, layerRenderer.get(), alpha};
   wlr_surface_for_each_surface(window->surface(), drawSurface, &draw);
   canvas.restore();

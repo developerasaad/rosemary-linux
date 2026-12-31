@@ -39,6 +39,8 @@ class InterfaceHandler {
   virtual void abandonLaunch(const std::string& appId) = 0;
   // icon may be null, and is only read during the call.
   virtual void setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) = 0;
+  // label is only read during the call.
+  virtual void setLabel(const std::string& appId, wlr_buffer* label) = 0;
   virtual void setSplashColor(std::uint32_t argb) = 0;
   virtual void setRecentsArea(SkIRect area) = 0;
   virtual void submitPassword(std::string user, foundation::UniqueFd password) = 0;

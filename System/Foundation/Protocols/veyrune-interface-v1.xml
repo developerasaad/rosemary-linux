@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="1">
+  <interface name="veyrune_interface_v1" version="2">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -160,6 +160,15 @@ SPDX-License-Identifier: BSD-3-Clause
       <arg name="y" type="int"/>
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
+    </request>
+
+    <request name="set_label" since="2">
+      <description summary="what names an application in recents">
+        The name, drawn by the interface as an ARGB8888 shared memory buffer at
+        the display's scale, for the recents card of the application.
+      </description>
+      <arg name="app_id" type="string"/>
+      <arg name="label" type="object" interface="wl_buffer"/>
     </request>
 
     <request name="set_theme">

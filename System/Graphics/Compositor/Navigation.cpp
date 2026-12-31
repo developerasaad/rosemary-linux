@@ -32,6 +32,9 @@ const Curve kSettleSpring = Curve::spring(0.3F, 1.0F);
 constexpr float kCardRadius = 24;
 constexpr float kSwitchGap = 16;
 constexpr float kHoldShrink = 0.25F;
+// A faster release than this moves a window no faster, in logical pixels a
+// second, so that it does not overshoot off the display.
+constexpr float kLargestRelease = 2500;
 // A launch with no window by then has failed.
 constexpr std::chrono::seconds kLaunchTimeout{10};
 // A window still open this long after it was asked to close refuses, or asks.
@@ -59,7 +62,30 @@ Pose Compositor::Impl::tilePose(const std::string& appId) const {
     const SkRect area = windowRect();
     tile = SkRect::MakeXYWH(area.centerX() - 24, area.bottom() - 48, 48, 48);
   }
-  return {.rect = tile, .radius = std::min(tile.width(), tile.height()) / 2, .splash = 1};
+  // The corners of an icon's shape.
+  return {.rect = tile, .radius = std::min(tile.width(), tile.height()) / 4, .splash = 1};
+}
+
+// Where a window goes home to: onto its tile, ending as its icon there, or
+// fading away where home shows none.
+Pose Compositor::Impl::homePose(const std::string& appId) const {
+  Pose pose = tilePose(appId);
+  const Application* known = application(appId);
+  if (!known || known->tile.isEmpty()) {
+    pose.alpha = 0;
+  }
+  return pose;
+}
+
+// The velocity of a released finger in screen coordinates, bounded.
+SkPoint Compositor::Impl::releaseVelocity() const {
+  const SkPoint speed = navigation.velocity();  // to the right and upwards
+  SkPoint velocity = {speed.x(), -speed.y()};
+  const float length = velocity.length();
+  if (length > kLargestRelease) {
+    velocity.scale(kLargestRelease / length);
+  }
+  return velocity;
 }
 
 Toplevel& Compositor::Impl::dialogOf(Toplevel& window) const {
@@ -242,7 +268,7 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
   windowsChanged();
 }
 
-void Compositor::Impl::goHome(bool animate) {
+void Compositor::Impl::goHome(bool animate, std::optional<SkPoint> release) {
   if (locked) {
     return;
   }
@@ -255,14 +281,15 @@ void Compositor::Impl::goHome(bool animate) {
         if (!stage->has(window->id)) {
           stage->set(window->id, window->appId(), fullPose());
         }
-        Pose tile = tilePose(window->appId());
-        tile.alpha = 0;
         const std::uint32_t id = window->id;
         stage->raise(id);
-        stage->animate(id, tile, kHomeSpring, [this, id] {
-          stage->remove(id);
-          updateVisibility();
-        });
+        stage->animate(
+            id, homePose(window->appId()), kHomeSpring,
+            [this, id] {
+              stage->remove(id);
+              updateVisibility();
+            },
+            release);
       }
     }
   }
@@ -270,7 +297,7 @@ void Compositor::Impl::goHome(bool animate) {
   windowsChanged();
 }
 
-void Compositor::Impl::showRecents() {
+void Compositor::Impl::showRecents(std::optional<SkPoint> release) {
   if (locked || options.mode != SessionMode::Session || front == Front::Recents) {
     return;
   }
@@ -292,7 +319,8 @@ void Compositor::Impl::showRecents() {
       }
       stage->set(window.id, window.appId(), start);
     }
-    stage->animate(window.id, card, kRecentsSpring);
+    stage->animate(window.id, card, kRecentsSpring, {},
+                   &window == current ? release : std::nullopt);
   }
   if (current) {
     stage->raise(current->id);
@@ -375,9 +403,13 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId,
   }
   started.timeout = loop.after(kLaunchTimeout, [this] { endLaunch(true); });
   launch = std::move(started);
-  // The splash grows from the tile at once, before the program has started.
+  // The splash grows from the tile at once, before the program has started; one
+  // of the same application that was on its way back turns round where it is.
   if (front != Front::Application) {
-    stage->set(Stage::kSplash, appId, tilePose(appId));
+    const Pose start = stage->application(Stage::kSplash) == appId
+                           ? stage->pose(Stage::kSplash).value_or(tilePose(appId))
+                           : tilePose(appId);
+    stage->set(Stage::kSplash, appId, start);
     Pose full = fullPose();
     full.splash = 1;
     stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds));
@@ -400,11 +432,9 @@ bool Compositor::Impl::belongsToLaunch(const Toplevel& window) const {
 
 void Compositor::Impl::finishLaunch(Toplevel& window) {
   launch.reset();
-  if (stage->has(Stage::kSplash)) {
-    stage->adopt(window.id);
-  } else {
-    stage->set(window.id, window.appId(), tilePose(window.appId()));
-  }
+  // The splash becomes the window where it is. Launched from a window, without a
+  // splash, it comes to the front as any other window does.
+  stage->adopt(window.id);
   activate(window, true);
 }
 
@@ -415,9 +445,8 @@ void Compositor::Impl::endLaunch(bool failed) {
   const std::string app = launch->app;
   launch.reset();
   if (stage->has(Stage::kSplash)) {
-    Pose gone = tilePose(app);
-    gone.alpha = 0;
-    stage->animate(Stage::kSplash, gone, kHomeSpring, [this] { stage->remove(Stage::kSplash); });
+    stage->animate(Stage::kSplash, homePose(app), kHomeSpring,
+                   [this] { stage->remove(Stage::kSplash); });
   }
   if (failed) {
     channel->sendLaunchFailed(app);
@@ -456,7 +485,11 @@ void Compositor::Impl::followNavigation() {
   const float distance = std::max(full.rect.bottom() - card.rect.bottom(), 1.0F);
   const float up = std::max(travel.y() - NavigationGesture::kSlop, 0.0F);
   const float part = std::clamp(up / distance, 0.0F, 1.0F);
-  SkRect rect = lerp(full.rect, card.rect, part);
+  if (!gesturePose) {
+    gesturePose = stage->pose(window->id).value_or(full);
+  }
+  const Pose& base = *gesturePose;
+  SkRect rect = lerp(base.rect, card.rect, part);
   if (up > distance) {
     // Further up it resists, shrinking less and less.
     const float extra = std::min((up - distance) / (2 * distance), 1.0F);
@@ -466,7 +499,10 @@ void Compositor::Impl::followNavigation() {
                             rect.width() * shrink, rect.height() * shrink);
   }
   rect.offset(travel.x() * part, 0);
-  stage->set(window->id, window->appId(), {.rect = rect, .radius = kCardRadius * part});
+  stage->set(window->id, window->appId(),
+             {.rect = rect,
+              .radius = lerp(base.radius, kCardRadius, part),
+              .splash = base.splash * (1 - part)});
   stage->raise(window->id);
   updateVisibility();
 }
@@ -569,7 +605,7 @@ void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
     return;
   }
   if (outcome == Outcome::Recents) {
-    showRecents();
+    showRecents(releaseVelocity());
     return;
   }
   if (front == Front::Home) {
@@ -580,7 +616,7 @@ void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
     return;
   }
   if (outcome == Outcome::Home) {
-    goHome(true);
+    goHome(true, releaseVelocity());
     return;
   }
   if (outcome == Outcome::Previous || outcome == Outcome::Next) {

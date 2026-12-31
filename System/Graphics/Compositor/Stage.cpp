@@ -16,8 +16,12 @@ namespace veyrune::graphics {
 
 namespace {
 
-constexpr float kChipSize = 40;
-constexpr float kChipGap = 8;
+// The icon and name above a recents card.
+constexpr float kChipSize = 32;
+constexpr float kChipGap = 10;
+constexpr float kChipSpace = 8;  // between the icon and the name
+// The largest size of the icon in the launch splash.
+constexpr float kSplashIcon = 72;
 
 void drawIcon(SkCanvas& canvas, const sk_sp<SkImage>& icon, float centreX, float centreY,
               float side, float alpha) {
@@ -74,14 +78,19 @@ void Stage::set(std::uint64_t id, const std::string& appId, const Pose& pose) {
 }
 
 void Stage::animate(std::uint64_t id, const Pose& pose, const foundation::Curve& curve,
-                    std::function<void()> done) {
+                    std::function<void()> done, std::optional<SkPoint> release) {
   const auto found = items_.find(id);
   if (found == items_.end()) {
     return;
   }
   const std::array<float, kValues> values = write(pose);
   for (std::size_t i = 0; i < kValues; ++i) {
-    found->second.values[i].to(values[i], curve);
+    foundation::Animator& value = found->second.values[i];
+    if (release && i <= Bottom) {
+      value.release(values[i], i == Left || i == Right ? release->x() : release->y(), curve);
+    } else if (value.target() != values[i]) {
+      value.to(values[i], curve);
+    }
   }
   found->second.done = std::move(done);
   if (layer_) {
@@ -145,6 +154,11 @@ void Stage::raise(std::uint64_t id) {
     order_.push_back(id);
     changed();
   }
+}
+
+std::string Stage::application(std::uint64_t id) const {
+  const auto found = items_.find(id);
+  return found == items_.end() ? std::string() : found->second.appId;
 }
 
 std::optional<Pose> Stage::pose(std::uint64_t id) const {
@@ -219,17 +233,42 @@ void Stage::paintItem(SkCanvas& canvas, std::uint64_t id, const Item& shown) con
     source_.window(canvas, id, pose.rect, pose.alpha);
   }
   if (pose.splash > 0) {
+    const float shorter = std::min(pose.rect.width(), pose.rect.height());
+    const float side = std::min(shorter, kSplashIcon);
+    // The background comes in as the item grows past the icon, so that at the
+    // size of an icon on home only the icon is there.
+    const float grown = std::clamp((shorter - side) / side, 0.0F, 1.0F);
     SkPaint paint;
     paint.setColor(splashColor_);
-    paint.setAlphaf(pose.alpha * pose.splash);
+    paint.setAlphaf(pose.alpha * pose.splash * grown);
     canvas.drawRect(pose.rect, paint);
-    const float side = std::min({pose.rect.width(), pose.rect.height(), 72.0F});
     drawIcon(canvas, icon, pose.rect.centerX(), pose.rect.centerY(), side,
              pose.alpha * pose.splash);
   }
   canvas.restore();
-  drawIcon(canvas, icon, pose.rect.centerX(), pose.rect.top() - kChipGap - kChipSize / 2, kChipSize,
-           pose.alpha * pose.chip);
+  if (pose.chip > 0) {
+    paintChip(canvas, shown.appId, icon, pose);
+  }
+}
+
+void Stage::paintChip(SkCanvas& canvas, const std::string& appId, const sk_sp<SkImage>& icon,
+                      const Pose& pose) const {
+  const float alpha = pose.alpha * pose.chip;
+  const float middle = pose.rect.top() - kChipGap - kChipSize / 2;
+  const sk_sp<SkImage> label = source_.label(appId);
+  if (!label) {
+    drawIcon(canvas, icon, pose.rect.centerX(), middle, kChipSize, alpha);
+    return;
+  }
+  const float width = static_cast<float>(label->width()) / scale_;
+  const float height = static_cast<float>(label->height()) / scale_;
+  const float left = pose.rect.centerX() - (kChipSize + kChipSpace + width) / 2;
+  drawIcon(canvas, icon, left + kChipSize / 2, middle, kChipSize, alpha);
+  SkPaint paint;
+  paint.setAlphaf(alpha);
+  canvas.drawImageRect(
+      label, SkRect::MakeXYWH(left + kChipSize + kChipSpace, middle - height / 2, width, height),
+      SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone), &paint);
 }
 
 void Stage::paint(SkCanvas& canvas) {

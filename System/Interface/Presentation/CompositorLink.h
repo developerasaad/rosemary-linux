@@ -83,6 +83,8 @@ class CompositorLink {
   // icon is read at once; tile is empty when home shows none.
   void setApplication(toolkit::Display& display, const std::string& appId,
                       const sk_sp<SkImage>& icon, const SkIRect& tile);
+  // The application's name, drawn at the display's scale, for recents.
+  void setLabel(toolkit::Display& display, const std::string& appId, const sk_sp<SkImage>& label);
   void setTheme(std::uint32_t splashColor);
   void setRecentsArea(const SkIRect& area);
   void submitPassword(const std::string& user, const auth::Secret& password);

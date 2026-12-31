@@ -46,6 +46,8 @@ class Stage final : public Content {
     std::function<void(SkCanvas&, std::uint64_t window, const SkRect& rect, float alpha)> window;
     // The icon of the application of an item, or null.
     std::function<sk_sp<SkImage>(const std::string& appId)> icon;
+    // Its name, at the output's scale, or null.
+    std::function<sk_sp<SkImage>(const std::string& appId)> label;
     // Draws into an image of this size that lives on the graphics device.
     std::function<sk_sp<SkImage>(SkISize, const std::function<void(SkCanvas&)>&)> snapshot;
   };
@@ -59,9 +61,11 @@ class Stage final : public Content {
   // Places an item at once, creating it on top of the others if it is new.
   void set(std::uint64_t id, const std::string& appId, const Pose& pose);
   // Sends an item towards a pose; done is called once it has arrived, unless the
-  // item is sent elsewhere or removed first.
+  // item is sent elsewhere or removed first. What already heads there keeps its
+  // course. release is the velocity of a finger that let go of the item, in
+  // logical pixels a second.
   void animate(std::uint64_t id, const Pose& pose, const foundation::Curve& curve,
-               std::function<void()> done = {});
+               std::function<void()> done = {}, std::optional<SkPoint> release = std::nullopt);
   // Keeps drawing the window's present contents once the window has gone.
   void freeze(std::uint64_t id, SkISize size);
   // Their pixels were on a GPU that was reset.
@@ -72,6 +76,8 @@ class Stage final : public Content {
   void clear();
   void raise(std::uint64_t id);
   bool has(std::uint64_t id) const { return items_.contains(id); }
+  // The application of an item, empty for none.
+  std::string application(std::uint64_t id) const;
   std::optional<Pose> pose(std::uint64_t id) const;
   bool empty() const { return items_.empty() && !back_; }
   std::vector<std::uint64_t> ids() const { return order_; }
@@ -102,6 +108,8 @@ class Stage final : public Content {
   static std::array<float, kValues> write(const Pose& pose);
   Item& item(std::uint64_t id, const std::string& appId, const Pose& pose);
   void paintItem(SkCanvas& canvas, std::uint64_t id, const Item& item) const;
+  void paintChip(SkCanvas& canvas, const std::string& appId, const sk_sp<SkImage>& icon,
+                 const Pose& pose) const;
   void changed();
 
   Source source_;

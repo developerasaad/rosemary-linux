@@ -26,7 +26,7 @@ namespace {
 // The display comes on by then even if the interface has drawn nothing.
 constexpr std::chrono::seconds kFirstFrameWait{5};
 constexpr std::chrono::seconds kCloseWaitAtExit{3};
-constexpr int kLargestIcon = 512;
+constexpr int kLargestImage = 512;
 constexpr std::size_t kMaxApplications = 1024;
 
 // The Wayland event loop as a source of the GLib loop.
@@ -211,6 +211,11 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
           [this](const std::string& appId) {
             const Application* known = application(appId);
             return known ? known->icon : sk_sp<SkImage>();
+          },
+      .label =
+          [this](const std::string& appId) {
+            const Application* known = application(appId);
+            return known ? known->label : sk_sp<SkImage>();
           },
       .snapshot =
           [this](SkISize pixels, const std::function<void(SkCanvas&)>& draw) {
@@ -490,11 +495,11 @@ void Compositor::Impl::renderFrame() {
   }
 }
 
-sk_sp<SkImage> Compositor::Impl::readIcon(wlr_buffer* buffer) {
+sk_sp<SkImage> Compositor::Impl::readImage(wlr_buffer* buffer) {
   void* data = nullptr;
   std::uint32_t format = 0;
   std::size_t stride = 0;
-  if (buffer->width > kLargestIcon || buffer->height > kLargestIcon ||
+  if (buffer->width > kLargestImage || buffer->height > kLargestImage ||
       !wlr_buffer_begin_data_ptr_access(buffer, WLR_BUFFER_DATA_PTR_ACCESS_READ, &data, &format,
                                         &stride)) {
     return nullptr;
@@ -520,17 +525,33 @@ void Compositor::Impl::interfaceBound() {
   channel->sendReady();
 }
 
-void Compositor::Impl::setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) {
+Application* Compositor::Impl::applicationFor(const std::string& appId) {
   if (appId.empty() || (applications.size() >= kMaxApplications && !applications.contains(appId))) {
+    return nullptr;
+  }
+  return &applications[appId];
+}
+
+void Compositor::Impl::setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) {
+  Application* known = applicationFor(appId);
+  if (!known) {
     return;
   }
-  Application& known = applications[appId];
   if (icon) {
-    known.icon = readIcon(icon);
+    known->icon = readImage(icon);
   }
-  known.tile = tile;
+  known->tile = tile;
   if (!stage->empty()) {
     stage->repaint();
+  }
+}
+
+void Compositor::Impl::setLabel(const std::string& appId, wlr_buffer* label) {
+  if (Application* known = applicationFor(appId)) {
+    known->label = readImage(label);
+    if (!stage->empty()) {
+      stage->repaint();
+    }
   }
 }
 

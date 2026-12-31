@@ -42,6 +42,7 @@ enum class Front : std::uint32_t { Home = 0, Application = 1, Recents = 2 };
 // What the interface told the compositor about an application.
 struct Application {
   sk_sp<SkImage> icon;
+  sk_sp<SkImage> label;                 // the name, at the display's scale
   SkIRect tile = SkIRect::MakeEmpty();  // on home, when shown
 };
 
@@ -120,7 +121,10 @@ struct Compositor::Impl final : InterfaceHandler {
   SkISize logicalSize() const { return size; }
   // Tells a client its scale before its first buffer, so that it draws it once.
   void preferScale(wlr_surface* surface) const;
-  sk_sp<SkImage> readIcon(wlr_buffer* buffer);
+  // What the interface told of an application, or null past the bound on them.
+  Application* applicationFor(const std::string& appId);
+  // A small image that the interface drew, or null.
+  sk_sp<SkImage> readImage(wlr_buffer* buffer);
 
   // Layers.cpp.
   void initializeLayers();
@@ -168,8 +172,9 @@ struct Compositor::Impl final : InterfaceHandler {
 
   // Navigation.cpp: what is in front.
   void activate(Toplevel& window, bool animate);
-  void goHome(bool animate);
-  void showRecents();
+  // release is the velocity of the finger that let go of the window.
+  void goHome(bool animate, std::optional<SkPoint> release = std::nullopt);
+  void showRecents(std::optional<SkPoint> release = std::nullopt);
   void setFront(Front front);
   void updateVisibility();
   void updateFocus();
@@ -181,6 +186,8 @@ struct Compositor::Impl final : InterfaceHandler {
   SkRect windowRect() const;
   Pose fullPose() const;
   Pose tilePose(const std::string& appId) const;
+  Pose homePose(const std::string& appId) const;
+  SkPoint releaseVelocity() const;
   Pose cardPose(int index) const;
   RecentsLayout recentsLayout() const;
   void layoutRecents(const foundation::Curve& curve);
@@ -215,6 +222,7 @@ struct Compositor::Impl final : InterfaceHandler {
   std::string beginLaunch(const std::string& appId, const std::string& startupClass) override;
   void abandonLaunch(const std::string& appId) override;
   void setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) override;
+  void setLabel(const std::string& appId, wlr_buffer* label) override;
   void setSplashColor(std::uint32_t argb) override;
   void setRecentsArea(SkIRect area) override;
   void interfaceDrawn() override { enableOutput(); }
@@ -320,7 +328,8 @@ struct Compositor::Impl final : InterfaceHandler {
 
   NavigationGesture navigation;
   std::optional<int> navigationTouch;
-  Pose gesturePose;  // of the window as the gesture began
+  // Of the window as the gesture took it over, which may be in a transition.
+  std::optional<Pose> gesturePose;
   foundation::Source holdTimer;
   BackGesture backGesture;
   std::optional<int> backTouch;
