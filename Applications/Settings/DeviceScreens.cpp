@@ -165,11 +165,12 @@ class DisplayScreen final : public SettingsScreen {
 
     caption("Appearance");
     const services::PreferenceState preferences = context_.preferences.state();
-    toggle("Dark theme", preferences.dark, [this, preferences](bool on) {
+    auto& theme = toggle("Dark theme", preferences.dark, [this, preferences](bool on) {
       auto next = preferences;
       next.dark = on;
       context_.preferences.set(next);
     });
+    icon(theme, "appearance");
     const auto wallpaper = static_cast<std::size_t>(preferences.wallpaper);
     auto& background =
         link("Wallpaper", toolkit::kWallpaperNames.at(wallpaper), [this, preferences, wallpaper] {

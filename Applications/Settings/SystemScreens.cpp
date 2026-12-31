@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // Security, date and time, language and region, and about.
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -133,11 +134,18 @@ class AboutScreen final : public SettingsScreen {
   explicit AboutScreen(Settings& settings) : SettingsScreen(settings, "About device") {}
 
   void populate() override {
-    for (const services::Fact& fact : services::aboutSystem()) {
-      auto& shown = row(fact.name, fact.value);
-      if (fact.name == "Storage") {
-        icon(shown, "storage");
+    std::vector<services::Fact> facts = services::aboutSystem();
+    // Storage, with its icon, in a group of its own.
+    const auto storage = std::find_if(facts.begin(), facts.end(),
+                                      [](const auto& fact) { return fact.name == "Storage"; });
+    for (auto fact = facts.begin(); fact != facts.end(); ++fact) {
+      if (fact != storage) {
+        row(fact->name, fact->value);
       }
+    }
+    if (storage != facts.end()) {
+      gap();
+      icon(row(storage->name, storage->value), "storage");
     }
   }
 };
