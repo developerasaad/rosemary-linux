@@ -35,6 +35,11 @@ void Images::application(ImageSlot& slot, const std::string& iconName, float siz
        std::move(set));
 }
 
+void Images::packaged(ImageSlot& slot, const std::string& id, float size, bool dark, Set set) {
+  load(slot, (dark ? "dark " : "light ") + id,
+       icons::PackagedIcon{.id = id, .size = size, .scale = scale_, .dark = dark}, std::move(set));
+}
+
 void Images::symbol(ImageSlot& slot, const std::string& id, const std::string& state, float size,
                     SkColor color, Set set) {
   load(slot, id + ' ' + state + ' ' + std::to_string(color),

@@ -3,17 +3,22 @@
 //
 // Settings: a hierarchy of screens over the system services. Each screen shows
 // the state of its service and asks it to change; none of it keeps its own copy.
+// The screens, their grouped lists and the navigation between them are the
+// application's own.
 #pragma once
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Interface/Components/Context.h"
+#include "Interface/Components/GroupedList.h"
 #include "Interface/Components/ListRow.h"
-#include "Interface/Components/ScreenHeader.h"
+#include "Interface/Components/Panel.h"
+#include "Interface/Toolkit/Icons/Images.h"
 #include "Interface/Toolkit/ScreenStack.h"
 #include "Interface/Toolkit/View.h"
 
@@ -21,38 +26,68 @@ namespace veyrune::interface {
 
 class Settings;
 
-class SettingsScreen : public toolkit::ListScreen {
+class SettingsScreen : public toolkit::Panel {
  public:
+  // The root screen has a large title in its list; the others a bar with Back.
   SettingsScreen(Settings& settings, const std::string& title, bool root = false);
 
-  // Fills the rows.
+  // Fills the list.
   virtual void populate() = 0;
-  // A watched service changed. By default the rows are made again.
+  // A watched service, or how things are drawn, changed. By default the list is
+  // made again.
   virtual void update() { repopulate(); }
 
  protected:
   // Calls update() after each change of the signal, from the loop.
   void watch(services::Signal& signal);
-  // Makes the rows again from populate(). Rows that stay keep their view, so
+  // Makes the list again from populate(). Rows that stay keep their view, so
   // that only what changed is drawn.
   void repopulate();
 
-  // Rows.
-  toolkit::ListRow& row(const std::string& title, const std::string& subtitle = {});
-  toolkit::ListRow& link(const std::string& title, const std::string& subtitle,
+  // Rows of the current group, identified by their title.
+  toolkit::ListRow& row(const std::string& title, const std::string& value = {});
+  toolkit::ListRow& link(const std::string& title, const std::string& value,
                          std::function<void()> open);
-  toolkit::ListRow& toggle(const std::string& title, bool on, std::function<void(bool)> change,
-                           const std::string& subtitle = {});
-  void section(const std::string& title);
+  toolkit::ListRow& toggle(const std::string& title, bool on, std::function<void(bool)> change);
+  toolkit::ListRow& choice(const std::string& title, bool chosen, std::function<void()> choose);
+  toolkit::ListRow& action(const std::string& title, std::function<void()> act);
+  // Gives a row the Vetrio Settings icon of this name, such as "wifi".
+  void icon(toolkit::ListRow& row, const std::string& name);
+
+  // Ends the group, before the next one.
+  void gap();
+  // Ends the group and names the next one.
+  void caption(const std::string& title);
+  // Explains the group above.
   void note(const std::string& text);
-  // A view of its own among the rows, made anew each time.
+  // Says why there is nothing to show.
+  void state(const std::string& text);
+
+  // A view of its own in the current group, made anew each time.
   template <typename T, typename... Arguments>
   T& custom(Arguments&&... arguments) {
     drop();
-    T& added = rows().emplace<T>(std::forward<Arguments>(arguments)...);
+    T& added = list().template emplace<T>(std::forward<Arguments>(arguments)...);
     made(Kind::View, {});
     return added;
   }
+  // As custom(), inset from the edges of the group, as a field or a slider.
+  template <typename T, typename... Arguments>
+  T& inset(Arguments&&... arguments) {
+    auto& frame = custom<toolkit::Panel>(std::nullopt, 0.0F, toolkit::Insets::symmetric(12, 6));
+    return frame.template emplace<T>(std::forward<Arguments>(arguments)...);
+  }
+  // As custom(), on no group.
+  template <typename T, typename... Arguments>
+  T& plain(Arguments&&... arguments) {
+    drop();
+    auto& frame = list().template emplace<toolkit::GroupBreak>(toolkit::GroupBreak::Kind::Plain);
+    made(Kind::View, {});
+    return frame.template emplace<T>(std::forward<Arguments>(arguments)...);
+  }
+  // A view between the bar and the list, which does not scroll.
+  toolkit::Linear& top() { return *top_; }
+
   // Shows a dialog whose callbacks act on this screen; they are dropped once the
   // screen has gone.
   void ask(toolkit::DialogRequest request);
@@ -65,16 +100,25 @@ class SettingsScreen : public toolkit::ListScreen {
 
  private:
   friend class Settings;
-  enum class Kind { Row, Section, Note, View };
+
+  enum class Kind { Row, Break, View };
+
+  toolkit::GroupedList& list() { return *list_; }
   // The child at the cursor if it was made as this, which is then kept.
   toolkit::View* reuse(Kind kind, const std::string& key);
   // Removes the children from the cursor on.
   void drop();
   // Records the child just added at the cursor.
   void made(Kind kind, const std::string& key);
-  // What made each of the rows' children, in order.
+  void separate(toolkit::GroupBreak::Kind kind, const std::string& text);
+
+  toolkit::Linear* top_ = nullptr;
+  toolkit::GroupedList* list_ = nullptr;
+  // What made each of the list's children, in order.
   std::vector<std::pair<Kind, std::string>> made_;
   std::size_t cursor_ = 0;
+  // The icon of each row that has one.
+  std::map<const toolkit::View*, ImageSlot> icons_;
   std::vector<services::Subscription> subscriptions_;
   foundation::Source pending_;
   std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
@@ -84,8 +128,7 @@ class Settings final : public toolkit::View {
  public:
   using Factory = std::function<std::unique_ptr<SettingsScreen>(Settings&)>;
 
-  // topInset keeps headers clear of the status bar.
-  Settings(Context& context, float topInset);
+  explicit Settings(Context& context);
 
   // Shows a screen by name, such as "wifi", above what is shown; an empty name
   // keeps what is shown, the root screen at first.
@@ -93,10 +136,9 @@ class Settings final : public toolkit::View {
   // name is that of an area which open() knows, so that it is not stacked twice.
   void push(Factory factory, std::string name = {});
   void pop();
-
+  // Draws the screen shown anew, as after a change of the scale of the display.
+  void refresh();
   Context& context() { return context_; }
-  float topInset() const { return topInset_; }
-
   bool handleKey(const toolkit::KeyEvent& event) override;
 
  private:
@@ -114,7 +156,6 @@ class Settings final : public toolkit::View {
   void keep(std::unique_ptr<toolkit::View> left);
 
   Context& context_;
-  float topInset_;
   toolkit::ScreenStack* stack_ = nullptr;
   std::vector<Entry> history_;
 };

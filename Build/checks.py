@@ -182,7 +182,7 @@ def check_notices(path, data, sidecar):
 # Layers of the source tree. A file may include only what its layer may use. Each rule
 # names the files it covers and the include prefixes that they must not use.
 GENERIC_COMPONENTS = tuple(f"System/Interface/Components/{name}." for name in (
-    "Button", "Dialog", "Icon", "Keyboard", "Label", "ListRow", "Panel", "PressEffect",
+    "Button", "Dialog", "GroupedList", "Icon", "Keyboard", "Label", "ListRow", "Panel", "PressEffect",
     "Pressable", "Progress", "ScreenHeader", "ScreenIndicator", "Scrolling", "Skeleton",
     "Slider", "TextField"))
 SYSTEM_COMPONENTS = (

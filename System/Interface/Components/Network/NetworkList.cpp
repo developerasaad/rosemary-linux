@@ -10,7 +10,6 @@
 #include "Interface/Components/Label.h"
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/Skeleton.h"
-#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Typography/Text.h"
 
 namespace veyrune::interface {
@@ -47,7 +46,7 @@ std::string describe(const services::WifiNetwork& network, services::Connectivit
 }  // namespace
 
 NetworkList::NetworkList(Context& context, Actions actions)
-    : toolkit::Linear(toolkit::Axis::Vertical), context_(context), actions_(std::move(actions)) {
+    : toolkit::GroupedList(false), context_(context), actions_(std::move(actions)) {
   subscription_ = context_.network.changed().connect([this] { refresh(); });
   refresh();
 }

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// Network & internet: Wi-Fi, saved networks, a network's details and IP
+// Wi-Fi, saved networks, a network's details and IP
 // settings, and joining a network by name.
 #include <algorithm>
 #include <array>
@@ -10,7 +10,6 @@
 #include <utility>
 
 #include "Applications/Settings/Settings.h"
-#include "Interface/Components/Button.h"
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/Network/NetworkList.h"
 #include "Interface/Components/TextField.h"
@@ -38,7 +37,7 @@ Settings::Factory addScreen(std::string ssid, WifiSecurity security);
 
 class WifiScreen final : public SettingsScreen {
  public:
-  explicit WifiScreen(Settings& settings) : SettingsScreen(settings, "Network & internet") {
+  explicit WifiScreen(Settings& settings) : SettingsScreen(settings, "Wi-Fi") {
     watch(context_.network.changed());
     context_.network.scan({});
   }
@@ -49,6 +48,7 @@ class WifiScreen final : public SettingsScreen {
       const auto& current = context_.network.state();
       context_.network.setWifiEnabled(!(current && current->wifiEnabled), context_.report("Wi-Fi"));
     });
+    caption("Networks");
     list_ = &custom<NetworkList>(
         context_,
         NetworkList::Actions{
@@ -57,12 +57,10 @@ class WifiScreen final : public SettingsScreen {
                 [this](const std::string& ssid) {
                   settings_.push(addScreen(ssid, WifiSecurity::Enterprise));
                 }});
-    auto& add = row("Add network", "Join a hidden or new network");
-    add.setOnClick([this] { settings_.push(addScreen({}, WifiSecurity::Wpa2)); });
-    add.setTrailing(toolkit::Trailing::Chevron);
+    gap();
+    link("Other network", {}, [this] { settings_.push(addScreen({}, WifiSecurity::Wpa2)); });
     link("Saved networks", {}, [this] { settings_.push(savedScreen()); });
-    auto& scan = row("Search again");
-    scan.setOnClick([this] { context_.network.scan(context_.report("Search failed")); });
+    action("Search again", [this] { context_.network.scan(context_.report("Search failed")); });
   }
 
   // The switch and the list; the list also follows the service itself.
@@ -87,7 +85,7 @@ class SavedScreen final : public SettingsScreen {
   void populate() override {
     const std::vector<services::SavedNetwork> saved = context_.network.saved();
     if (saved.empty()) {
-      note("No networks are saved");
+      state("No networks are saved");
       return;
     }
     for (const services::SavedNetwork& network : saved) {
@@ -106,22 +104,19 @@ class DetailScreen final : public SettingsScreen {
   void populate() override {
     const auto details = context_.network.details(ssid_);
     if (!details) {
-      note("Networking is not available");
+      state("Networking is not available");
       return;
     }
-    section(details->name);
+    caption(details->name);
     row("Status", details->connected ? "Connected" : "Not connected");
     if (details->connected) {
-      auto& leave = row("Disconnect");
-      leave.setOnClick([this] { context_.network.disconnect(context_.report("Disconnect")); });
+      action("Disconnect", [this] { context_.network.disconnect(context_.report("Disconnect")); });
     } else if (details->strength) {
-      auto& join = row("Connect");
-      join.setOnClick(
-          [this] { context_.network.connect(ssid_, context_.report("Could not connect")); });
+      action("Connect",
+             [this] { context_.network.connect(ssid_, context_.report("Could not connect")); });
     }
     if (details->profile) {
-      auto& forget = row("Forget network");
-      forget.setOnClick([this, name = details->name] {
+      action("Forget network", [this, name = details->name] {
         ask({.title = "Forget " + name + "?",
              .message = "The saved password and settings are removed.",
              .accept = "Forget",
@@ -131,7 +126,8 @@ class DetailScreen final : public SettingsScreen {
              }});
       });
     }
-    section("Details");
+
+    caption("Details");
     if (details->strength) {
       row("Signal strength", std::to_string(*details->strength) + "%");
     }
@@ -171,7 +167,7 @@ class DetailScreen final : public SettingsScreen {
   }
 
   void advanced(const ProfileSettings& profile) {
-    section("Advanced");
+    caption("Advanced");
     toggle("Connect automatically", profile.autoconnect, [this, profile](bool on) {
       ProfileSettings next = profile;
       next.autoconnect = on;
@@ -187,7 +183,7 @@ class DetailScreen final : public SettingsScreen {
              });
     });
     const auto mac = static_cast<std::size_t>(profile.mac);
-    link("Privacy (MAC address)", kMacNames.at(mac), [this, profile, mac] {
+    link("MAC address privacy", kMacNames.at(mac), [this, profile, mac] {
       choose("MAC address", {kMacNames.begin(), kMacNames.end()}, mac,
              [this, profile](std::size_t chosen) {
                ProfileSettings next = profile;
@@ -195,7 +191,7 @@ class DetailScreen final : public SettingsScreen {
                apply(next);
              });
     });
-    link("IP settings", profile.ip.automatic ? "Automatic (DHCP)" : "Static",
+    link("IP settings", profile.ip.automatic ? "Automatic" : "Static",
          [this] { settings_.push(ipScreen(ssid_)); });
   }
 
@@ -220,8 +216,9 @@ class IpScreen final : public SettingsScreen {
       repopulate();
     });
     if (!ip.automatic) {
+      caption("Address");
       field("Address, such as 192.168.1.20", ip.address);
-      auto& prefix = custom<toolkit::TextField>("Prefix length, such as 24");
+      auto& prefix = inset<toolkit::TextField>("Prefix length, such as 24");
       prefix.setText(std::to_string(ip.prefix));
       prefix.setOnChange([this](const std::string& text) {
         const bool digits = !text.empty() && text.size() <= 2 &&
@@ -230,10 +227,10 @@ class IpScreen final : public SettingsScreen {
       });
       field("Gateway", ip.gateway);
     }
+    caption("DNS");
     field("DNS servers, separated by commas", ip.dns);
     note("Leave DNS empty to use the servers of the network.");
-    auto& save = custom<toolkit::Button>("Save", toolkit::ButtonStyle::Filled);
-    save.setOnClick([this] {
+    action("Save", [this] {
       context_.network.configure(ssid_, profile_, context_.report("Could not save"));
       settings_.pop();
     });
@@ -241,7 +238,7 @@ class IpScreen final : public SettingsScreen {
 
  private:
   void field(const char* placeholder, std::string& value) {
-    auto& added = custom<toolkit::TextField>(placeholder);
+    auto& added = inset<toolkit::TextField>(placeholder);
     added.setText(value);
     added.setOnChange([&value](const std::string& text) { value = text; });
   }
@@ -254,16 +251,17 @@ class AddScreen final : public SettingsScreen {
  public:
   void update() override {}
   AddScreen(Settings& settings, std::string ssid, WifiSecurity security)
-      : SettingsScreen(settings, "Add network") {
+      : SettingsScreen(settings, "Other network") {
     network_.ssid = std::move(ssid);
     network_.security = security;
     network_.hidden = network_.ssid.empty();
   }
 
   void populate() override {
-    auto& name = custom<toolkit::TextField>("Network name (SSID)");
+    auto& name = inset<toolkit::TextField>("Network name (SSID)");
     name.setText(network_.ssid);
     name.setOnChange([this](const std::string& text) { network_.ssid = text; });
+
     const auto security = static_cast<std::size_t>(network_.security);
     link("Security", kSecurityNames.at(security), [this, security] {
       choose("Security", {kSecurityNames.begin(), kSecurityNames.end()}, security,
@@ -281,20 +279,21 @@ class AddScreen final : public SettingsScreen {
                  repopulate();
                });
       });
-      auto& identity = custom<toolkit::TextField>("Identity");
+      auto& identity = inset<toolkit::TextField>("Identity");
       identity.setText(network_.identity);
       identity.setOnChange([this](const std::string& text) { network_.identity = text; });
     }
     toolkit::TextField* password = nullptr;
     if (network_.security != WifiSecurity::Open) {
-      password = &custom<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
+      password = &inset<toolkit::TextField>("Password", toolkit::TextFieldKind::Password);
     }
     toggle("Hidden network", network_.hidden, [this](bool on) {
       network_.hidden = on;
       repopulate();
     });
-    auto& save = custom<toolkit::Button>("Connect", toolkit::ButtonStyle::Filled);
-    save.setOnClick([this, password] {
+
+    gap();
+    action("Connect", [this, password] {
       services::NewNetwork network = network_;
       network.password = password ? password->text() : std::string();
       context_.network.add(network, context_.report("Could not connect"));

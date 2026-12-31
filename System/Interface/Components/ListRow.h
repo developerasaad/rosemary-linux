@@ -29,12 +29,19 @@ class ListRow : public Pressable {
   void setTitle(std::string title);
   void setSubtitle(std::string subtitle);
   void setIcon(sk_sp<SkImage> icon);
+  // A larger leading image, such as an application's or a setting's tile. Its
+  // room is kept while the image loads.
+  void setTile(sk_sp<SkImage> tile);
+  // Where the title starts, from the start of the row.
+  float textInset() const;
   void setAccessory(sk_sp<SkImage> accessory);
   void setTrailing(Trailing trailing);
   // Short text before the trailing mark, such as the value of a setting.
   void setValue(std::string value);
   // Marks the row that is in use, such as the connected network.
   void setSelected(bool selected);
+  // A row that does something, rather than showing a setting.
+  void setAction(bool action);
 
   void paint(SkCanvas& canvas, const Appearance& appearance) const override;
   Semantics semantics() const override;
@@ -46,6 +53,8 @@ class ListRow : public Pressable {
   std::string title_;
   std::string subtitle_;
   bool selected_ = false;
+  bool action_ = false;
+  bool tile_ = false;
   Trailing trailing_ = Trailing::None;
   std::string value_;
   mutable TextBlock valueBlock_;

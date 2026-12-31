@@ -84,7 +84,7 @@ int run(const std::string& screen) {
       .dialogs = view->dialogs(),
       .images = images,
       .message = [view](const std::string& message) { view->showMessage(message); }};
-  settings = &view->setContent(std::make_unique<interface::Settings>(context, 0.0F));
+  settings = &view->setContent(std::make_unique<interface::Settings>(context));
 
   auto window =
       toolkit::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
@@ -96,10 +96,20 @@ int run(const std::string& screen) {
   toolkit::Window& shown = *window.value();
   shownWindow = &shown;
   shown.setOnClose([&loop] { loop.quit(); });
-  shown.setOnScale([&images](float scale) { images.setScale(scale); });
-  const services::Subscription theme = preferences.changed().connect([&shown, &preferences] {
-    shown.scene().setAppearance(apps::appearanceFor(preferences.state().dark));
+  // Icons are loaded for the scale and the appearance they are shown with.
+  shown.setOnScale([&images, &settings](float scale) {
+    images.setScale(scale);
+    settings->refresh();
   });
+  bool dark = preferences.state().dark;
+  const services::Subscription theme =
+      preferences.changed().connect([&shown, &preferences, &settings, &dark] {
+        if (preferences.state().dark != dark) {
+          dark = preferences.state().dark;
+          shown.scene().setAppearance(apps::appearanceFor(dark));
+          settings->refresh();
+        }
+      });
   settings->open(screen);
   loop.run();
   shownWindow = nullptr;

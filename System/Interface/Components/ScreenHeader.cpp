@@ -14,7 +14,6 @@
 #include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
-#include "include/core/SkCanvas.h"
 
 namespace veyrune::toolkit {
 namespace {
@@ -44,24 +43,12 @@ SkSize ScreenHeader::onMeasure(const Constraints& constraints, const Appearance&
   return {widthOf(constraints), kHeight};
 }
 
-void SectionHeader::paint(SkCanvas& canvas, const Appearance& appearance) const {
-  canvas.save();
-  canvas.translate(16, 6);
-  Label::paint(canvas, appearance);
-  canvas.restore();
-}
-
-SkSize SectionHeader::onMeasure(const Constraints& constraints, const Appearance&) {
-  return {widthOf(constraints), 36};
-}
-
 ListScreen::ListScreen(std::string title, std::function<void()> back, float topInset)
     : Panel(ColorRole::Background, 0, {0, topInset, 0, 0}) {
   Linear& column = emplace<Linear>(Axis::Vertical);
   if (back || !title.empty()) {
     column.emplace<ScreenHeader>(std::move(title), std::move(back));
   }
-  top_ = &column.emplace<Linear>(Axis::Vertical);
   ScrollView& scroll = column.emplace<ScrollView>();
   scroll.setFlex(1);
   rows_ = &scroll.setContent(std::make_unique<Linear>(Axis::Vertical, 0.0F, Insets{8, 0, 8, 24}));

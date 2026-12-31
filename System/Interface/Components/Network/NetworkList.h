@@ -11,13 +11,13 @@
 #include <vector>
 
 #include "Interface/Components/Context.h"
+#include "Interface/Components/GroupedList.h"
 #include "Interface/Components/ListRow.h"
-#include "Interface/Toolkit/Layout/Layouts.h"
 #include "Services/Network/Network.h"
 
 namespace veyrune::interface {
 
-class NetworkList final : public toolkit::Linear {
+class NetworkList final : public toolkit::GroupedList {
  public:
   struct Actions {
     // The connected network was chosen; empty to do nothing then.

@@ -18,13 +18,19 @@ namespace {
 
 class SecurityScreen final : public SettingsScreen {
  public:
-  explicit SecurityScreen(Settings& settings) : SettingsScreen(settings, "Security") {}
+  explicit SecurityScreen(Settings& settings) : SettingsScreen(settings, "Security") {
+    watch(context_.preferences.changed());
+  }
 
   void populate() override {
-    link("Screen timeout", "The screen locks when it turns off",
+    const int seconds = context_.preferences.state().lockSeconds;
+    link("Screen timeout",
+         seconds < 60 ? std::to_string(seconds) + " s" : std::to_string(seconds / 60) + " min",
          [this] { settings_.push(displayScreen()); });
-    auto& password = row("Change password", "Your sign-in and unlock password");
-    password.setOnClick([this] { askPassword(); });
+    note("The screen locks when it turns off.");
+    auto& password = link("Change password", {}, [this] { askPassword(); });
+    icon(password, "passwords");
+    note("Your sign-in and unlock password.");
   }
 
  private:
@@ -69,16 +75,15 @@ class DateTimeScreen final : public SettingsScreen {
   void populate() override {
     const auto& system = context_.system.state();
     if (system && system->canSyncTime) {
-      toggle(
-          "Set time automatically", system->syncTime,
-          [this](bool on) { context_.system.setSyncTime(on, context_.report("Network time")); },
-          "From network time servers");
+      toggle("Set automatically", system->syncTime,
+             [this](bool on) { context_.system.setSyncTime(on, context_.report("Network time")); });
     }
     link("Time zone", system ? system->timezone : "Unavailable",
          [this] { settings_.push(timezoneScreen()); });
-    const services::PreferenceState state = context_.preferences.state();
-    toggle("24-hour clock", state.hour24, [this, state](bool on) {
-      auto next = state;
+    const services::PreferenceState preferences = context_.preferences.state();
+    gap();
+    toggle("24-hour clock", preferences.hour24, [this, preferences](bool on) {
+      auto next = preferences;
       next.hour24 = on;
       context_.preferences.set(next);
     });
@@ -92,10 +97,7 @@ class TimezoneScreen final : public SettingsScreen {
   void populate() override {
     const auto& system = context_.system.state();
     for (const std::string& zone : services::timezones()) {
-      auto& choice = row(zone);
-      choice.setTrailing(system && system->timezone == zone ? toolkit::Trailing::Check
-                                                            : toolkit::Trailing::None);
-      choice.setOnClick([this, zone] {
+      choice(zone, system && system->timezone == zone, [this, zone] {
         context_.system.setTimezone(zone, context_.report("Time zone"));
         settings_.pop();
       });
@@ -111,21 +113,18 @@ class LanguageScreen final : public SettingsScreen {
 
   void populate() override {
     const auto& system = context_.system.state();
-    note(
-        "Sets the language and formats of applications, from the next sign-in. "
-        "Veyrune's own screens are in English.");
     const std::vector<std::string> available = services::locales();
     if (available.empty()) {
-      note("No languages are available");
+      state("No languages are available");
       return;
     }
     for (const std::string& locale : available) {
-      auto& choice = row(locale);
-      choice.setTrailing(system && system->locale == locale ? toolkit::Trailing::Check
-                                                            : toolkit::Trailing::None);
-      choice.setOnClick(
-          [this, locale] { context_.system.setLocale(locale, context_.report("Language")); });
+      choice(locale, system && system->locale == locale,
+             [this, locale] { context_.system.setLocale(locale, context_.report("Language")); });
     }
+    note(
+        "Sets the language and formats of applications, from the next sign-in. "
+        "Veyrune's own screens are in English.");
   }
 };
 
@@ -135,7 +134,10 @@ class AboutScreen final : public SettingsScreen {
 
   void populate() override {
     for (const services::Fact& fact : services::aboutSystem()) {
-      row(fact.name, fact.value);
+      auto& shown = row(fact.name, fact.value);
+      if (fact.name == "Storage") {
+        icon(shown, "storage");
+      }
     }
   }
 };

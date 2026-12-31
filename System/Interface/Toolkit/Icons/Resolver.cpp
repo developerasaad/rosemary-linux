@@ -195,6 +195,14 @@ std::vector<Candidate> Resolver::resolve(const ApplicationIcon& icon) const {
   return candidates;
 }
 
+std::vector<Candidate> Resolver::resolve(const PackagedIcon& icon) const {
+  const int pixels = pixelsFor(icon.size, icon.scale);
+  std::vector<Candidate> candidates;
+  append(candidates, {icon.id, ""}, Origin::Vetrio, icon.dark, icon.size, pixels);
+  appendGeneric(candidates, icon.dark, icon.size, pixels);
+  return candidates;
+}
+
 std::vector<Candidate> Resolver::resolve(const SymbolIcon& icon) const {
   const int pixels = pixelsFor(icon.size, icon.scale);
   std::vector<Candidate> candidates;

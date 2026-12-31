@@ -34,6 +34,7 @@ class Loader {
 
   // The cached image. Otherwise null, and done is called later on the loop.
   sk_sp<SkImage> load(const ApplicationIcon& icon, Done done);
+  sk_sp<SkImage> load(const PackagedIcon& icon, Done done);
   sk_sp<SkImage> load(const SymbolIcon& icon, Done done);
 
   // Forgets the cached images, as when applications were installed or removed.

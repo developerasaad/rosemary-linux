@@ -37,30 +37,25 @@ class BluetoothScreen final : public SettingsScreen {
   }
 
   void populate() override {
-    const auto& state = context_.bluetooth.state();
-    if (!state || !state->adapter) {
-      note("No Bluetooth adapter is available");
+    const auto& bluetooth = context_.bluetooth.state();
+    if (!bluetooth || !bluetooth->adapter) {
+      state("No Bluetooth adapter is available");
       return;
     }
-    toggle("Use Bluetooth", state->powered,
+    toggle("Bluetooth", bluetooth->powered,
            [this](bool on) { context_.bluetooth.setPowered(on, context_.report("Bluetooth")); });
-    if (!state->powered) {
-      note("Turn on Bluetooth to connect devices");
+    if (!bluetooth->powered) {
+      note("Turn on Bluetooth to connect devices.");
       return;
     }
-    link("Pair new device", {}, [this] { settings_.push(pairScreen()); });
-    section("Paired devices");
-    bool any = false;
-    for (const services::BluetoothDevice& device : state->devices) {
+    caption("Paired devices");
+    for (const services::BluetoothDevice& device : bluetooth->devices) {
       if (device.paired) {
-        any = true;
         link(device.name, device.connected ? "Connected" : "Not connected",
              [this, path = device.path] { settings_.push(deviceScreen(path)); });
       }
     }
-    if (!any) {
-      note("No devices are paired");
-    }
+    link("Pair new device", {}, [this] { settings_.push(pairScreen()); });
   }
 };
 
@@ -71,24 +66,29 @@ class PairScreen final : public SettingsScreen {
     context_.bluetooth.setDiscovering(true, context_.report("Search failed"));
     top().emplace<toolkit::ProgressBar>();
   }
-
   ~PairScreen() override { context_.bluetooth.setDiscovering(false, {}); }
 
   void populate() override {
-    note("Make the other device visible. It appears here when found.");
-    const auto& state = context_.bluetooth.state();
-    if (!state) {
+    const auto& bluetooth = context_.bluetooth.state();
+    if (!bluetooth) {
       return;
     }
-    for (const services::BluetoothDevice& device : state->devices) {
+    bool found = false;
+    for (const services::BluetoothDevice& device : bluetooth->devices) {
       if (device.paired) {
         continue;
       }
-      auto& found = row(device.name, device.address);
-      found.setOnClick([this, path = device.path, name = device.name] {
+      found = true;
+      auto& shown = row(device.name, device.address);
+      shown.setOnClick([this, path = device.path, name = device.name] {
         context_.message("Pairing with " + name + "\u2026");
         context_.bluetooth.pair(path, context_.report("Could not pair with " + name));
       });
+    }
+    if (found) {
+      note("Choose a device to pair with it.");
+    } else {
+      state("Searching. Make the other device visible.");
     }
   }
 };
@@ -101,27 +101,26 @@ class DeviceScreen final : public SettingsScreen {
   }
 
   void populate() override {
-    const auto& state = context_.bluetooth.state();
-    if (!state) {
+    const auto& bluetooth = context_.bluetooth.state();
+    if (!bluetooth) {
       return;
     }
-    for (const services::BluetoothDevice& device : state->devices) {
+    for (const services::BluetoothDevice& device : bluetooth->devices) {
       if (device.path != path_) {
         continue;
       }
-      section(device.name);
+      caption(device.name);
       row("Status", device.connected ? "Connected" : "Not connected");
       row("Address", device.address);
-      auto& action = row(device.connected ? "Disconnect" : "Connect");
-      action.setOnClick([this, connected = device.connected] {
+      gap();
+      action(device.connected ? "Disconnect" : "Connect", [this, connected = device.connected] {
         if (connected) {
           context_.bluetooth.disconnect(path_, context_.report("Disconnect"));
         } else {
           context_.bluetooth.connect(path_, context_.report("Could not connect"));
         }
       });
-      auto& forget = row("Forget device");
-      forget.setOnClick([this, name = device.name] {
+      action("Forget device", [this, name = device.name] {
         ask({.title = "Forget " + name + "?", .accept = "Forget", .accepted = [this](const auto&) {
                context_.bluetooth.remove(path_, context_.report("Forget"));
                settings_.pop();
@@ -129,7 +128,7 @@ class DeviceScreen final : public SettingsScreen {
       });
       return;
     }
-    note("The device is gone");
+    state("The device is gone");
   }
 
  private:
@@ -148,53 +147,81 @@ class DisplayScreen final : public SettingsScreen {
  public:
   explicit DisplayScreen(Settings& settings) : SettingsScreen(settings, "Display") {
     watch(context_.preferences.changed());
+    watch(context_.backlight.changed());
   }
 
   void populate() override {
+    slider_ = nullptr;
     if (const auto& brightness = context_.backlight.state()) {
-      section("Brightness");
-      auto& slider = custom<toolkit::Slider>("Brightness");
-      slider.setValue(static_cast<float>(brightness->percent) / 100);
-      slider.setOnChange([this](float value) {
+      caption("Brightness");
+      slider_ = &inset<toolkit::Slider>("Brightness");
+      slider_->setValue(static_cast<float>(brightness->percent) / 100);
+      slider_->setOnChange([this](float value) {
         const int percent = std::max(services::kMinimumBrightnessPercent,
                                      static_cast<int>(std::lround(value * 100)));
         context_.backlight.setBrightness(percent, context_.report("Brightness"));
       });
     }
-    section("Appearance");
-    const services::PreferenceState state = context_.preferences.state();
-    toggle("Dark theme", state.dark, [this, state](bool on) {
-      auto next = state;
+
+    caption("Appearance");
+    const services::PreferenceState preferences = context_.preferences.state();
+    toggle("Dark theme", preferences.dark, [this, preferences](bool on) {
+      auto next = preferences;
       next.dark = on;
       context_.preferences.set(next);
     });
-    const auto wallpaper = static_cast<std::size_t>(state.wallpaper);
-    link("Wallpaper", toolkit::kWallpaperNames.at(wallpaper), [this, state, wallpaper] {
-      choose("Wallpaper", {toolkit::kWallpaperNames.begin(), toolkit::kWallpaperNames.end()},
-             wallpaper, [this, state](std::size_t chosen) {
-               auto next = state;
-               next.wallpaper = static_cast<int>(chosen);
-               context_.preferences.set(next);
-             });
-    });
-    section("Screen");
-    link("Screen timeout", timeoutName(state.lockSeconds), [this, state] {
+    const auto wallpaper = static_cast<std::size_t>(preferences.wallpaper);
+    auto& background =
+        link("Wallpaper", toolkit::kWallpaperNames.at(wallpaper), [this, preferences, wallpaper] {
+          choose("Wallpaper", {toolkit::kWallpaperNames.begin(), toolkit::kWallpaperNames.end()},
+                 wallpaper, [this, preferences](std::size_t chosen) {
+                   auto next = preferences;
+                   next.wallpaper = static_cast<int>(chosen);
+                   context_.preferences.set(next);
+                 });
+        });
+    icon(background, "wallpaper");
+
+    gap();
+    link("Screen timeout", timeoutName(preferences.lockSeconds), [this, preferences] {
       std::vector<std::string> names;
       std::size_t selected = 0;
       for (std::size_t i = 0; i < kTimeouts.size(); ++i) {
         names.push_back(timeoutName(kTimeouts[i]));
-        if (kTimeouts[i] == state.lockSeconds) {
+        if (kTimeouts[i] == preferences.lockSeconds) {
           selected = i;
         }
       }
-      choose("Screen timeout", names, selected, [this, state](std::size_t chosen) {
-        auto next = state;
+      choose("Screen timeout", names, selected, [this, preferences](std::size_t chosen) {
+        auto next = preferences;
         next.lockSeconds = kTimeouts.at(chosen);
         context_.preferences.set(next);
       });
     });
     note("The screen locks when it turns off.");
+    shape_ = shape();
   }
+
+  // The slider follows in place, so that a drag is not interrupted.
+  void update() override {
+    if (shape() != shape_) {
+      repopulate();
+      return;
+    }
+    if (const auto& brightness = context_.backlight.state(); brightness && slider_) {
+      slider_->setValue(static_cast<float>(brightness->percent) / 100);
+    }
+  }
+
+ private:
+  std::string shape() const {
+    const services::PreferenceState& preferences = context_.preferences.state();
+    return std::string(context_.backlight.state() ? "b" : "") + (preferences.dark ? "d" : "l") +
+           std::to_string(preferences.wallpaper) + ' ' + std::to_string(preferences.lockSeconds);
+  }
+
+  toolkit::Slider* slider_ = nullptr;
+  std::string shape_;
 };
 
 class SoundScreen final : public SettingsScreen {
@@ -208,11 +235,12 @@ class SoundScreen final : public SettingsScreen {
     input_ = nullptr;
     const auto& volume = context_.audio.state();
     if (!volume) {
-      note("The sound server is not running");
+      state("The sound server is not running");
+      shape_ = shape();
       return;
     }
-    section("Volume");
-    output_ = &custom<toolkit::Slider>("Volume");
+    caption("Volume");
+    output_ = &inset<toolkit::Slider>("Volume");
     output_->setValue(static_cast<float>(volume->level));
     output_->setOnChange([this](float value) {
       context_.audio.setVolume(static_cast<double>(value), context_.report("Volume"));
@@ -220,17 +248,16 @@ class SoundScreen final : public SettingsScreen {
     toggle("Mute", volume->muted,
            [this](bool on) { context_.audio.setMuted(on, context_.report("Mute")); });
     if (!context_.audio.ports().empty()) {
-      section("Play sound on");
+      caption("Play sound on");
       for (const services::OutputPort& port : context_.audio.ports()) {
-        auto& choice = row(port.description);
-        choice.setTrailing(port.active ? toolkit::Trailing::Check : toolkit::Trailing::None);
-        choice.setOnClick(
-            [this, name = port.name] { context_.audio.setPort(name, context_.report("Output")); });
+        choice(port.description, port.active, [this, name = port.name] {
+          context_.audio.setPort(name, context_.report("Output"));
+        });
       }
     }
     if (const auto& microphone = context_.audio.input()) {
-      section("Microphone");
-      input_ = &custom<toolkit::Slider>("Microphone level");
+      caption("Microphone");
+      input_ = &inset<toolkit::Slider>("Microphone level");
       input_->setValue(static_cast<float>(microphone->level));
       input_->setOnChange([this](float value) {
         context_.audio.setInputVolume(static_cast<double>(value), context_.report("Microphone"));
@@ -282,17 +309,15 @@ class NotificationsScreen final : public SettingsScreen {
   }
 
   void populate() override {
-    const services::PreferenceState state = context_.preferences.state();
-    toggle(
-        "Show content on lock screen", state.lockNotifications,
-        [this, state](bool on) {
-          auto next = state;
-          next.lockNotifications = on;
-          context_.preferences.set(next);
-        },
-        "Otherwise only their number is shown");
-    section("Waiting");
-    custom<NotificationList>(context_);
+    const services::PreferenceState preferences = context_.preferences.state();
+    toggle("Show on lock screen", preferences.lockNotifications, [this, preferences](bool on) {
+      auto next = preferences;
+      next.lockNotifications = on;
+      context_.preferences.set(next);
+    });
+    note("When off, the lock screen shows only how many notifications wait.");
+    caption("Waiting");
+    plain<NotificationList>(context_);
   }
 };
 
@@ -304,6 +329,11 @@ class BatteryScreen final : public SettingsScreen {
 
   void populate() override {
     const auto& power = context_.power.state();
+    const auto details = services::batteryDetails();
+    if (!(power && power->battery) && !details) {
+      state("No battery information is available");
+      return;
+    }
     if (power && power->battery) {
       row("Charge", std::to_string(power->battery->percent) + "%");
       switch (power->battery->charge) {
@@ -320,11 +350,11 @@ class BatteryScreen final : public SettingsScreen {
           break;
       }
     }
-    const auto details = services::batteryDetails();
+
     if (!details) {
       return;
     }
-    section("Details");
+    caption("Details");
     if (!details->health.empty()) {
       row("Health", details->health);
     }

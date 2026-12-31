@@ -4,14 +4,15 @@
 
 #include <xkbcommon/xkbcommon-keysyms.h>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <utility>
 
+#include "Interface/Components/Button.h"
 #include "Interface/Components/Label.h"
-#include "Interface/Components/ListRow.h"
-#include "Interface/Components/Panel.h"
-#include "Interface/Components/ScreenHeader.h"
-#include "Interface/Toolkit/Theme/Wallpaper.h"
+#include "Interface/Components/Scrolling.h"
+#include "Interface/Toolkit/Icons/Glyphs.h"
 
 namespace veyrune::interface {
 namespace {
@@ -20,6 +21,39 @@ namespace {
 // which trails and dims.
 constexpr toolkit::ScreenMotion kNavigation{
     .curve = foundation::Curve::spring(0.36F, 1.0F), .parallax = 0.3F, .shade = 0.12F};
+
+constexpr float kBarHeight = 48;
+constexpr float kRowHeight = 48;
+constexpr float kIconSize = 36;
+
+// The bar of a screen below the root: Back at the start and the title in the
+// middle.
+class Bar final : public toolkit::View {
+ public:
+  Bar(const std::string& title, std::function<void()> back) {
+    title_ = &emplace<toolkit::Label>(title, toolkit::TextRole::Headline);
+    title_->setAlignment(toolkit::TextAlignment::Center);
+    back_ = &emplace<toolkit::GlyphButton>(toolkit::Glyph::Back, "Back");
+    back_->setOnClick(std::move(back));
+  }
+
+ protected:
+  SkSize onMeasure(const toolkit::Constraints& constraints, const toolkit::Appearance&) override {
+    return {constraints.maxWidth, kBarHeight};
+  }
+  void layoutChildren(const toolkit::Appearance& appearance) override {
+    // The same room on both sides keeps the title in the middle of the screen.
+    constexpr float kSide = 52;
+    title_->arrange(
+        SkRect::MakeXYWH(kSide, 0, std::max(size().width() - 2 * kSide, 0.0F), size().height()),
+        appearance);
+    back_->arrange(SkRect::MakeXYWH(4, 0, kSide - 4, size().height()), appearance);
+  }
+
+ private:
+  toolkit::Label* title_ = nullptr;
+  toolkit::GlyphButton* back_ = nullptr;
+};
 
 class RootScreen final : public SettingsScreen {
  public:
@@ -32,49 +66,70 @@ class RootScreen final : public SettingsScreen {
   }
 
   void populate() override {
-    std::string network = "Not connected";
-    if (const auto& state = context_.network.state()) {
-      for (const auto& each : state->networks) {
+    const auto& network = context_.network.state();
+    std::string wifi = "Not connected";
+    if (network && !network->wifiEnabled) {
+      wifi = "Off";
+    } else if (network) {
+      for (const auto& each : network->networks) {
         if (each.active) {
-          network = each.name;
+          wifi = each.name;
         }
       }
     }
-    link("Network & internet", network, [this] { settings_.push(wifiScreen(), "wifi"); });
+    area("Wi-Fi", "wifi", wifi, wifiScreen(), "wifi");
     if (const auto& bluetooth = context_.bluetooth.state(); bluetooth && bluetooth->adapter) {
-      link("Connected devices", bluetooth->powered ? "Bluetooth on" : "Bluetooth off",
-           [this] { settings_.push(bluetoothScreen(), "bluetooth"); });
+      area("Bluetooth", "bluetooth", bluetooth->powered ? "On" : "Off", bluetoothScreen(),
+           "bluetooth");
     }
-    link("Display",
-         std::string(context_.preferences.state().dark ? "Dark" : "Light") + " theme, wallpaper " +
-             toolkit::kWallpaperNames.at(
-                 static_cast<std::size_t>(context_.preferences.state().wallpaper)),
-         [this] { settings_.push(displayScreen(), "display"); });
+    gap();
+    area("Notifications", "notifications", {}, notificationsScreen(), "notifications");
     if (context_.audio.state()) {
-      link("Sound", "Volume and devices", [this] { settings_.push(soundScreen(), "sound"); });
+      area("Sound", "sound", {}, soundScreen(), "sound");
     }
-    link("Notifications", "Waiting notifications and the lock screen",
-         [this] { settings_.push(notificationsScreen()); });
+    gap();
+    area("Display", "display", {}, displayScreen(), "display");
     if (const auto& power = context_.power.state(); power && power->battery) {
-      link("Battery", std::to_string(power->battery->percent) + "%",
-           [this] { settings_.push(batteryScreen()); });
+      area("Battery", "battery", std::to_string(power->battery->percent) + "%", batteryScreen(),
+           "battery");
     }
-    link("Security", "Screen lock and password", [this] { settings_.push(securityScreen()); });
-    link("Date & time", "Time zone and clock", [this] { settings_.push(dateTimeScreen()); });
-    link("Language & region", "System language", [this] { settings_.push(languageScreen()); });
-    link("About device", "Model, software and storage",
-         [this] { settings_.push(aboutScreen(), "about"); });
+    area("Security", "security", {}, securityScreen(), "security");
+    gap();
+    area("Date & time", "datetime", {}, dateTimeScreen(), "datetime");
+    area("Language & region", "language", {}, languageScreen(), "language");
+    area("About device", "about", {}, aboutScreen(), "about");
+  }
+
+ private:
+  void area(const std::string& title, const std::string& iconName, const std::string& value,
+            Settings::Factory factory, const std::string& name) {
+    toolkit::ListRow& added = link(title, value, [this, factory = std::move(factory), name] {
+      settings_.push(factory, name);
+    });
+    icon(added, iconName);
   }
 };
 
 }  // namespace
 
 SettingsScreen::SettingsScreen(Settings& settings, const std::string& title, bool root)
-    : toolkit::ListScreen(
-          title, root ? std::function<void()>() : [&settings] { settings.pop(); },
-          settings.topInset()),
+    : toolkit::Panel(toolkit::ColorRole::Background),
       settings_(settings),
-      context_(settings.context()) {}
+      context_(settings.context()) {
+  auto& column = emplace<toolkit::Linear>(toolkit::Axis::Vertical);
+  if (!root) {
+    column.emplace<Bar>(title, [&settings] { settings.pop(); });
+  }
+  top_ = &column.emplace<toolkit::Linear>(toolkit::Axis::Vertical);
+  auto& scroll = column.emplace<toolkit::ScrollView>();
+  scroll.setFlex(1);
+  list_ = &scroll.setContent(
+      std::make_unique<toolkit::GroupedList>(true, toolkit::Insets{16, 4, 16, 32}));
+  if (root) {
+    list_->emplace<toolkit::GroupBreak>(toolkit::GroupBreak::Kind::Title, title);
+    made(Kind::Break, "title");
+  }
+}
 
 void SettingsScreen::watch(services::Signal& signal) {
   subscriptions_.push_back(signal.connect([this] {
@@ -88,7 +143,8 @@ void SettingsScreen::watch(services::Signal& signal) {
 }
 
 void SettingsScreen::repopulate() {
-  cursor_ = 0;
+  // The large title of the root screen stays first.
+  cursor_ = !made_.empty() && made_.front() == std::pair(Kind::Break, std::string("title")) ? 1 : 0;
   populate();
   drop();
 }
@@ -98,12 +154,14 @@ toolkit::View* SettingsScreen::reuse(Kind kind, const std::string& key) {
     drop();
     return nullptr;
   }
-  return rows().children()[cursor_++].get();
+  return list_->children()[cursor_++].get();
 }
 
 void SettingsScreen::drop() {
   while (made_.size() > cursor_) {
-    rows().remove(*rows().children().back());
+    toolkit::View& last = *list_->children().back();
+    icons_.erase(&last);
+    list_->remove(last);
     made_.pop_back();
   }
 }
@@ -113,52 +171,89 @@ void SettingsScreen::made(Kind kind, const std::string& key) {
   ++cursor_;
 }
 
-toolkit::ListRow& SettingsScreen::row(const std::string& title, const std::string& subtitle) {
+toolkit::ListRow& SettingsScreen::row(const std::string& title, const std::string& value) {
   auto* kept = static_cast<toolkit::ListRow*>(reuse(Kind::Row, title));
   if (!kept) {
-    kept = &rows().emplace<toolkit::ListRow>(title);
+    kept = &list_->emplace<toolkit::ListRow>(title);
+    kept->setPreferredSize({0, kRowHeight});
     made(Kind::Row, title);
   }
-  kept->setSubtitle(subtitle);
+  kept->setValue(value);
+  kept->setSubtitle({});
   kept->setTrailing(toolkit::Trailing::None);
   kept->setOnClick({});
   return *kept;
 }
 
-toolkit::ListRow& SettingsScreen::link(const std::string& title, const std::string& subtitle,
+toolkit::ListRow& SettingsScreen::link(const std::string& title, const std::string& value,
                                        std::function<void()> open) {
-  toolkit::ListRow& added = row(title, subtitle);
+  toolkit::ListRow& added = row(title, value);
   added.setTrailing(toolkit::Trailing::Chevron);
   added.setOnClick(std::move(open));
   return added;
 }
 
 toolkit::ListRow& SettingsScreen::toggle(const std::string& title, bool on,
-                                         std::function<void(bool)> change,
-                                         const std::string& subtitle) {
-  toolkit::ListRow& added = row(title, subtitle);
+                                         std::function<void(bool)> change) {
+  toolkit::ListRow& added = row(title);
   added.setTrailing(on ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
   added.setOnClick([on, change = std::move(change)] { change(!on); });
   return added;
 }
 
-void SettingsScreen::section(const std::string& title) {
-  if (!reuse(Kind::Section, title)) {
-    rows().emplace<toolkit::SectionHeader>(title);
-    made(Kind::Section, title);
+toolkit::ListRow& SettingsScreen::choice(const std::string& title, bool chosen,
+                                         std::function<void()> choose) {
+  toolkit::ListRow& added = row(title);
+  added.setTrailing(chosen ? toolkit::Trailing::Check : toolkit::Trailing::None);
+  added.setOnClick(std::move(choose));
+  return added;
+}
+
+toolkit::ListRow& SettingsScreen::action(const std::string& title, std::function<void()> act) {
+  toolkit::ListRow& added = row(title);
+  added.setAction(true);
+  added.setOnClick(std::move(act));
+  return added;
+}
+
+void SettingsScreen::icon(toolkit::ListRow& row, const std::string& name) {
+  // A new row keeps the icon's room while the icon loads.
+  if (!icons_.contains(&row)) {
+    row.setTile(nullptr);
+  }
+  context_.images.packaged(icons_[&row], "settings/" + name, kIconSize, appearance().dark,
+                           [&row](sk_sp<SkImage> image) { row.setTile(std::move(image)); });
+}
+
+void SettingsScreen::separate(toolkit::GroupBreak::Kind kind, const std::string& text) {
+  const std::string key = std::to_string(static_cast<int>(kind)) + ' ' + text;
+  if (!reuse(Kind::Break, key)) {
+    list_->emplace<toolkit::GroupBreak>(kind, text);
+    made(Kind::Break, key);
   }
 }
 
+void SettingsScreen::gap() { separate(toolkit::GroupBreak::Kind::Gap, {}); }
+
+void SettingsScreen::caption(const std::string& title) {
+  separate(toolkit::GroupBreak::Kind::Caption, title);
+}
+
 void SettingsScreen::note(const std::string& text) {
-  if (reuse(Kind::Note, text)) {
+  separate(toolkit::GroupBreak::Kind::Note, text);
+}
+
+void SettingsScreen::state(const std::string& text) {
+  if (reuse(Kind::Break, "state " + text)) {
     return;
   }
-  auto& panel =
-      rows().emplace<toolkit::Panel>(std::nullopt, 0.0F, toolkit::Insets::symmetric(16, 8));
-  auto& label = panel.emplace<toolkit::Label>(text, toolkit::TextRole::Label,
+  auto& frame = list_->emplace<toolkit::GroupBreak>(toolkit::GroupBreak::Kind::Plain);
+  auto& label = frame.emplace<toolkit::Label>(text, toolkit::TextRole::Label,
                                               toolkit::ColorRole::TextSecondary);
-  label.setMaxLines(4);
-  made(Kind::Note, text);
+  label.setAlignment(toolkit::TextAlignment::Center);
+  label.setMaxLines(3);
+  label.setPreferredSize({0, 96});
+  made(Kind::Break, "state " + text);
 }
 
 void SettingsScreen::ask(toolkit::DialogRequest request) {
@@ -176,7 +271,7 @@ void SettingsScreen::choose(const std::string& title, std::vector<std::string> o
        }});
 }
 
-Settings::Settings(Context& context, float topInset) : context_(context), topInset_(topInset) {
+Settings::Settings(Context& context) : context_(context) {
   stack_ = &emplace<toolkit::ScreenStack>(kNavigation);
   stack_->setOnLeft([this](std::unique_ptr<toolkit::View> left) { keep(std::move(left)); });
 }
@@ -187,19 +282,20 @@ void Settings::open(const std::string& name) {
         {}, [](Settings& settings) { return std::make_unique<RootScreen>(settings); },
         toolkit::Transition::None);
   }
-  Factory factory;
-  if (name == "wifi") {
-    factory = wifiScreen();
-  } else if (name == "bluetooth") {
-    factory = bluetoothScreen();
-  } else if (name == "display") {
-    factory = displayScreen();
-  } else if (name == "sound") {
-    factory = soundScreen();
-  } else if (name == "about") {
-    factory = aboutScreen();
-  }
-  if (!factory || history_.back().name == name) {
+  static const std::array<std::pair<const char*, Factory (*)()>, 10> kAreas = {
+      {{"wifi", wifiScreen},
+       {"bluetooth", bluetoothScreen},
+       {"display", displayScreen},
+       {"sound", soundScreen},
+       {"notifications", notificationsScreen},
+       {"battery", batteryScreen},
+       {"security", securityScreen},
+       {"datetime", dateTimeScreen},
+       {"language", languageScreen},
+       {"about", aboutScreen}}};
+  const auto area = std::find_if(kAreas.begin(), kAreas.end(),
+                                 [&name](const auto& each) { return name == each.first; });
+  if (area == kAreas.end() || history_.back().name == name) {
     return;
   }
   // A dialog of the screen being left does not stay over the next one.
@@ -211,7 +307,7 @@ void Settings::open(const std::string& name) {
       return;
     }
   }
-  descend(name, factory, toolkit::Transition::None);
+  descend(name, area->second(), toolkit::Transition::None);
 }
 
 void Settings::push(Factory factory, std::string name) {
@@ -224,14 +320,22 @@ void Settings::pop() {
   }
 }
 
+void Settings::refresh() {
+  if (!history_.empty()) {
+    history_.back().screen->update();
+  }
+}
+
 void Settings::descend(std::string name, const Factory& factory, toolkit::Transition transition) {
   if (auto* target = host()) {
     target->focus(nullptr);
   }
   std::unique_ptr<SettingsScreen> screen = factory(*this);
-  screen->repopulate();
-  history_.push_back({.name = std::move(name), .screen = screen.get(), .held = nullptr});
+  SettingsScreen& shown = *screen;
+  history_.push_back({.name = std::move(name), .screen = &shown, .held = nullptr});
   stack_->show(std::move(screen), transition);
+  // Once shown, so that it is filled with the appearance it is shown with.
+  shown.repopulate();
 }
 
 void Settings::back(std::size_t depth) {

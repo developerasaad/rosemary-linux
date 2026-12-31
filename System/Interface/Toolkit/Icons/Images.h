@@ -40,6 +40,8 @@ class Images {
   // Unless the slot has this image already, set is called at once if it is
   // cached, otherwise once it is decoded, with null if it cannot be.
   void application(ImageSlot& slot, const std::string& iconName, float size, bool dark, Set set);
+  // An icon of Vetrio by identifier, in its own colours.
+  void packaged(ImageSlot& slot, const std::string& id, float size, bool dark, Set set);
   void symbol(ImageSlot& slot, const std::string& id, const std::string& state, float size,
               SkColor color, Set set);
 

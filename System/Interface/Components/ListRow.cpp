@@ -22,6 +22,12 @@ namespace veyrune::toolkit {
 namespace {
 
 constexpr float kPadding = 16;
+// A leading tile and the space before and after it. Vetrio's tiles leave a
+// margin of their own within their box.
+constexpr float kTileSize = 36;
+constexpr float kTilePadding = 12;
+constexpr float kTileSpace = 10;
+constexpr float kChevronSize = 18;
 
 }  // namespace
 
@@ -42,6 +48,25 @@ void ListRow::setSubtitle(std::string subtitle) {
 void ListRow::setIcon(sk_sp<SkImage> icon) {
   icon_ = std::move(icon);
   invalidate();
+}
+
+void ListRow::setTile(sk_sp<SkImage> tile) {
+  tile_ = true;
+  setIcon(std::move(tile));
+}
+
+float ListRow::textInset() const {
+  if (tile_) {
+    return kTilePadding + kTileSize + kTileSpace;
+  }
+  return icon_ ? kPadding + Metrics{}.iconSmall + kPadding : kPadding;
+}
+
+void ListRow::setAction(bool action) {
+  if (action != action_) {
+    action_ = action;
+    invalidate();
+  }
 }
 
 void ListRow::setAccessory(sk_sp<SkImage> accessory) {
@@ -82,16 +107,19 @@ void ListRow::paint(SkCanvas& canvas, const Appearance& appearance) const {
     fillRect(canvas, bounds, metrics.radiusSmall,
              withAlpha(appearance.color(ColorRole::TextPrimary), 0.08F * pressDepth()));
   }
-  float left = kPadding;
   float right = bounds.width() - kPadding;
   const float middle = bounds.height() / 2;
   const auto iconAt = [&](float x) {
     return SkRect::MakeXYWH(x, middle - metrics.iconSmall / 2, metrics.iconSmall,
                             metrics.iconSmall);
   };
-  if (icon_) {
-    drawImage(canvas, icon_, iconAt(left));
-    left += metrics.iconSmall + kPadding;
+
+  const float left = textInset();
+  if (tile_) {
+    drawImage(canvas, icon_,
+              SkRect::MakeXYWH(kTilePadding, middle - kTileSize / 2, kTileSize, kTileSize));
+  } else if (icon_) {
+    drawImage(canvas, icon_, iconAt(kPadding));
   }
   if (accessory_) {
     right -= metrics.iconSmall;
@@ -102,9 +130,11 @@ void ListRow::paint(SkCanvas& canvas, const Appearance& appearance) const {
     case Trailing::None:
       break;
     case Trailing::Chevron:
-      right -= metrics.iconSmall;
-      drawGlyph(canvas, Glyph::Chevron, iconAt(right), appearance.color(ColorRole::TextSecondary));
-      right -= metrics.grid;
+      right -= kChevronSize;
+      drawGlyph(canvas, Glyph::Chevron,
+                SkRect::MakeXYWH(right, middle - kChevronSize / 2, kChevronSize, kChevronSize),
+                appearance.color(ColorRole::TextSecondary));
+      right -= metrics.grid / 2;
       break;
     case Trailing::Check:
       right -= metrics.iconSmall;
@@ -120,19 +150,22 @@ void ListRow::paint(SkCanvas& canvas, const Appearance& appearance) const {
       right -= metrics.grid;
       break;
   }
+  TextStyle title = textStyle(appearance, TextRole::Body,
+                              selected_ || action_ ? ColorRole::Accent : ColorRole::TextPrimary);
+  title.format.weight = selected_ ? 600 : title.format.weight;
+  titleBlock_.set(title_, title);
   if (!value_.empty()) {
     TextStyle style = textStyle(appearance, TextRole::Label, ColorRole::TextSecondary);
     style.alignment = TextAlignment::End;
     valueBlock_.set(value_, style);
+    // What the title leaves, and at least two fifths of the room.
+    const float room = right - left;
+    const float spare = room - titleBlock_.measure(room).width() - metrics.grid;
     const float width =
-        std::min(valueBlock_.measure(bounds.width()).width() + 1, (right - left) * 0.6F);
+        std::min(valueBlock_.measure(bounds.width()).width() + 1, std::max(spare, room * 0.4F));
     valueBlock_.paint(canvas, SkRect::MakeLTRB(right - width, 0, right, bounds.height()));
     right -= width + metrics.grid;
   }
-  TextStyle title =
-      textStyle(appearance, TextRole::Body, selected_ ? ColorRole::Accent : ColorRole::TextPrimary);
-  title.format.weight = selected_ ? 600 : title.format.weight;
-  titleBlock_.set(title_, title);
   if (subtitle_.empty()) {
     titleBlock_.paint(canvas, SkRect::MakeLTRB(left, 0, right, bounds.height()));
     return;

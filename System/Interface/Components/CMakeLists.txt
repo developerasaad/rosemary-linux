@@ -5,6 +5,7 @@
 add_library(veyrune_components STATIC
   Button.cpp
   Dialog.cpp
+  GroupedList.cpp
   Icon.cpp
   Label.cpp
   ListRow.cpp
