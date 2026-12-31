@@ -313,6 +313,7 @@ void Compositor::Impl::showRecents(std::optional<SkPoint> release) {
   }
   commitSwitch();
   endLaunch(false);
+  heldCards.clear();
   const std::vector<Toplevel*> windows = cardWindows();
   const Toplevel* current = front == Front::Application ? find(active) : nullptr;
   recentsScroll = 0;
@@ -474,7 +475,45 @@ void Compositor::Impl::abandonLaunch(const std::string& appId) {
 
 // The navigation gesture.
 
+void Compositor::Impl::showHeldCards() {
+  if (!heldCards.empty()) {
+    return;
+  }
+  recentsScroll = 0;
+  const std::vector<Toplevel*> windows = cardWindows();
+  for (std::size_t i = 0; i < windows.size(); ++i) {
+    if (windows[i]->id == active) {
+      continue;
+    }
+    Pose card = cardPose(static_cast<int>(i));
+    card.chip = 0;
+    if (!stage->has(windows[i]->id)) {
+      Pose start = card;
+      start.alpha = 0;
+      stage->set(windows[i]->id, windows[i]->appId(), start);
+    }
+    stage->animate(windows[i]->id, card, Curve::spring(0.3F, 1.0F));
+    heldCards.push_back(windows[i]->id);
+  }
+}
+
+void Compositor::Impl::hideHeldCards() {
+  for (const std::uint64_t id : std::exchange(heldCards, {})) {
+    stage->fade(id, Curve::timed(0.15F), [this, id] {
+      stage->remove(id);
+      updateVisibility();
+    });
+  }
+}
+
 void Compositor::Impl::followNavigation() {
+  if (front == Front::Home) {
+    // Home has nothing to shrink: a hold opens recents at once.
+    if (navigation.held()) {
+      showRecents();
+    }
+    return;
+  }
   if (front != Front::Application) {
     return;
   }
@@ -518,6 +557,12 @@ void Compositor::Impl::followNavigation() {
               .splash = base.splash * (1 - part)});
   // Under a finger it is the window again, not the icon.
   stage->unlinkIcon(window->id);
+  // The other cards show around it while the finger rests.
+  if (navigation.held()) {
+    showHeldCards();
+  } else {
+    hideHeldCards();
+  }
   stage->raise(window->id);
   updateVisibility();
 }
@@ -614,6 +659,9 @@ void Compositor::Impl::commitSwitch() {
 void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
   using Outcome = NavigationGesture::Outcome;
   holdTimer.reset();
+  if (outcome != Outcome::Recents) {
+    hideHeldCards();
+  }
   if (front == Front::Recents) {
     if (outcome == Outcome::Home) {
       goHome(true);

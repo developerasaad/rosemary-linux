@@ -78,6 +78,7 @@ void Stage::set(std::uint64_t id, const std::string& appId, const Pose& pose) {
   }
   target.done = nullptr;
   target.handover = 0;
+  target.fading = false;
   changed();
 }
 
@@ -98,6 +99,7 @@ void Stage::animate(std::uint64_t id, const Pose& pose, const foundation::Curve&
   }
   found->second.done = std::move(done);
   found->second.handover = 0;
+  found->second.fading = false;
   if (layer_) {
     layer_->requestFrame();
   }
@@ -110,6 +112,7 @@ void Stage::fade(std::uint64_t id, const foundation::Curve& curve, std::function
   }
   found->second.values[Alpha].to(0, curve);
   found->second.done = std::move(done);
+  found->second.fading = true;
   if (layer_) {
     layer_->requestFrame();
   }
@@ -273,7 +276,8 @@ void Stage::redirect(const std::string& icon, const SkRect& from, const SkRect& 
 std::vector<std::uint64_t> Stage::ids() const {
   std::vector<std::uint64_t> found;
   for (const std::uint64_t id : order_) {
-    if (const auto item = items_.find(id); item != items_.end() && item->second.handover == 0) {
+    const auto item = items_.find(id);
+    if (item != items_.end() && item->second.handover == 0 && !item->second.fading) {
       found.push_back(id);
     }
   }

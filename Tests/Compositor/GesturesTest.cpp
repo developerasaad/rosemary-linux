@@ -45,6 +45,40 @@ TEST(Navigation, HoldAfterASwipeUpOpensRecents) {
   EXPECT_FALSE(gesture.advance(*deadline + milliseconds(10)));
 }
 
+TEST(Navigation, SlowingDownOpensRecentsWhileTheFingerStillMoves) {
+  NavigationGesture gesture;
+  gesture.begin({196, 860}, milliseconds(0), 392);
+  gesture.move({196, 760}, milliseconds(50));
+  gesture.move({196, 660}, milliseconds(100));
+  gesture.move({196, 640}, milliseconds(150));
+  EXPECT_FALSE(gesture.held());
+  gesture.move({196, 636}, milliseconds(200));
+  EXPECT_TRUE(gesture.held());
+  EXPECT_EQ(gesture.release({196, 636}, milliseconds(210)), Outcome::Recents);
+}
+
+TEST(Navigation, ASteadyDragNeverHolds) {
+  NavigationGesture gesture;
+  gesture.begin({196, 860}, milliseconds(0), 392);
+  for (int step = 1; step <= 20; ++step) {
+    gesture.move({196, 860 - 10.0F * static_cast<float>(step)}, milliseconds(40 * step));
+    EXPECT_FALSE(gesture.held()) << step;
+  }
+  EXPECT_EQ(gesture.release({196, 660}, milliseconds(820)), Outcome::Home);
+}
+
+TEST(Navigation, MovingOffFastEndsAHold) {
+  NavigationGesture gesture;
+  gesture.begin({196, 860}, milliseconds(0), 392);
+  gesture.move({196, 660}, milliseconds(100));
+  ASSERT_TRUE(gesture.advance(milliseconds(150)));
+  gesture.move({196, 560}, milliseconds(200));
+  gesture.move({196, 460}, milliseconds(250));
+  gesture.move({196, 360}, milliseconds(300));
+  EXPECT_FALSE(gesture.held());
+  EXPECT_EQ(gesture.release({196, 260}, milliseconds(350)), Outcome::Home);
+}
+
 TEST(Navigation, ASmallSlowSwipeChangesNothing) { EXPECT_EQ(swipe({0, -20}, 400), Outcome::Stay); }
 
 TEST(Navigation, ASidewaysSwipeSwitchesWindows) {

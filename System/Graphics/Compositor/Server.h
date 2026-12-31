@@ -199,6 +199,8 @@ struct Compositor::Impl final : InterfaceHandler {
   RecentsLayout recentsLayout() const;
   void layoutRecents(const foundation::Curve& curve);
   void followNavigation();
+  void showHeldCards();
+  void hideHeldCards();
   void finishNavigation(NavigationGesture::Outcome outcome);
   void followSwitch(float travel);
   void switchTo(int index, bool animate);
@@ -353,6 +355,7 @@ struct Compositor::Impl final : InterfaceHandler {
   // Of the window as the gesture took it over, which may be in a transition.
   std::optional<Pose> gesturePose;
   foundation::Source holdTimer;
+  std::vector<std::uint64_t> heldCards;  // shown around the window during a hold
   BackGesture backGesture;
   std::optional<int> backTouch;
   struct RecentsTouch {

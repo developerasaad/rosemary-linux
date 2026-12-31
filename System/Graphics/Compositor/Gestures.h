@@ -8,6 +8,7 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <optional>
 
 #include "Graphics/VelocityTracker.h"
@@ -16,7 +17,9 @@
 namespace veyrune::graphics {
 
 // A swipe that starts in the navigation area: up for home, up and hold for
-// recents, sideways to switch between windows.
+// recents, sideways to switch between windows. As in Android, a hold is the
+// finger slowing: sharply the first time, or coming nearly to rest. It ends only
+// when the finger moves off fast again.
 class NavigationGesture {
  public:
   static constexpr float kSlop = 12;
@@ -26,11 +29,13 @@ class NavigationGesture {
   static constexpr float kFlingSpeed = 500;
   static constexpr float kSwitchSpeed = 400;
   static constexpr float kSwitchShare = 0.4F;  // of the width
-  static constexpr float kPauseSpeed = 100;    // slower than this counts as holding
-  static constexpr float kResumeSpeed = 1000;  // faster than this ends a hold
-  static constexpr std::chrono::milliseconds kPauseTime{120};
-  // With no event at all for this long the finger is resting.
-  static constexpr std::chrono::milliseconds kStillTime{250};
+  // The upward speed is compared over two windows of this length, one after the
+  // other, so that it needs no events while the finger rests.
+  static constexpr std::chrono::milliseconds kSpeedWindow{50};
+  static constexpr float kRestSpeed = 28.5F;    // nearly at rest
+  static constexpr float kSlowingSpeed = 285;   // slow enough for a sharp stop to hold
+  static constexpr float kSlowingShare = 0.6F;  // of the speed before, for a sharp stop
+  static constexpr float kResumeSpeed = 1400;   // faster than this ends a hold
 
   enum class Direction { Undecided, Up, Sideways };
   // Previous is towards the window used before; Next towards the one used after.
@@ -38,7 +43,7 @@ class NavigationGesture {
 
   void begin(SkPoint point, std::chrono::milliseconds time, float width);
   void move(SkPoint point, std::chrono::milliseconds time);
-  // True when a hold has just begun, from a slow finger or from none moving.
+  // True when a hold has just begun; for a finger that stopped sending events.
   bool advance(std::chrono::milliseconds now);
   // When advance() should be asked again if no event arrives.
   std::optional<std::chrono::milliseconds> deadline() const;
@@ -54,15 +59,29 @@ class NavigationGesture {
   SkPoint velocity() const;
 
  private:
+  struct Height {
+    std::chrono::milliseconds time;
+    float y;
+  };
+
   void sample(SkPoint point, std::chrono::milliseconds time);
+  bool mayHold() const;
+  // Brings held_ up to date with the finger's speed at this time.
+  void judge(std::chrono::milliseconds now);
+  // How far up the finger went from one time to another, a second.
+  float rise(std::chrono::milliseconds from, std::chrono::milliseconds to) const;
+  float yAt(std::chrono::milliseconds time) const;
 
   SkPoint start_ = {0, 0};
   SkPoint last_ = {0, 0};
+  std::chrono::milliseconds startTime_{0};
   std::chrono::milliseconds lastTime_{0};
-  std::optional<std::chrono::milliseconds> slowSince_;
+  std::chrono::milliseconds judged_{0};
+  std::deque<Height> heights_;  // of the last two windows and one before
   float width_ = 0;
   Direction direction_ = Direction::Undecided;
   bool held_ = false;
+  bool everHeld_ = false;
   VelocityTracker velocity_;
 };
 

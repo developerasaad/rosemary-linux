@@ -9,11 +9,13 @@ namespace veyrune::graphics {
 
 void NavigationGesture::begin(SkPoint point, std::chrono::milliseconds time, float width) {
   start_ = last_ = point;
-  lastTime_ = time;
-  slowSince_.reset();
+  startTime_ = lastTime_ = judged_ = time;
+  heights_.clear();
+  heights_.push_back({time, point.y()});
   width_ = width;
   direction_ = Direction::Undecided;
   held_ = false;
+  everHeld_ = false;
   velocity_.reset();
   velocity_.add(time, point);
 }
@@ -27,6 +29,11 @@ void NavigationGesture::sample(SkPoint point, std::chrono::milliseconds time) {
   last_ = point;
   lastTime_ = time;
   velocity_.add(time, point);
+  heights_.push_back({time, point.y()});
+  // The oldest one kept is at or before the start of the earlier window.
+  while (heights_.size() > 2 && time - heights_[1].time >= 2 * kSpeedWindow) {
+    heights_.pop_front();
+  }
   if (direction_ == Direction::Undecided && SkPoint::Distance(start_, point) > kSlop) {
     const SkPoint moved = travel();
     direction_ = std::abs(moved.y()) <= std::abs(moved.x()) * kSidewaysRatio ? Direction::Sideways
@@ -34,36 +41,84 @@ void NavigationGesture::sample(SkPoint point, std::chrono::milliseconds time) {
   }
 }
 
+bool NavigationGesture::mayHold() const {
+  return direction_ == Direction::Up && travel().y() >= kHomeTravel;
+}
+
+float NavigationGesture::yAt(std::chrono::milliseconds time) const {
+  // Straight between the samples; still before the first and after the last.
+  for (std::size_t i = 1; i < heights_.size(); ++i) {
+    const Height& from = heights_[i - 1];
+    const Height& to = heights_[i];
+    if (time < to.time) {
+      if (time <= from.time) {
+        return from.y;
+      }
+      const float part = static_cast<float>((time - from.time).count()) /
+                         static_cast<float>((to.time - from.time).count());
+      return from.y + (to.y - from.y) * part;
+    }
+  }
+  return heights_.back().y;
+}
+
+float NavigationGesture::rise(std::chrono::milliseconds from, std::chrono::milliseconds to) const {
+  return (yAt(from) - yAt(to)) * 1000.0F / static_cast<float>((to - from).count());
+}
+
+void NavigationGesture::judge(std::chrono::milliseconds now) {
+  judged_ = now;
+  // Back down below the travel that a hold needs, it is over.
+  held_ = held_ && mayHold();
+  // Both windows must lie within the gesture.
+  if (now - startTime_ < 2 * kSpeedWindow) {
+    return;
+  }
+  const float recent = rise(now - kSpeedWindow, now);
+  const float before = rise(now - 2 * kSpeedWindow, now - kSpeedWindow);
+  const float speed = std::abs(recent);
+  if (held_) {
+    held_ = speed < kResumeSpeed || std::abs(before) < kResumeSpeed;
+    return;
+  }
+  // Turning round is not stopping.
+  if (!mayHold() || (recent < 0) != (before < 0)) {
+    return;
+  }
+  const bool rests = speed < kRestSpeed && std::abs(before) < kRestSpeed;
+  const bool stops =
+      !everHeld_ && speed < kSlowingSpeed && speed < std::abs(before) * kSlowingShare;
+  held_ = rests || stops;
+  everHeld_ = everHeld_ || held_;
+}
+
 void NavigationGesture::move(SkPoint point, std::chrono::milliseconds time) {
   sample(point, time);
-  const SkPoint speed = velocity();
-  const float length = std::hypot(speed.x(), speed.y());
-  if (length >= kResumeSpeed) {
-    held_ = false;
-  }
-  if (length >= kPauseSpeed) {
-    slowSince_.reset();
-  } else if (!slowSince_) {
-    slowSince_ = time;
-  }
+  judge(time);
 }
 
 bool NavigationGesture::advance(std::chrono::milliseconds now) {
-  if (held_ || direction_ != Direction::Up || travel().y() < kHomeTravel) {
+  if (held_) {
     return false;
   }
-  const bool slow = slowSince_ && now - *slowSince_ >= kPauseTime;
-  const bool still = now - lastTime_ >= kStillTime;
-  held_ = slow || still;
+  judge(now);
   return held_;
 }
 
 std::optional<std::chrono::milliseconds> NavigationGesture::deadline() const {
-  if (held_ || direction_ != Direction::Up || travel().y() < kHomeTravel) {
+  if (held_ || !mayHold()) {
     return std::nullopt;
   }
-  const std::chrono::milliseconds still = lastTime_ + kStillTime;
-  return slowSince_ ? std::min(*slowSince_ + kPauseTime, still) : still;
+  // With no more events the windows change as the finger's last move leaves
+  // them; after two of them nothing more can.
+  for (const auto passed : {1, 2}) {
+    const std::chrono::milliseconds at =
+        std::max(lastTime_ + passed * kSpeedWindow, startTime_ + 2 * kSpeedWindow);
+    if (at > judged_) {
+      return at;
+    }
+  }
+  return std::nullopt;
 }
 
 NavigationGesture::Outcome NavigationGesture::release(SkPoint point,
@@ -71,6 +126,7 @@ NavigationGesture::Outcome NavigationGesture::release(SkPoint point,
   // A finger that rested long enough before lifting already chose.
   advance(time);
   sample(point, time);
+
   const SkPoint moved = travel();
   const SkPoint speed = velocity();
   const Outcome sideways = moved.x() > 0 ? Outcome::Previous : Outcome::Next;
@@ -87,7 +143,10 @@ NavigationGesture::Outcome NavigationGesture::release(SkPoint point,
     case Direction::Up:
       break;
   }
-  if (held_ && speed.y() < kFlingSpeed) {
+  if (speed.y() <= -kFlingSpeed) {
+    return Outcome::Stay;
+  }
+  if (held_ && moved.y() >= kHomeTravel && speed.y() < kFlingSpeed) {
     return Outcome::Recents;
   }
   if (flungSideways && withTravel && std::abs(speed.x()) > std::abs(speed.y())) {
@@ -95,9 +154,6 @@ NavigationGesture::Outcome NavigationGesture::release(SkPoint point,
   }
   if (speed.y() >= kFlingSpeed) {
     return Outcome::Home;
-  }
-  if (speed.y() <= -kFlingSpeed) {
-    return Outcome::Stay;
   }
   return moved.y() >= kHomeTravel ? Outcome::Home : Outcome::Stay;
 }

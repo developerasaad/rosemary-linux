@@ -429,32 +429,13 @@ void Compositor::Impl::scheduleHold() {
   const auto wait = std::max(*deadline - milliseconds(eventTime()), std::chrono::milliseconds(0));
   holdTimer = loop.after(wait, [this] {
     holdTimer.reset();
-    if (!navigationTouch || !navigation.advance(milliseconds(eventTime()))) {
-      scheduleHold();
+    if (!navigationTouch) {
       return;
     }
-    if (front == Front::Home) {
-      showRecents();
-      return;
+    if (navigation.advance(milliseconds(eventTime()))) {
+      followNavigation();
     }
-    if (front != Front::Application) {
-      return;
-    }
-    // The other cards appear around the window while the finger rests.
-    recentsScroll = 0;
-    const std::vector<Toplevel*> windows = cardWindows();
-    for (std::size_t i = 0; i < windows.size(); ++i) {
-      if (windows[i]->id == active) {
-        continue;
-      }
-      Pose card = cardPose(static_cast<int>(i));
-      card.chip = 0;
-      Pose start = card;
-      start.alpha = 0;
-      stage->set(windows[i]->id, windows[i]->appId(), start);
-      stage->animate(windows[i]->id, card, foundation::Curve::spring(0.3F, 1.0F));
-    }
-    updateVisibility();
+    scheduleHold();
   });
 }
 

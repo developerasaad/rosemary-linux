@@ -130,6 +130,7 @@ class Stage final : public Content {
     sk_sp<SkImage> frozen;
     std::string icon;            // the hidden icon it stands for
     std::uint32_t handover = 0;  // the serial that home must show before it goes
+    bool fading = false;         // out, after which it goes
   };
   static Pose read(const Item& item);
   static std::array<float, kValues> write(const Pose& pose);
