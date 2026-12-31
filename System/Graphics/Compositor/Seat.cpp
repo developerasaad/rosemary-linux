@@ -365,7 +365,8 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
       break;
     case TouchPoint::Owner::Client:
       if (inputMethod && !cancelled && !touch.moved && time - touch.startTime < kTapTime) {
-        inputMethod->tapped(touch.client, touch.surface, touch.start.y() - touch.originY);
+        inputMethod->tapped(touch.client, touch.surface,
+                            static_cast<double>(touch.start.y()) - touch.originY);
       }
       if (id == kPointerTouch) {
         break;
