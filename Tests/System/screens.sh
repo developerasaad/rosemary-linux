@@ -152,6 +152,17 @@ shot files-conflict
 pkill -u "$user" -f /veyrune-files || true
 sleep 1
 tell open home
+# Something another program puts in Trash while home is up: the launcher fills,
+# and its menu then empties it.
+trash=/home/$user/.local/share/Trash
+as_user sh -c "mkdir -p '$trash/files' '$trash/info' && echo gone >'$trash/files/gone.txt' &&
+  printf '[Trash Info]\nPath=/home/$user/gone.txt\nDeletionDate=2026-12-31T10:00:00\n' \
+    >'$trash/info/gone.txt.trashinfo'"
+sleep 2
+shot home-trash-full
+tell hold 242 191 242 191
+shot home-trash-full-menu
+tell tap 196 700
 tell open settings
 sleep 3
 window veyrune-settings
