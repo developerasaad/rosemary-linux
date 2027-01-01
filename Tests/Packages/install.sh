@@ -23,8 +23,10 @@ if grep -xE 'phoc|phosh.*|squeekboard|gdm3|sddm|lightdm|lxdm|xdm|nodm|slim|cutef
 fi
 echo "planned: $(wc -l </tmp/planned) packages"
 # A system set up before the theme was the device's keeps its first user's choice.
-useradd --create-home earlier
-install -d -o earlier -g earlier /home/earlier/.config /home/earlier/.config/veyrune
+# The build root has no account tools before the packages bring them.
+echo 'earlier:x:1500:1500::/home/earlier:/bin/sh' >>/etc/passwd
+echo 'earlier:x:1500:' >>/etc/group
+install -d -o earlier -g earlier /home/earlier /home/earlier/.config /home/earlier/.config/veyrune
 printf '[interface]\ndark=false\nhour24=true\n' >/home/earlier/.config/veyrune/preferences.ini
 mkdir -p /var/lib/veyrune
 echo earlier >/var/lib/veyrune/setup-complete
