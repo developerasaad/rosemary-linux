@@ -43,7 +43,6 @@ class WifiScreen final : public SettingsScreen {
   }
 
   void populate() override {
-    const auto& state = context_.network.state();
     switch_ = &toggle("Wi-Fi", wifiShownOn(), [this](bool) {
       context_.network.setWifiEnabled(!wifiShownOn(), context_.report("Wi-Fi"));
     });

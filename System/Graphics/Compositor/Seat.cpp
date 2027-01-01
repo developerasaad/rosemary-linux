@@ -526,7 +526,10 @@ void Compositor::Impl::recentsMotion(SkPoint point, std::chrono::milliseconds ti
   // as that becomes likely.
   const RecentsLayout layout = recentsLayout();
   const float likely = std::clamp((away - kCloseUpFrom) / (1 - kCloseUpFrom), 0.0F, 1.0F);
-  for (std::size_t i = static_cast<std::size_t>(index) + 1; i < windows.size(); ++i) {
+  // Until then they are left to their own motion, and after, follow it back.
+  touch.closingUp = touch.closingUp || likely > 0;
+  for (std::size_t i = static_cast<std::size_t>(index) + 1; touch.closingUp && i < windows.size();
+       ++i) {
     Pose neighbour = cardPose(static_cast<int>(i));
     neighbour.rect.offset(likely * layout.pitch() * kCloseUp, 0);
     stage->set(windows[i]->id, windows[i]->appId(), neighbour);

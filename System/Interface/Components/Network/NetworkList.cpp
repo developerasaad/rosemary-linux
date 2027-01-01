@@ -74,12 +74,14 @@ void NetworkList::refresh() {
       }
       return;
     }
-    toolkit::Label& empty =
-        emplace<toolkit::Label>(!state                ? "Networking is not available"
-                                : !state->wifiPresent ? "No Wi-Fi hardware found"
-                                : !state->wifiEnabled ? "Turn on Wi-Fi to see networks"
-                                                      : "Searching for networks\u2026",
-                                toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary);
+    toolkit::Label& empty = emplace<toolkit::Label>(
+        !state                ? "Networking is not available"
+        : !state->wifiPresent ? "No Wi-Fi hardware found"
+        : !state->wifiEnabled
+            ? (state->wifiRequested.value_or(false) ? "Turning on Wi-Fi\u2026"
+                                                    : "Turn on Wi-Fi to see networks")
+            : "Searching for networks\u2026",
+        toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary);
     empty.setAlignment(toolkit::TextAlignment::Center);
     empty.setPreferredSize({0, 72});
     return;

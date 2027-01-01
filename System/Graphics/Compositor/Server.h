@@ -422,6 +422,7 @@ struct Compositor::Impl final : InterfaceHandler {
     float scrollStart = 0;
     std::uint32_t card = 0;
     enum class Axis { Undecided, Horizontal, Vertical } axis = Axis::Undecided;
+    bool closingUp = false;  // the older cards have started to move over
     VelocityTracker velocity;
   };
   std::optional<RecentsTouch> recentsTouch;

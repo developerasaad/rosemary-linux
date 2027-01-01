@@ -108,7 +108,9 @@ class BluetoothDevices final : public toolkit::Linear {
       clearChildren();
       rows_.clear();
       shown_.clear();
-      emplace<toolkit::Label>(state && !state->powered ? "Bluetooth is off" : "No paired devices",
+      emplace<toolkit::Label>(!state || state->powered                ? "No paired devices"
+                              : state->requestedPower.value_or(false) ? "Turning on Bluetooth\u2026"
+                                                                      : "Bluetooth is off",
                               toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary);
       return;
     }

@@ -24,6 +24,8 @@ constexpr float kMargin = 8;
 constexpr float kOverviewShrink = 0.08F;
 constexpr float kBehindShrink = 0.08F;
 constexpr float kHomeTakesTaps = 0.1F;
+// Coming forward from behind a window it moves little, and takes them sooner.
+constexpr float kReturningTakesTaps = 0.5F;
 
 }  // namespace
 
@@ -57,7 +59,7 @@ void ScreenRoot::placeHome() {
   stack_->setScale((1 - kOverviewShrink * std::max(hint_, shown_)) * (1 - kBehindShrink * behind_));
   stack_->setOpacity((1 - shown_) * (1 - behind_));
   // Taps count again once it is all but back, before the last of the way.
-  stack_->setEnabled(std::max({hint_, shown_, behind_}) < kHomeTakesTaps);
+  stack_->setEnabled(std::max(hint_, shown_) < kHomeTakesTaps && behind_ < kReturningTakesTaps);
   invalidate();
 }
 void ScreenRoot::setWallpaper(int wallpaper) {
