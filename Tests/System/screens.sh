@@ -137,7 +137,8 @@ shot files-trash
 # menu and pasted where the same name is.
 tell "open files file:///home/$user/Desktop"
 sleep 2
-# A file held and carried onto a folder is moved into it.
+# A file held and carried onto a folder is moved into it. Resting there opens the
+# folder, so the file is dropped inside it.
 tell carry 60 284 60 164
 sleep 1
 shot files-dragging
@@ -146,12 +147,15 @@ sleep 3
 [ -f "/home/$user/Desktop/Projects/todo.txt" ] && [ ! -e "/home/$user/Desktop/todo.txt" ] ||
   fail "dragging onto a folder did not move the file"
 shot files-dragged
+tell "open files file:///home/$user/Desktop"
+sleep 2
 tell tap 367 66
 shot files-overflow
 tell tap 100 700
 tell hold 60 224 60 224
 shot files-file-menu
-tell tap 150 407
+# Copy. Nothing here opens text, so the menu has no Open above it.
+tell tap 150 352
 tell tap 196 168
 sleep 2
 tell hold 196 300 196 300
