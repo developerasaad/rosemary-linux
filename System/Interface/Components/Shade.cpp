@@ -20,8 +20,9 @@ namespace {
 // The drawer's corners lie above the top edge of the display, out of sight.
 constexpr float kCorner = 24;
 constexpr float kSideInset = 12;
-// How far the content moves with the drawer's edge.
-constexpr float kParallax = 32;
+// How far the content moves with the drawer's edge: less than the room between
+// the status bar and the heading, which it must not run into on the way.
+constexpr float kParallax = 20;
 // The part of the display the drawer covers. The rest dismisses it on a tap.
 constexpr float kCoverage = 0.9F;
 // A release faster than this opens or closes, in logical pixels a second, as
