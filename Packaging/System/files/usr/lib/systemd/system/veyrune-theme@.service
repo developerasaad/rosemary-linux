@@ -9,6 +9,8 @@ ExecStart=/usr/libexec/veyrune/veyrune-theme
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
+# A client that sends nothing does not keep its place.
+RuntimeMaxSec=10
 # It writes one file of its own and reads which session is in front.
 StateDirectory=veyrune
 ProtectSystem=strict

@@ -21,6 +21,7 @@ namespace {
 constexpr float kMargin = 8;
 // How much smaller the screen is on the way to recents, as Android's.
 constexpr float kOverviewShrink = 0.08F;
+constexpr float kHomeTakesTaps = 0.1F;
 
 }  // namespace
 
@@ -40,7 +41,8 @@ void ScreenRoot::setOverview(float hint, float shown) {
   // Kept laid out, so that home's tiles stay where they were.
   stack_->setScale(1 - kOverviewShrink * std::max(hint, shown));
   stack_->setOpacity(1 - shown);
-  stack_->setEnabled(hint <= 0 && shown <= 0);
+  // Taps count again once it is all but back, before the last of the way.
+  stack_->setEnabled(hint < kHomeTakesTaps && shown < kHomeTakesTaps);
 }
 void ScreenRoot::setWallpaper(int wallpaper) {
   if (wallpaper != wallpaper_) {

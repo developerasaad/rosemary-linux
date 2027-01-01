@@ -263,30 +263,32 @@ void Shade::apply() {
 }
 
 void Shade::follow(const toolkit::TouchEvent& event) {
-  // Another finger does not take over a pull.
-  if (drag_.state() != toolkit::DragRecognizer::State::Dragging) {
+  // Another finger does not take over a pull, nor a shade that one holds.
+  if (drag_.state() != toolkit::DragRecognizer::State::Dragging &&
+      (!caught_ || caught_->touch == event.id)) {
     drag_.reset();
     drag_.handle(event);
     downAt_ = event.position.y();
   }
 }
-bool Shade::catchMoving() {
-  if (!progress_.running()) {
-    return caught_.has_value();
+bool Shade::catchMoving(const toolkit::TouchEvent& event) {
+  if (progress_.running()) {
+    caught_ = Caught{.touch = event.id, .opening = open()};
+    progress_.set(std::clamp(progress_.value(), 0.0F, 1.0F));
+    apply();
   }
-  caught_ = open();
-  progress_.set(std::clamp(progress_.value(), 0.0F, 1.0F));
-  apply();
-  return true;
+  return caught_ && caught_->touch == event.id;
 }
+
 void Shade::release(const toolkit::TouchEvent& event) {
-  if (!caught_ ||
+  if (!caught_ || caught_->touch != event.id ||
       (event.phase != toolkit::TouchPhase::Up && event.phase != toolkit::TouchPhase::Cancel)) {
     return;
   }
-  const bool opening = *std::exchange(caught_, std::nullopt);
+  const bool opening = std::exchange(caught_, std::nullopt)->opening;
   settle(opening, true, 0);
 }
+
 bool Shade::listAtEnd() const {
   return panel_ == Panel::Controls ? controls_->listAtEnd() : notifications_->listAtEnd();
 }
@@ -299,7 +301,7 @@ toolkit::EventResult Shade::handle(const toolkit::TouchEvent& event) {
   }
   // A drag on the drawer's empty parts or below it moves the shade.
   if (event.phase == toolkit::TouchPhase::Down) {
-    catchMoving();
+    catchMoving(event);
     follow(event);
     return toolkit::EventResult::Handled;
   }
@@ -328,7 +330,7 @@ toolkit::EventResult Shade::handle(const toolkit::TouchEvent& event) {
 bool Shade::intercept(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Down) {
     // A finger on a moving shade holds it, whatever it lands on.
-    const bool caught = catchMoving();
+    const bool caught = catchMoving(event);
     follow(event);
     return caught;
   }

@@ -77,8 +77,9 @@ class Shade final : public toolkit::View {
   void notify();
   // Watches a finger that may pull the shade.
   void follow(const toolkit::TouchEvent& event);
-  // Stops a moving shade under a finger that has just come down; true if it did.
-  bool catchMoving();
+  // Stops a moving shade under a finger that has just come down; true if this
+  // finger holds it.
+  bool catchMoving(const toolkit::TouchEvent& event);
   // A caught finger that did not pull leaves: the shade goes on where it went.
   void release(const toolkit::TouchEvent& event);
   // Whether the list of the panel shown has nothing further below.
@@ -101,8 +102,12 @@ class Shade final : public toolkit::View {
   toolkit::TapRecognizer tap_;
   // The slop of a list, so that the shade, asked first, may claim a drag.
   toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 8};
-  float downAt_ = 0;            // where the watched finger came down
-  std::optional<bool> caught_;  // whether the shade it caught was opening
+  float downAt_ = 0;  // where the watched finger came down
+  struct Caught {
+    int touch = 0;
+    bool opening = false;  // where it was going
+  };
+  std::optional<Caught> caught_;  // while a finger holds a shade it stopped
   float pullStart_ = 0;
   std::optional<float> pulled_;  // the finger's translation, while it pulls
   bool blursBelow_ = false;

@@ -12,6 +12,9 @@ SocketMode=0666
 DirectoryMode=0755
 Accept=yes
 MaxConnections=16
+# Any account may connect: how often must not be able to fail the socket, and
+# how many at a time is bounded above.
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=sockets.target

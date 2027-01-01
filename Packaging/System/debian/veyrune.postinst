@@ -38,10 +38,8 @@ keep_theme() {
 
 #DEBHELPER#
 
+# An upgrade starts nothing: the new socket listens from the next time greetd
+# starts, which wants it.
 if [ "$1" = configure ]; then
   keep_theme
-  # Units are not restarted on an upgrade; a new socket still has to listen.
-  if [ -d /run/systemd/system ]; then
-    deb-systemd-invoke start veyrune-theme.socket || true
-  fi
 fi

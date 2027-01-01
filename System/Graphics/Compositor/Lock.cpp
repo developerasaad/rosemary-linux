@@ -141,6 +141,7 @@ void Compositor::Impl::setLocked(bool value) {
     });
     // Locking took the cards off the screen.
     if (front == Front::Recents) {
+      setOverview(0, 1);
       layoutRecents(foundation::Curve::spring(0.3F, 1.0F));
     }
   }

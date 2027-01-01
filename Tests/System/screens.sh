@@ -203,6 +203,8 @@ shot dialog-light
 tell open home
 echo dark >/var/lib/veyrune/theme
 sleep 2
+# Locked from recents: unlocking returns there.
+tell recents
 tell open lock
 # Locking by the power key path also turns the display off; the same path turns
 # it on again.
@@ -226,6 +228,7 @@ tell return
 sleep 3
 shot unlocked
 expect unlocked
+front recents
 stop
 sleep 1
 
