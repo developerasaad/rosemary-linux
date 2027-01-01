@@ -341,7 +341,9 @@ void TextField::paint(SkCanvas& canvas, const Appearance& appearance) const {
   }
   SkColor fill = appearance.color(look_ == TextFieldLook::Pill ? ColorRole::Material
                                                                : ColorRole::SurfaceRaised);
-  if (focused && !readOnly_) {
+  // A light pill stands on its wallpaper by being lighter than it, which the
+  // lift would take away.
+  if (focused && !readOnly_ && (look_ != TextFieldLook::Pill || appearance.dark)) {
     fill = mixColors(fill, appearance.color(ColorRole::TextPrimary), kFocusLift);
   }
   if (failed) {
