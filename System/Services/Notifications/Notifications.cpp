@@ -398,8 +398,8 @@ struct Notifications::Impl {
   // Work under way whose sender has gone will never be ended by it.
   void lose(std::string_view sender) {
     std::vector<std::uint32_t> lost;
-    for (const auto& [id, owner] : workers) {
-      if (owner == sender) {
+    for (const auto& [id, from] : workers) {
+      if (from == sender) {
         lost.push_back(id);
       }
     }
