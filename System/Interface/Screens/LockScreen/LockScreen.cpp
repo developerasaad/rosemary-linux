@@ -13,6 +13,7 @@
 #include "Interface/Components/Panel.h"
 #include "Interface/Components/StatusBar.h"
 #include "Interface/Toolkit/Icons/Glyphs.h"
+#include "Interface/Toolkit/Shapes.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkCanvas.h"
@@ -25,10 +26,16 @@ namespace {
 constexpr float kMargin = 24;
 // Between the keyboard and the bottom edge.
 constexpr float kKeyboardGap = 12;
-// The account and its field are centred this far down the space between the
-// status bar and the keyboard: balanced, and near the thumbs that type.
-constexpr float kEntryPlace = 0.6F;
+// The account and its field, centred between the status bar and the keyboard:
+// a monogram over the name over the field. Where there is too little room the
+// monogram goes, and the name and the field stay.
+constexpr float kMonogram = 64;
+constexpr float kMonogramGap = 14;
+constexpr float kNameHeight = 32;
+constexpr float kFieldGap = 20;
 constexpr float kFieldHeight = 52;
+constexpr float kFieldWidth = 296;
+constexpr float kEntryRoom = 12;  // at least this above and below
 // A release faster than this decides the direction, in logical pixels a second.
 constexpr float kFling = 600;
 // Otherwise the shutter must have moved this far from where it was.
@@ -37,7 +44,7 @@ constexpr float kCommit = 0.25F;
 constexpr float kShadow = 24;
 // How much the password screen dims the wallpaper.
 constexpr float kDim = 0.75F;
-constexpr const char* kPrompt = "Enter password";
+constexpr const char* kPrompt = "Password";
 
 // The password screen; the lock screen places its children.
 class Group final : public toolkit::View {
@@ -51,6 +58,43 @@ class LockMark final : public toolkit::View {
     toolkit::drawGlyph(canvas, toolkit::Glyph::Lock, localBounds(),
                        appearance.color(toolkit::ColorRole::TextSecondary));
   }
+};
+
+// The account's initial, which names it before its name is read.
+class Monogram final : public toolkit::View {
+ public:
+  void setName(const std::string& name) {
+    std::string initial;
+    if (!name.empty()) {
+      // The whole first character, whatever its length in UTF-8.
+      std::size_t end = 1;
+      while (end < name.size() && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80) {
+        ++end;
+      }
+      initial = name.substr(0, end);
+      if (initial.size() == 1 && initial[0] >= 'a' && initial[0] <= 'z') {
+        initial[0] = static_cast<char>(initial[0] - 'a' + 'A');
+      }
+    }
+    if (initial != initial_) {
+      initial_ = std::move(initial);
+      invalidate();
+    }
+  }
+
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override {
+    toolkit::fillRect(canvas, localBounds(), size().width() / 2,
+                      appearance.color(toolkit::ColorRole::Material));
+    toolkit::TextStyle style =
+        toolkit::textStyle(appearance, toolkit::TextRole::Title, toolkit::ColorRole::Accent);
+    style.alignment = toolkit::TextAlignment::Center;
+    block_.set(initial_, style);
+    block_.paint(canvas, localBounds());
+  }
+
+ private:
+  std::string initial_;
+  mutable toolkit::TextBlock block_;
 };
 
 std::unique_ptr<toolkit::Label> centred(toolkit::TextRole role, toolkit::ColorRole color) {
@@ -97,8 +141,10 @@ class LockScreen::Shutter final : public toolkit::View {
 
 LockScreen::LockScreen() {
   entry_ = &emplace<Group>();
+  monogram_ = &entry_->emplace<Monogram>();
   name_ = &entry_->add(centred(toolkit::TextRole::Title, toolkit::ColorRole::TextPrimary));
   password_ = &entry_->emplace<toolkit::TextField>(kPrompt, toolkit::TextFieldKind::Password);
+  password_->setLook(toolkit::TextFieldLook::Pill);
   // The keyboard below is its own.
   password_->setSystemKeyboard(false);
   password_->setOnSubmit([this] { submit(); });
@@ -153,6 +199,7 @@ void LockScreen::setNotifications(std::vector<std::string> lines) {
 void LockScreen::setUser(const std::string& name) {
   userName_ = name;
   name_->setText(userName_);
+  static_cast<Monogram&>(*monogram_).setName(userName_);
 }
 
 void LockScreen::reveal() {
@@ -397,12 +444,22 @@ void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
   const SkSize keys = keyboard_->measure({width, height / 2}, appearance);
   const float keyboardTop = height - keys.height() - kKeyboardGap;
   keyboard_->arrange(SkRect::MakeXYWH(0, keyboardTop, width, keys.height()), appearance);
-  const float column = std::min(width - 2 * kMargin, 400.0F);
-  const float left = std::round((width - column) / 2);
-  const float field =
-      std::round(StatusBar::kHeight + kEntryPlace * (keyboardTop - StatusBar::kHeight));
-  place(*name_, SkRect::MakeXYWH(left, field - 52, column, 36));
-  place(*password_, SkRect::MakeXYWH(left, field, column, kFieldHeight));
+  const float space = std::max(keyboardTop - StatusBar::kHeight, 0.0F);
+  const float words = kNameHeight + kFieldGap + kFieldHeight;
+  const bool monogram = space >= kMonogram + kMonogramGap + words + 2 * kEntryRoom;
+  const float block = words + (monogram ? kMonogram + kMonogramGap : 0);
+  float y = std::round(StatusBar::kHeight + std::max(space - block, 0.0F) / 2);
+  monogram_->setVisible(monogram);
+  if (monogram) {
+    place(*monogram_,
+          SkRect::MakeXYWH(std::round((width - kMonogram) / 2), y, kMonogram, kMonogram));
+    y += kMonogram + kMonogramGap;
+  }
+  const float name = std::max(width - 2 * kMargin, 0.0F);
+  place(*name_, SkRect::MakeXYWH(std::round((width - name) / 2), y, name, kNameHeight));
+  y += kNameHeight + kFieldGap;
+  const float field = std::min(width - 2 * kMargin, kFieldWidth);
+  place(*password_, SkRect::MakeXYWH(std::round((width - field) / 2), y, field, kFieldHeight));
   apply();
 }
 

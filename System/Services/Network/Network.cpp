@@ -116,6 +116,8 @@ struct Network::Impl {
   std::optional<PendingSecrets> secrets;
   std::unique_ptr<Attempt> attempt;
   std::uint64_t lastId = 0;
+  std::optional<bool> wifiRequested;
+  std::uint64_t wifiRequest = 0;  // the latest, whose answer ends the wait
   Cancellable cancellable;
 
   ~Impl() {
@@ -174,6 +176,7 @@ struct Network::Impl {
     next.connectivity = connectivityOf(nm_client_get_state(client.get()));
     next.wifiEnabled = nm_client_wireless_get_enabled(client.get()) != FALSE;
     next.wifiHardwareEnabled = nm_client_wireless_hardware_get_enabled(client.get()) != FALSE;
+    next.wifiRequested = wifiRequested;
 
     std::set<std::string> known;
     const GPtrArray* profiles = nm_client_get_connections(client.get());
@@ -217,6 +220,7 @@ struct Network::Impl {
       next = read();
     } else {
       deviceSignals.clear();
+      wifiRequested.reset();
       answer(NM_SECRET_AGENT_ERROR_AGENT_CANCELED, "NetworkManager stopped");
       fail("NetworkManager stopped");
     }
@@ -242,15 +246,22 @@ struct Network::Impl {
       refuse(std::move(done), "NetworkManager is not running");
       return;
     }
+    const std::uint64_t request = ++wifiRequest;
+    wifiRequested = enabled;
     nm_client_dbus_set_property(
         client.get(), NM_DBUS_PATH, NM_DBUS_INTERFACE, "WirelessEnabled",
         g_variant_new_boolean(enabled), -1, cancellable.get(), finishAsync,
         pendingAsync(cancellable.get(),
-                     [this, done = std::move(done)](GObject*, GAsyncResult* result) {
+                     [this, request, done = std::move(done)](GObject*, GAsyncResult* result) {
                        GError* error = nullptr;
                        nm_client_dbus_set_property_finish(client.get(), result, &error);
+                       if (request == wifiRequest) {
+                         wifiRequested.reset();
+                         update();
+                       }
                        report(done, message(error));
                      }));
+    update();
   }
 
   static std::optional<std::string> message(GError* error) {

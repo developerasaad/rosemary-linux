@@ -352,8 +352,11 @@ void Stage::paintItem(SkCanvas& canvas, std::uint64_t id, const Item& shown) con
     return;
   }
   const sk_sp<SkImage> icon = source_.icon(shown.appId);
+  const float radius = size_.width() > 0
+                           ? pose.radius * pose.rect.width() / static_cast<float>(size_.width())
+                           : pose.radius;
   SkRRect clip;
-  clip.setRectXY(pose.rect, pose.radius, pose.radius);
+  clip.setRectXY(pose.rect, radius, radius);
   // The window has gone before the item is down to an icon.
   const float content = pose.alpha * std::clamp((pose.window - 0.15F) / 0.85F, 0.0F, 1.0F);
   const float shorter = std::min(pose.rect.width(), pose.rect.height());

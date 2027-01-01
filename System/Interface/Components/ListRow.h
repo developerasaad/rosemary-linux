@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "Foundation/Animator.h"
 #include "Interface/Components/Pressable.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
@@ -36,6 +37,7 @@ class ListRow : public Pressable {
   float textInset() const;
   void setAccessory(sk_sp<SkImage> accessory);
   void setTrailing(Trailing trailing);
+  Trailing trailing() const { return trailing_; }
   // Short text before the trailing mark, such as the value of a setting.
   void setValue(std::string value);
   // Marks the row that is in use, such as the connected network.
@@ -44,6 +46,7 @@ class ListRow : public Pressable {
   void setAction(bool action);
 
   void paint(SkCanvas& canvas, const Appearance& appearance) const override;
+  bool onFrame(Time now) override;
   Semantics semantics() const override;
 
  protected:
@@ -56,6 +59,7 @@ class ListRow : public Pressable {
   bool action_ = false;
   bool tile_ = false;
   Trailing trailing_ = Trailing::None;
+  Animator knob_{0, 0.002F};  // of a switch at the end
   std::string value_;
   mutable TextBlock valueBlock_;
   sk_sp<SkImage> icon_;

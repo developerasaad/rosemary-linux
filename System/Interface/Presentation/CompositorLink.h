@@ -62,6 +62,8 @@ class CompositorLink {
     std::function<void(toolkit::BarTone top, toolkit::BarTone bottom)> barTone;
     // How far a swipe from home has come, and how much of recents shows.
     std::function<void(float hint, float shown)> overview;
+    // How far home has gone back behind a window.
+    std::function<void(float amount)> behind;
   };
 
   CompositorLink() = default;

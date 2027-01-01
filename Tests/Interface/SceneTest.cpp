@@ -14,6 +14,7 @@
 #include "Interface/Components/QuickSettings/Tile.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Components/Slider.h"
+#include "Interface/Components/Switch.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 
@@ -208,6 +209,27 @@ TEST_F(Interaction, ShowsOnlyTheStateThatTheOwnerReports) {
   asked.reset();
   tap(tile);
   EXPECT_FALSE(asked);
+}
+
+TEST_F(Interaction, AsksASwitchToTurnAndTurnsItOnlyWhenTold) {
+  auto root = std::make_unique<Overlay>();
+  Switch& control = root->emplace<Switch>("Wi-Fi");
+  control.setAlign(Align::Start, Align::Start);
+  control.setOn(false);
+  show(std::move(root));
+  std::optional<bool> asked;
+  control.setOnToggle([&](bool on) { asked = on; });
+  tap(control);
+  EXPECT_EQ(asked, true);
+  EXPECT_FALSE(control.on());
+  control.setOn(true);
+  EXPECT_EQ(control.semantics().checked, true);
+  settle();
+  output.frames = 0;
+  output.damaged.setEmpty();
+  settle(5);
+  EXPECT_EQ(output.frames, 0);
+  EXPECT_TRUE(output.damaged.isEmpty());
 }
 
 TEST_F(Interaction, DismissesContentThatIsSwipedAway) {

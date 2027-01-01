@@ -99,7 +99,9 @@ TEST(Network, ListsNetworksAndSwitchesTheRadio) {
 
   Outcome off;
   network.setWifiEnabled(false, off.completion());
+  EXPECT_EQ(network.state()->wifiRequested, std::optional<bool>(false));
   EXPECT_TRUE(off.succeeded());
+  EXPECT_FALSE(network.state()->wifiRequested.has_value());
   EXPECT_TRUE(waitFor([&] { return network.state() && !network.state()->wifiEnabled; }));
 
   mock.reset();

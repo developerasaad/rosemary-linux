@@ -14,6 +14,7 @@
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
 
 namespace veyrune::interface {
 namespace {
@@ -21,6 +22,7 @@ namespace {
 constexpr float kMargin = 8;
 // How much smaller the screen is on the way to recents, as Android's.
 constexpr float kOverviewShrink = 0.08F;
+constexpr float kBehindShrink = 0.08F;
 constexpr float kHomeTakesTaps = 0.1F;
 
 }  // namespace
@@ -36,13 +38,27 @@ void ScreenRoot::setOverview(float hint, float shown) {
   if (!recents_) {
     return;
   }
+  hint_ = hint;
+  shown_ = shown;
   recents_->setVisible(shown > 0);
   recents_->setProgress(shown);
+  placeHome();
+}
+
+void ScreenRoot::setBehind(float behind) {
+  if (behind != behind_) {
+    behind_ = behind;
+    placeHome();
+  }
+}
+
+void ScreenRoot::placeHome() {
   // Kept laid out, so that home's tiles stay where they were.
-  stack_->setScale(1 - kOverviewShrink * std::max(hint, shown));
-  stack_->setOpacity(1 - shown);
+  stack_->setScale((1 - kOverviewShrink * std::max(hint_, shown_)) * (1 - kBehindShrink * behind_));
+  stack_->setOpacity((1 - shown_) * (1 - behind_));
   // Taps count again once it is all but back, before the last of the way.
-  stack_->setEnabled(hint < kHomeTakesTaps && shown < kHomeTakesTaps);
+  stack_->setEnabled(std::max({hint_, shown_, behind_}) < kHomeTakesTaps);
+  invalidate();
 }
 void ScreenRoot::setWallpaper(int wallpaper) {
   if (wallpaper != wallpaper_) {
@@ -60,6 +76,14 @@ void ScreenRoot::setBottomInset(float inset) {
 
 void ScreenRoot::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
   toolkit::paintWallpaper(canvas, localBounds(), wallpaper_, appearance.dark);
+  // Behind a window the wallpaper dims as recents does, which takes over there.
+  const float dim = behind_ * (1 - shown_);
+  if (dim > 0) {
+    SkPaint scrim;
+    scrim.setColor(appearance.color(toolkit::ColorRole::Scrim));
+    scrim.setAlphaf(scrim.getAlphaf() * dim);
+    canvas.drawRect(localBounds(), scrim);
+  }
 }
 
 void ScreenRoot::layoutChildren(const toolkit::Appearance& appearance) {

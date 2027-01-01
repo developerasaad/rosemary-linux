@@ -75,10 +75,30 @@ void ListRow::setAccessory(sk_sp<SkImage> accessory) {
 }
 
 void ListRow::setTrailing(Trailing trailing) {
-  if (trailing != trailing_) {
-    trailing_ = trailing;
-    invalidate();
+  if (trailing == trailing_) {
+    return;
   }
+  const auto isSwitch = [](Trailing each) {
+    return each == Trailing::SwitchOff || each == Trailing::SwitchOn;
+  };
+  // A switch that turns travels; one that has just appeared is where it is.
+  const bool travel = isSwitch(trailing_) && isSwitch(trailing) && host();
+  trailing_ = trailing;
+  const float end = trailing == Trailing::SwitchOn ? 1.0F : 0.0F;
+  if (travel) {
+    knob_.to(end, appearance().motion.snappy);
+    animate();
+  } else {
+    knob_.set(end);
+  }
+  invalidate();
+}
+
+bool ListRow::onFrame(Time now) {
+  const bool pressing = Pressable::onFrame(now);
+  const bool travelling = knob_.running() && knob_.advance(now);
+  invalidate();
+  return pressing || travelling;
 }
 
 void ListRow::setValue(std::string value) {
@@ -146,7 +166,7 @@ void ListRow::paint(SkCanvas& canvas, const Appearance& appearance) const {
       right -= kSwitchWidth;
       drawSwitch(canvas,
                  SkRect::MakeXYWH(right, middle - kSwitchHeight / 2, kSwitchWidth, kSwitchHeight),
-                 trailing_ == Trailing::SwitchOn, appearance);
+                 knob_.value(), appearance);
       right -= metrics.grid;
       break;
   }

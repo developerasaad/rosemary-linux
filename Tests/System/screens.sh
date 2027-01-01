@@ -44,7 +44,7 @@ as_user() {
 }
 start() { # [veyrune arguments...]
   rm -f -- "$run"/wayland-* "$run/control"
-  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 LIBGL_ALWAYS_SOFTWARE=1 \
+  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 VEYRUNE_CORNER_RADIUS=100 LIBGL_ALWAYS_SOFTWARE=1 \
     VEYRUNE_CONTROL="$run/control" GREETD_SOCK="$run/no-greetd" \
     dbus-run-session /usr/libexec/veyrune/veyrune "$@" >>"$log" 2>&1 &
   pid=$!
@@ -215,6 +215,12 @@ tell tap 196 400
 shot lock-tapped
 tell swipe 196 750 196 300
 shot lock-entry
+# The theme turns while locked, and the password screen with it.
+echo light >/var/lib/veyrune/theme
+sleep 2
+shot lock-entry-light
+echo dark >/var/lib/veyrune/theme
+sleep 2
 tell swipe 196 300 196 750
 shot lock-returned
 tell swipe 196 750 196 300

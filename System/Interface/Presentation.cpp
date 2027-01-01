@@ -415,7 +415,8 @@ void Presentation::connectLink() {
              session_.status->setTone(top);
              navigationBar_->setTone(bottom);
            },
-       .overview = [this](float hint, float shown) { screenRoot_->setOverview(hint, shown); }});
+       .overview = [this](float hint, float shown) { screenRoot_->setOverview(hint, shown); },
+       .behind = [this](float amount) { screenRoot_->setBehind(amount); }});
 }
 
 void Presentation::connectServices() {

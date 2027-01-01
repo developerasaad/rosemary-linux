@@ -560,6 +560,7 @@ void Compositor::Impl::interfaceBound() {
   // After ready, as the interface has its home screen only then.
   stage->announceIcons();
   overview.sent = {0, 0};
+  overview.sentBehind = 0;
   sendOverview();
   barTones = {0, 0};
   updateBarTones();

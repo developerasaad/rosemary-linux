@@ -76,6 +76,26 @@ TEST_F(TextEntry, AsksForTextInputWhileFocused) {
   EXPECT_FALSE(output.textInput);
 }
 
+TEST_F(TextEntry, MovesTheFocusWithTabAndMarksItOnlyThen) {
+  auto root = std::make_unique<Overlay>(Insets::all(20));
+  auto& column = root->emplace<Linear>(Axis::Vertical, 12.0F);
+  TextField& first = column.emplace<TextField>("First", TextFieldKind::Plain);
+  TextField& second = column.emplace<TextField>("Second", TextFieldKind::Plain);
+  show(std::move(root));
+  tap(first);
+  EXPECT_FALSE(scene->focusVisible());
+  press(XKB_KEY_Tab);
+  EXPECT_EQ(scene->focused(), &second);
+  EXPECT_TRUE(scene->focusVisible());
+  press(XKB_KEY_Tab);
+  EXPECT_EQ(scene->focused(), &first);
+  press(XKB_KEY_ISO_Left_Tab);
+  EXPECT_EQ(scene->focused(), &second);
+  EXPECT_TRUE(second.text().empty());
+  tap(second);
+  EXPECT_FALSE(scene->focusVisible());
+}
+
 TEST_F(TextEntry, DropsTheFocusOfARemovedField) {
   TextField& field = showField(TextFieldKind::Plain);
   tap(field);

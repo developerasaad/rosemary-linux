@@ -87,6 +87,7 @@ class InterfaceChannel {
   // Tone values of the protocol.
   void sendBarTone(std::uint32_t top, std::uint32_t bottom);
   void sendOverview(float hint, float shown);
+  void sendBehind(float amount);
 
  private:
   struct Requests;

@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="5">
+  <interface name="veyrune_interface_v1" version="6">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -149,6 +149,14 @@ SPDX-License-Identifier: BSD-3-Clause
            summary="how far a swipe up from home has come, from 0 to 1"/>
       <arg name="shown" type="fixed"
            summary="how much of the recents screen shows, from 0, home, to 1"/>
+    </event>
+
+    <event name="behind" since="6">
+      <description summary="how far home has gone behind a window">
+        Sent with each frame as home recedes behind an opening window and comes
+        forward again as a window leaves for it or the session unlocks.
+      </description>
+      <arg name="amount" type="fixed" summary="from 0, at rest, to 1, gone back"/>
     </event>
 
     <request name="activate">

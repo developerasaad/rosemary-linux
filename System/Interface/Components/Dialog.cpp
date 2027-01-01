@@ -42,15 +42,6 @@ constexpr float kSourceUntil = 0.3F;
 
 float mix(float from, float to, float part) { return from + (to - from) * part; }
 
-SkColor mix(SkColor from, SkColor to, float part) {
-  const auto channel = [part](U8CPU a, U8CPU b) {
-    return static_cast<U8CPU>(std::lround(mix(static_cast<float>(a), static_cast<float>(b), part)));
-  };
-  return SkColorSetARGB(
-      channel(SkColorGetA(from), SkColorGetA(to)), channel(SkColorGetR(from), SkColorGetR(to)),
-      channel(SkColorGetG(from), SkColorGetG(to)), channel(SkColorGetB(from), SkColorGetB(to)));
-}
-
 bool contains(const View& root, const View* wanted) {
   if (&root == wanted) {
     return true;
@@ -170,7 +161,7 @@ class Dialogs::Card final : public View {
     const Shape now = shape();
     const SkColor surface = appearance.color(ColorRole::Surface);
     const float p = std::clamp(progress_.value(), 0.0F, 1.0F);
-    fillRect(canvas, now.rect, now.radius, from_ ? mix(from_->color, surface, p) : surface);
+    fillRect(canvas, now.rect, now.radius, from_ ? mixColors(from_->color, surface, p) : surface);
     if (!from_ || p >= kSourceUntil) {
       return;
     }
@@ -295,7 +286,14 @@ std::uint64_t Dialogs::show(DialogRequest request) {
   Card& card = emplace<Card>(request_.origin, request_.fill);
   card_ = &card;
   Linear& column = card.column();
-  if (!request_.title.empty()) {
+  if (request_.control) {
+    Linear& heading = column.emplace<Linear>(Axis::Horizontal, 12.0F);
+    Label& title = heading.emplace<Label>(request_.title, TextRole::Headline);
+    title.setMaxLines(2);
+    title.setFlex(1);
+    title.setAlign(Align::Stretch, Align::Center);
+    heading.add(request_.control()).setAlign(Align::End, Align::Center);
+  } else if (!request_.title.empty()) {
     Label& title = column.emplace<Label>(request_.title, TextRole::Headline);
     title.setMaxLines(2);
   }

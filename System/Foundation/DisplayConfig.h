@@ -16,10 +16,13 @@ struct DisplayConfig {
   int openingY = 0;
   int openingWidth = 0;
   int openingHeight = 0;
+  // The radius of the display's rounded corners, in panel pixels; 0 for square
+  // corners or when it is not known.
+  int cornerRadius = 0;
 };
 
-// /etc/veyrune/device.ini and display.ini. VEYRUNE_SCALE and VEYRUNE_CUTOUT
-// override them, for tests.
+// /etc/veyrune/device.ini and display.ini. VEYRUNE_SCALE, VEYRUNE_CUTOUT and
+// VEYRUNE_CORNER_RADIUS override them, for tests.
 DisplayConfig loadDisplayConfig();
 
 }  // namespace veyrune::foundation

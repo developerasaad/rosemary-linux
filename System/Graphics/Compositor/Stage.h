@@ -30,6 +30,9 @@ class SceneLayer;
 // Where and how an item is drawn, in logical output coordinates.
 struct Pose {
   SkRect rect = SkRect::MakeEmpty();
+  // The corner radius of the window at the display's width, drawn scaled with
+  // the item, as a window's corners are part of it. Between a large window and
+  // a small one the corners so stay round for their size all the way.
   float radius = 0;
   float alpha = 1;
   float splash = 0;  // how much of the launch splash covers the window

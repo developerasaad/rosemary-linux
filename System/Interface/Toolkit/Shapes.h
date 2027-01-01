@@ -20,4 +20,7 @@ void strokeRect(SkCanvas& canvas, const SkRect& rect, float radius, SkColor colo
 // colour with its opacity multiplied by alpha.
 SkColor withAlpha(SkColor color, float alpha);
 
+// The colour this far, from 0 to 1, from one to another, each channel and alpha.
+SkColor mixColors(SkColor from, SkColor to, float part);
+
 }  // namespace veyrune::toolkit

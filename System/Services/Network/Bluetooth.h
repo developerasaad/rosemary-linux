@@ -37,6 +37,8 @@ struct PairingRequest {
 struct BluetoothState {
   bool adapter = false;  // without one the control is left out
   bool powered = false;
+  // Where the radio was last asked to go, until BlueZ has answered.
+  std::optional<bool> requestedPower = {};
   bool discovering = false;
   std::vector<BluetoothDevice> devices = {};  // paired first, then by name
   std::optional<PairingRequest> pairing = {};

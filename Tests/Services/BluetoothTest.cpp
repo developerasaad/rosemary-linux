@@ -26,7 +26,10 @@ TEST(Bluetooth, TracksTheAdapterAndItsPower) {
 
   Outcome off;
   bluetooth.setPowered(false, off.completion());
+  // Until BlueZ answers, the state says where the radio was asked to go.
+  EXPECT_EQ(bluetooth.state()->requestedPower, std::optional<bool>(false));
   EXPECT_TRUE(off.succeeded());
+  EXPECT_FALSE(bluetooth.state()->requestedPower.has_value());
   EXPECT_TRUE(waitFor([&] { return bluetooth.state() == BluetoothState{true, false}; }));
 
   // The adapter's object disappears without notice, so changing it fails and the

@@ -86,6 +86,7 @@ class LockScreen final : public toolkit::View {
   toolkit::View* status_ = nullptr;
   // The password screen, underneath.
   toolkit::View* entry_ = nullptr;
+  toolkit::View* monogram_ = nullptr;
   toolkit::Label* name_ = nullptr;
   toolkit::TextField* password_ = nullptr;
   toolkit::Keyboard* keyboard_ = nullptr;

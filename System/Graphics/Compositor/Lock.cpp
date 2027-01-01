@@ -20,6 +20,8 @@ namespace {
 // How long after an authentication the lock surfaces may stay, for the unlock
 // transition, before they are removed.
 constexpr std::chrono::milliseconds kUnlockTransition{1500};
+// How far back home starts as the session unlocks onto it.
+constexpr float kUnlockBehind = 0.6F;
 
 }  // namespace
 
@@ -139,6 +141,11 @@ void Compositor::Impl::setLocked(bool value) {
       unlockTimer.reset();
       removeLock();
     });
+    // Home comes forward as the lock leaves.
+    if (front == Front::Home && options.mode == SessionMode::Session) {
+      setBehind(kUnlockBehind);
+      recedeHome(false);
+    }
     // Locking took the cards off the screen.
     if (front == Front::Recents) {
       setOverview(0, 1);

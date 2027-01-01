@@ -49,8 +49,9 @@ class CompositorDelegate {
 class Compositor {
  public:
   struct Options {
-    float scale = 1;   // buffer pixels for each logical pixel
-    bool x11 = false;  // also run X11 applications, through Xwayland
+    float scale = 1;         // buffer pixels for each logical pixel
+    float cornerRadius = 0;  // of the display, in logical pixels
+    bool x11 = false;        // also run X11 applications, through Xwayland
     // Screen capture and the test control, for tests only.
     bool testHooks = false;
     SessionMode mode = SessionMode::Session;

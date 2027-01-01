@@ -72,7 +72,10 @@ The interface, as on Android:
   wallpaper, are each account's own. `veyrune-theme`, run by systemd for each
   change, is the only writer of `/var/lib/veyrune/theme`.
 - A swipe up on the lock screen moves it away with the finger, over the
-  password field and its keyboard; the Enter key signs in.
+  account, its password field and the keyboard; the Enter key signs in.
+- The Wi-Fi and Bluetooth dialogs of quick settings have the radio's switch in
+  their title. Text fields are outlined only when a keyboard moves the focus to
+  them, with Tab.
 - Settings and Terminal are first-party applications in `Applications/`, each a
   Wayland client in a process of its own. They link the Toolkit, the Components
   and the services, not the interface or the compositor. Only the interface

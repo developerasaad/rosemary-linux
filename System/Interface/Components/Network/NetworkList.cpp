@@ -84,13 +84,23 @@ void NetworkList::refresh() {
     empty.setPreferredSize({0, 72});
     return;
   }
-  // Rows are kept while the networks are the same, so that a touch in progress
-  // is not lost as signal strengths change.
-  if (ssids != shown_) {
+  // Rows stay where they are while the same networks are in range and the same
+  // one is joined, so that the list does not reorder under a finger as signal
+  // strengths change.
+  std::string joined;
+  for (const services::WifiNetwork& network : state->networks) {
+    if (network.active || network.connecting) {
+      joined = network.ssid;
+    }
+  }
+  std::vector<std::string> members = ssids;
+  std::sort(members.begin(), members.end());
+  if (members != shown_ || joined != joined_) {
     clearChildren();
     rows_.clear();
     icons_.clear();
-    shown_ = ssids;
+    shown_ = std::move(members);
+    joined_ = std::move(joined);
     for (const std::string& ssid : ssids) {
       toolkit::ListRow& row = emplace<toolkit::ListRow>(std::string());
       row.setOnClick([this, ssid] { choose(ssid); });

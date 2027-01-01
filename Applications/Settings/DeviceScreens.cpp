@@ -42,10 +42,11 @@ class BluetoothScreen final : public SettingsScreen {
       state("No Bluetooth adapter is available");
       return;
     }
-    toggle("Bluetooth", bluetooth->powered,
+    toggle("Bluetooth", bluetooth->requestedPower.value_or(bluetooth->powered),
            [this](bool on) { context_.bluetooth.setPowered(on, context_.report("Bluetooth")); });
     if (!bluetooth->powered) {
-      note("Turn on Bluetooth to connect devices.");
+      note(bluetooth->requestedPower.value_or(false) ? "Turning on Bluetooth."
+                                                     : "Turn on Bluetooth to connect devices.");
       return;
     }
     caption("Paired devices");

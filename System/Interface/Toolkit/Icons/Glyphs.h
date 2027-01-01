@@ -21,7 +21,7 @@ inline constexpr float kSwitchHeight = 28;
 // Draws the glyph centred in box.
 void drawGlyph(SkCanvas& canvas, Glyph glyph, const SkRect& box, SkColor color);
 
-// An on or off switch filling box.
-void drawSwitch(SkCanvas& canvas, const SkRect& box, bool on, const Appearance& appearance);
+// A switch filling box; on goes from 0, off, to 1, on, as the knob travels.
+void drawSwitch(SkCanvas& canvas, const SkRect& box, float on, const Appearance& appearance);
 
 }  // namespace veyrune::toolkit

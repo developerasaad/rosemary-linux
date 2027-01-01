@@ -98,6 +98,8 @@ struct NetworkState {
   bool wifiPresent = false;  // without a Wi-Fi device the control is left out
   bool wifiEnabled = false;
   bool wifiHardwareEnabled = false;  // false while a hardware switch blocks it
+  // Where Wi-Fi was last asked to go, until NetworkManager has answered.
+  std::optional<bool> wifiRequested;
   std::vector<WifiNetwork> networks;
   std::optional<SecretRequest> secretRequest;
 

@@ -184,7 +184,7 @@ def check_notices(path, data, sidecar):
 GENERIC_COMPONENTS = tuple(f"System/Interface/Components/{name}." for name in (
     "Button", "Dialog", "GroupedList", "Icon", "Keyboard", "Label", "ListRow", "Panel", "PressEffect",
     "Pressable", "Progress", "ScreenHeader", "ScreenIndicator", "Scrolling", "Skeleton",
-    "Slider", "TextField"))
+    "Slider", "Switch", "TextField"))
 SYSTEM_COMPONENTS = (
     "Interface/Presentation", "Interface/Screens/", "Interface/Components/StatusBar",
     "Interface/Components/NavigationBar", "Interface/Components/Indicators",

@@ -210,6 +210,8 @@ struct Compositor::Impl final : InterfaceHandler {
   void closeAnimated(Toplevel& window);
   void requestClose(Toplevel& window);
   SkRect windowRect() const;
+  // Of a window in a transition, at the display's width.
+  float windowRadius() const;
   Pose fullPose() const;
   Pose tilePose(const std::string& appId) const;
   Pose homePose(const std::string& appId) const;
@@ -222,9 +224,12 @@ struct Compositor::Impl final : InterfaceHandler {
   void followFromHome();
   // How far a finger travels up to bring a window down to its card.
   float cardDistance() const;
-  // The way from home to recents: see Overview below.
+  // The way from home to recents, and behind windows: see Overview below.
   void animateOverview(float hint, float shown);
   void setOverview(float hint, float shown);
+  // Sends home back behind a window, or brings it forward again.
+  void recedeHome(bool behind);
+  void setBehind(float behind);
   // Advances it to the frame; returns whether it goes on.
   bool advanceOverview(foundation::Time time);
   void sendOverview();
@@ -396,13 +401,16 @@ struct Compositor::Impl final : InterfaceHandler {
   bool switching = false;                // the gesture has moved windows sideways
   BackGesture backGesture;
   std::optional<int> backTouch;
-  // How far the interface's home has gone towards recents, which the compositor
-  // animates with the windows and the interface draws: a swipe up from home
-  // shrinks it (hint), and recents comes over it (shown).
+  // How the interface's home stands, which the compositor animates with the
+  // windows and the interface draws: a swipe up from home shrinks it (hint),
+  // recents comes over it (shown), and it goes back behind a window that opens
+  // over it (behind).
   struct Overview {
     foundation::Animator hint{0, 0.002F};
     foundation::Animator shown{0, 0.002F};
+    foundation::Animator behind{0, 0.002F};
     std::pair<float, float> sent = {0, 0};
+    float sentBehind = 0;
   } overview;
   // The finger's travel as recents was engaged from home, while it is.
   std::optional<SkPoint> homeHold;

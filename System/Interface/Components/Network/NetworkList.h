@@ -37,7 +37,8 @@ class NetworkList final : public toolkit::GroupedList {
 
   Context& context_;
   Actions actions_;
-  std::vector<std::string> shown_;
+  std::vector<std::string> shown_;  // the networks listed, sorted
+  std::string joined_;              // the one joined or being joined
   std::map<std::string, toolkit::ListRow*> rows_;
   std::map<std::string, ImageSlot> icons_;
   services::Subscription subscription_;

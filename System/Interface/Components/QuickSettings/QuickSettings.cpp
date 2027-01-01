@@ -126,6 +126,8 @@ void QuickSettings::showDetail(Detail detail) {
   const bool wifi = detail == Detail::Wifi;
   context_.dialogs.show(
       {.title = wifi ? "Wi-Fi" : "Bluetooth",
+       .control = [&context = context_,
+                   wifi] { return wifi ? wifiSwitch(context) : bluetoothSwitch(context); },
        .content = [&context = context_,
                    wifi] { return wifi ? wifiContent(context) : bluetoothContent(context); },
        .accept = "Settings",
@@ -157,7 +159,8 @@ void QuickSettings::refresh() {
   const auto& network = context_.network.state();
   wifi_->setVisible(!network || network->wifiPresent);
   wifi_->setEnabled(network && network->wifiHardwareEnabled);
-  wifi_->setChecked(network && network->wifiEnabled);
+  const bool wifiOn = network && network->wifiRequested.value_or(network->wifiEnabled);
+  wifi_->setChecked(wifiOn);
   std::string connected;
   int strength = 0;
   if (network) {
@@ -168,10 +171,11 @@ void QuickSettings::refresh() {
       }
     }
   }
-  wifi_->setSubtitle(!network                ? "Unavailable"
-                     : !network->wifiEnabled ? "Off"
-                     : connected.empty()     ? "Not connected"
-                                             : connected);
+  wifi_->setSubtitle(!network                             ? "Unavailable"
+                     : network->wifiRequested.has_value() ? (wifiOn ? "Turning on" : "Turning off")
+                     : !network->wifiEnabled              ? "Off"
+                     : connected.empty()                  ? "Not connected"
+                                                          : connected);
   context_.images.symbol(wifiIcon_, "status/wifi", signalState(connected.empty() ? 100 : strength),
                          24, tint(wifi_->checked()),
                          [this](sk_sp<SkImage> image) { wifi_->setIcon(std::move(image)); });
@@ -179,15 +183,18 @@ void QuickSettings::refresh() {
   const auto& bluetooth = context_.bluetooth.state();
   bluetooth_->setVisible(bluetooth && bluetooth->adapter);
   if (bluetooth && bluetooth->adapter) {
-    bluetooth_->setChecked(bluetooth->powered);
+    const bool on = bluetooth->requestedPower.value_or(bluetooth->powered);
+    bluetooth_->setChecked(on);
     const auto found = std::find_if(bluetooth->devices.begin(), bluetooth->devices.end(),
                                     [](const auto& device) { return device.connected; });
-    bluetooth_->setSubtitle(!bluetooth->powered                 ? "Off"
+    bluetooth_->setSubtitle(bluetooth->requestedPower.has_value()
+                                ? (on ? "Turning on" : "Turning off")
+                            : !bluetooth->powered               ? "Off"
                             : found != bluetooth->devices.end() ? found->name
                                                                 : "On");
     if (const auto indicator = bluetoothIndicator(bluetooth)) {
       context_.images.symbol(
-          bluetoothIcon_, indicator->symbol, indicator->state, 24, tint(bluetooth->powered),
+          bluetoothIcon_, indicator->symbol, indicator->state, 24, tint(on),
           [this](sk_sp<SkImage> image) { bluetooth_->setIcon(std::move(image)); });
     }
   }

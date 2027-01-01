@@ -78,6 +78,8 @@ class ViewHost {
   virtual const Appearance& appearance() const = 0;
   virtual void focus(View* view) = 0;  // null to drop the focus
   virtual View* focused() const = 0;
+  // Whether the focus was moved with a keyboard, so that it must be marked.
+  virtual bool focusVisible() const = 0;
   virtual void textInputChanged(View& view) = 0;
   virtual void forget(View& view) = 0;  // the view is leaving the tree
   // Cancels the touches that the view or anything in it holds, as when it stops
@@ -167,6 +169,10 @@ class View {
   // What the input method is told while the view is focused.
   virtual std::optional<TextInputState> textInput() const { return std::nullopt; }
   virtual void focusChanged() {}
+  // Whether Tab may bring the focus here, and whether Tab keeps the focus within
+  // this view, as a dialog does.
+  virtual bool focusable() const { return false; }
+  virtual bool trapsFocus() const { return false; }
   // Advances animations to the frame; returns whether it needs more frames.
   virtual bool onFrame(Time) { return false; }
   bool advanceTree(Time now);

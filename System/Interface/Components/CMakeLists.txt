@@ -18,6 +18,7 @@ add_library(veyrune_components STATIC
   Scrolling.cpp
   Skeleton.cpp
   Slider.cpp
+  Switch.cpp
   TextField.cpp)
 add_library(Veyrune::Components ALIAS veyrune_components)
 target_compile_features(veyrune_components PUBLIC cxx_std_20)

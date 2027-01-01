@@ -31,6 +31,10 @@ constexpr float kTapSlop = 8;
 constexpr std::uint32_t kTapTime = 500;  // milliseconds
 // An upward release of a card faster than this dismisses it.
 constexpr float kDismissSpeed = 1000;
+// Past this share of its height a dragged card is likely to go, and the cards
+// behind it start to close up, by this share of the distance between cards.
+constexpr float kCloseUpFrom = 0.5F;
+constexpr float kCloseUp = 0.2F;
 // A card leaves no faster than this.
 constexpr float kFastestFling = 4000;
 
@@ -505,16 +509,27 @@ void Compositor::Impl::recentsMotion(SkPoint point, std::chrono::milliseconds ti
     }
     return;
   }
-  for (std::size_t i = 0; i < windows.size(); ++i) {
-    if (windows[i]->id != touch.card) {
-      continue;
-    }
-    Pose pose = cardPose(static_cast<int>(i));
-    const float up = std::min(dy, 0.0F);
-    pose.alpha = 1 - std::min(-up / std::max(pose.rect.height(), 1.0F), 1.0F) * 0.6F;
-    pose.rect.offset(0, up);
-    stage->set(touch.card, windows[i]->appId(), pose);
-    stage->raise(touch.card);
+  const auto dragged = std::find_if(windows.begin(), windows.end(),
+                                    [&touch](const auto* each) { return each->id == touch.card; });
+  if (dragged == windows.end()) {
+    return;
+  }
+  const auto index = static_cast<int>(dragged - windows.begin());
+  Pose pose = cardPose(index);
+  const float up = std::min(dy, 0.0F);
+  const float away = std::min(-up / std::max(pose.rect.height(), 1.0F), 1.0F);
+  pose.alpha = 1 - away * 0.6F;
+  pose.rect.offset(0, up);
+  stage->set(touch.card, (*dragged)->appId(), pose);
+  stage->raise(touch.card);
+  // The older cards, which take its place once it has gone, begin to close up
+  // as that becomes likely.
+  const RecentsLayout layout = recentsLayout();
+  const float likely = std::clamp((away - kCloseUpFrom) / (1 - kCloseUpFrom), 0.0F, 1.0F);
+  for (std::size_t i = static_cast<std::size_t>(index) + 1; i < windows.size(); ++i) {
+    Pose neighbour = cardPose(static_cast<int>(i));
+    neighbour.rect.offset(likely * layout.pitch() * kCloseUp, 0);
+    stage->set(windows[i]->id, windows[i]->appId(), neighbour);
   }
 }
 

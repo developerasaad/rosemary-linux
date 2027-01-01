@@ -29,14 +29,25 @@ constexpr float kResumeSeconds = 0.34F;
 const Curve kHomeSpring = Curve::spring(0.44F, 0.8F);
 const Curve kRecentsSpring = Curve::spring(0.38F, 0.86F);
 const Curve kSettleSpring = Curve::spring(0.3F, 1.0F);
-constexpr float kCardRadius = 24;
+// The corners of a window in a transition are the display's, so that it lifts off
+// the screen in its shape; at least this, where the display's are square.
+constexpr float kLeastWindowRadius = 24;
+// The corners of an application's icon, for its size.
+constexpr float kIconCorners = 0.25F;
 constexpr float kSwitchGap = 16;
 constexpr float kHoldShrink = 0.25F;
+// Recents this far in hides home.
+constexpr float kCovered = 0.99F;
 // How the cards held from home follow the finger, and how far to the side they
 // come from.
 constexpr float kHeldFollow = 0.25F;
 constexpr float kHeldEntry = 0.5F;
 const Curve kFollowSpring = Curve::spring(0.15F, 1.0F);
+// Android's launcher content: back behind a window that opens over it, and
+// forward again, decelerating, as one leaves for home.
+const Curve kRecede = Curve::eased(0.25F, 0.3F, 0.0F, 0.1F, 1.0F);
+const Curve kReveal = Curve::eased(0.35F, 0.0F, 0.0F, 0.2F, 1.0F);
+
 // A faster release than this moves a window no faster, in logical pixels a
 // second, so that it does not overshoot off the display.
 constexpr float kLargestRelease = 2500;
@@ -57,7 +68,11 @@ SkRect lerp(const SkRect& from, const SkRect& to, float part) {
 
 SkRect Compositor::Impl::windowRect() const { return SkRect::Make(screenRect()); }
 
-Pose Compositor::Impl::fullPose() const { return {.rect = windowRect()}; }
+float Compositor::Impl::windowRadius() const {
+  return std::max(options.cornerRadius, kLeastWindowRadius);
+}
+
+Pose Compositor::Impl::fullPose() const { return {.rect = windowRect(), .radius = windowRadius()}; }
 
 Pose Compositor::Impl::tilePose(const std::string& appId) const {
   const Application* known = application(appId);
@@ -67,8 +82,11 @@ Pose Compositor::Impl::tilePose(const std::string& appId) const {
     const SkRect area = SkRect::Make(usableArea);
     tile = SkRect::MakeXYWH(area.centerX() - 24, area.bottom() - 48, 48, 48);
   }
-  // The corners of an icon's shape.
-  return {.rect = tile, .radius = std::min(tile.width(), tile.height()) / 4, .splash = 1};
+  // The corners of an icon's shape, as a window of the icon's width has them.
+  const float corners = std::min(tile.width(), tile.height()) * kIconCorners;
+  return {.rect = tile,
+          .radius = corners * windowRect().width() / std::max(tile.width(), 1.0F),
+          .splash = 1};
 }
 
 // Where a window goes home to: onto its tile, ending as its icon there, or
@@ -85,6 +103,10 @@ Pose Compositor::Impl::homePose(const std::string& appId) const {
 }
 
 void Compositor::Impl::arriveHome(std::uint64_t id) {
+  // Home takes the icon back at rest, where the window's came to rest.
+  if (front == Front::Home && !launch) {
+    setBehind(0);
+  }
   // As long as home may take to draw a frame, well past it.
   constexpr std::chrono::milliseconds kIconWait{150};
   if (stage->handOver(id)) {
@@ -131,7 +153,8 @@ RecentsLayout Compositor::Impl::recentsLayout() const {
 }
 
 Pose Compositor::Impl::cardPose(int index) const {
-  return {.rect = recentsLayout().cardAt(index, recentsScroll), .radius = kCardRadius, .chip = 1};
+  return {
+      .rect = recentsLayout().cardAt(index, recentsScroll), .radius = windowRadius(), .chip = 1};
 }
 
 void Compositor::Impl::setFront(Front value) {
@@ -144,12 +167,17 @@ void Compositor::Impl::setFront(Front value) {
   }
   front = value;
   recentsTouch.reset();
-  // From recents to a window, recents stays behind it until it has arrived.
-  if (value != Front::Application) {
-    animateOverview(0, value == Front::Recents ? 1.0F : 0.0F);
-  } else if (from != Front::Recents) {
-    animateOverview(0, 0);
+  // Home is behind whatever window is in front, and comes forward as the window
+  // leaves. While recents covers it, it takes its new place unseen.
+  if (value != Front::Recents) {
+    const bool behind = value == Front::Application;
+    if (from == Front::Recents && overview.shown.value() >= kCovered) {
+      setBehind(behind ? 1.0F : 0.0F);
+    } else {
+      recedeHome(behind);
+    }
   }
+  animateOverview(0, value == Front::Recents ? 1.0F : 0.0F);
   if (value != Front::Recents) {
     // Cards leave with recents. The window coming to the front, or going home
     // from it, has a transition of its own.
@@ -186,6 +214,8 @@ void Compositor::Impl::updateVisibility() {
                                 (window.get() == current || current->childOf(*window)));
     wlr_scene_node_set_enabled(&window->tree->node, visible);
   }
+  // Which window lies under the bars may have changed with it.
+  updateBarTones();
   scheduleFrame();
 }
 
@@ -279,7 +309,6 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
       Pose start = fullPose();
       start.rect = start.rect.makeInset(start.rect.width() * 0.04F, start.rect.height() * 0.04F);
       start.alpha = 0;
-      start.radius = kCardRadius;
       stage->set(window.id, window.appId(), start);
     }
   }
@@ -294,12 +323,8 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
     const Curve curve = Curve::emphasized(from == Front::Recents ? kResumeSeconds : kLaunchSeconds);
     stage->animate(id, fullPose(), curve, [this, id] {
       stage->remove(id);
-      // Covered now.
-      setOverview(0, 0);
       updateVisibility();
     });
-  } else {
-    setOverview(0, 0);
   }
   windowsChanged();
 }
@@ -381,7 +406,6 @@ void Compositor::Impl::closeAnimated(Toplevel& window) {
   stage->freeze(window.id, logicalSize());
   Pose gone = fullPose();
   gone.rect = gone.rect.makeInset(gone.rect.width() * 0.08F, gone.rect.height() * 0.08F);
-  gone.radius = kCardRadius;
   gone.alpha = 0;
   const std::uint32_t id = window.id;
   stage->animate(id, gone, Curve::timed(0.2F), [this, id] { stage->remove(id); });
@@ -455,6 +479,9 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId,
     Pose full = fullPose();
     full.splash = 1;
     stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds));
+    if (front == Front::Home) {
+      recedeHome(true);
+    }
   }
   return name;
 }
@@ -490,6 +517,9 @@ void Compositor::Impl::endLaunch(bool failed) {
     stage->linkIcon(Stage::kSplash, iconOf(app));
     stage->animate(Stage::kSplash, homePose(app), kHomeSpring,
                    [this] { arriveHome(Stage::kSplash); });
+    if (front == Front::Home) {
+      recedeHome(false);
+    }
   }
   if (failed) {
     channel->sendLaunchFailed(app);
@@ -611,14 +641,30 @@ void Compositor::Impl::setOverview(float hint, float shown) {
   sendOverview();
 }
 
+void Compositor::Impl::recedeHome(bool behind) {
+  const float target = behind ? 1.0F : 0.0F;
+  if (overview.behind.target() != target) {
+    overview.behind.to(target, behind ? kRecede : kReveal);
+  }
+  if (overview.behind.running()) {
+    scheduleFrame();
+  }
+}
+
+void Compositor::Impl::setBehind(float behind) {
+  overview.behind.set(behind);
+  sendOverview();
+}
+
 bool Compositor::Impl::advanceOverview(foundation::Time time) {
-  if (!overview.hint.running() && !overview.shown.running()) {
+  if (!overview.hint.running() && !overview.shown.running() && !overview.behind.running()) {
     return false;
   }
   const bool hint = overview.hint.advance(time);
   const bool shown = overview.shown.advance(time);
+  const bool behind = overview.behind.advance(time);
   sendOverview();
-  return hint || shown;
+  return hint || shown || behind;
 }
 
 void Compositor::Impl::sendOverview() {
@@ -627,6 +673,11 @@ void Compositor::Impl::sendOverview() {
   if (now != overview.sent) {
     overview.sent = now;
     channel->sendOverview(now.first, now.second);
+  }
+  if (const float behind = std::clamp(overview.behind.value(), 0.0F, 1.0F);
+      behind != overview.sentBehind) {
+    overview.sentBehind = behind;
+    channel->sendBehind(behind);
   }
 }
 
@@ -685,7 +736,7 @@ void Compositor::Impl::followNavigation() {
   rect.offset(travel.x() * part, 0);
   stage->set(window->id, window->appId(),
              {.rect = rect,
-              .radius = lerp(base.radius, kCardRadius, part),
+              .radius = lerp(base.radius, card.radius, part),
               .splash = base.splash * (1 - part)});
   // Under a finger it is the window again, not the icon.
   stage->unlinkIcon(window->id);
@@ -728,7 +779,6 @@ void Compositor::Impl::followSwitch(float travel) {
     }
     Pose pose = fullPose();
     pose.rect.offset(offset, 0);
-    pose.radius = kCardRadius;
     stage->set(shown->id, shown->appId(), pose);
     stage->unlinkIcon(shown->id);
   };
@@ -754,7 +804,6 @@ void Compositor::Impl::switchTo(int index, bool animate) {
   if (animate && !stage->has(target->id)) {
     Pose start = fullPose();
     start.rect.offset(older ? -width : width, 0);
-    start.radius = kCardRadius;
     stage->set(target->id, target->appId(), start);
   }
   // Keeps the order, so that further swipes walk along it.
@@ -762,7 +811,6 @@ void Compositor::Impl::switchTo(int index, bool animate) {
   if (stage->has(leaving) && leaving != target->id) {
     Pose out = fullPose();
     out.rect.offset(older ? width : -width, 0);
-    out.radius = kCardRadius;
     stage->animate(leaving, out, kSettleSpring, [this, leaving] {
       stage->remove(leaving);
       updateVisibility();
@@ -843,7 +891,6 @@ void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
       const std::optional<Pose> now = stage->pose(id);
       const float width = static_cast<float>(logicalSize().width()) + kSwitchGap;
       target.rect.offset(now && now->rect.centerX() < target.rect.centerX() ? -width : width, 0);
-      target.radius = kCardRadius;
     }
     stage->animate(id, target, kSettleSpring, [this, id] {
       stage->remove(id);

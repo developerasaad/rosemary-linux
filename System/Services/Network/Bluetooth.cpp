@@ -73,6 +73,8 @@ struct Bluetooth::Impl {
   std::optional<PairingRequest> pairing;
   GDBusMethodInvocation* invocation = nullptr;  // of the pairing request
   std::uint64_t lastRequest = 0;
+  std::optional<bool> requestedPower;
+  std::uint64_t powerRequest = 0;  // the latest, whose answer ends the wait
   GDBusNodeInfo* agentInfo = nullptr;
   guint agentObject = 0;
   Cancellable cancellable;
@@ -133,6 +135,7 @@ struct Bluetooth::Impl {
                 return a.paired != b.paired ? a.paired : a.name < b.name;
               });
     next.pairing = pairing;
+    next.requestedPower = requestedPower;
     return next;
   }
 
@@ -145,6 +148,7 @@ struct Bluetooth::Impl {
     } else {
       answer(false);
       adapter.clear();
+      requestedPower.reset();
     }
     if (next != state) {
       state = std::move(next);
@@ -311,9 +315,23 @@ const std::optional<BluetoothState>& Bluetooth::state() const { return impl_->st
 Signal& Bluetooth::changed() { return impl_->changed; }
 
 void Bluetooth::setPowered(bool powered, Completion done) {
-  impl_->call(impl_->adapter, "org.freedesktop.DBus.Properties", "Set",
-              g_variant_new("(ssv)", kAdapter, "Powered", g_variant_new_boolean(powered)),
-              std::move(done));
+  Impl* impl = impl_.get();
+  const std::uint64_t request = ++impl->powerRequest;
+  if (impl->state && !impl->adapter.empty()) {
+    impl->requestedPower = powered;
+    impl->update();
+  }
+  impl->call(impl->adapter, "org.freedesktop.DBus.Properties", "Set",
+             g_variant_new("(ssv)", kAdapter, "Powered", g_variant_new_boolean(powered)),
+             [impl, request, done = std::move(done)](const foundation::Result<void>& result) {
+               if (request == impl->powerRequest) {
+                 impl->requestedPower.reset();
+                 impl->update();
+               }
+               if (done) {
+                 done(result);
+               }
+             });
 }
 
 void Bluetooth::setDiscovering(bool discovering, Completion done) {

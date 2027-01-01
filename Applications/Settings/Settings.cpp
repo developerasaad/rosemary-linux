@@ -181,7 +181,11 @@ toolkit::ListRow& SettingsScreen::row(const std::string& title, const std::strin
   }
   kept->setValue(value);
   kept->setSubtitle({});
-  kept->setTrailing(toolkit::Trailing::None);
+  // A switch stays until it is set again, so that it travels rather than jumps.
+  if (kept->trailing() != toolkit::Trailing::SwitchOn &&
+      kept->trailing() != toolkit::Trailing::SwitchOff) {
+    kept->setTrailing(toolkit::Trailing::None);
+  }
   kept->setOnClick({});
   return *kept;
 }

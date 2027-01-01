@@ -91,13 +91,17 @@ void drawGlyph(SkCanvas& canvas, Glyph glyph, const SkRect& box, SkColor color) 
   }
 }
 
-void drawSwitch(SkCanvas& canvas, const SkRect& box, bool on, const Appearance& appearance) {
+void drawSwitch(SkCanvas& canvas, const SkRect& box, float on, const Appearance& appearance) {
+  const float part = std::clamp(on, 0.0F, 1.0F);
   const float radius = box.height() / 2;
-  fillRect(canvas, box, radius, appearance.color(on ? ColorRole::Accent : ColorRole::Separator));
+  fillRect(
+      canvas, box, radius,
+      mixColors(appearance.color(ColorRole::Separator), appearance.color(ColorRole::Accent), part));
   const float knob = box.height() - 8;
-  const float left = on ? box.right() - 4 - knob : box.left() + 4;
+  const float left = box.left() + 4 + part * (box.width() - 8 - knob);
   fillRect(canvas, SkRect::MakeXYWH(left, box.top() + 4, knob, knob), knob / 2,
-           appearance.color(on ? ColorRole::OnAccent : ColorRole::TextSecondary));
+           mixColors(appearance.color(ColorRole::TextSecondary),
+                     appearance.color(ColorRole::OnAccent), part));
 }
 
 }  // namespace veyrune::toolkit

@@ -15,10 +15,16 @@ namespace veyrune::toolkit {
 
 enum class TextFieldKind { Plain, Password };
 
+// How a field stands on its surface: a box among other controls, or alone and
+// centred, as where signing in.
+enum class TextFieldLook { Box, Pill };
+
 // One line of text. It takes keys, from a keyboard or an on-screen one, and the
 // changes of an input method. While focused it asks the system for text input,
 // which raises the system's on-screen keyboard. A password keeps its text in one
 // buffer, which is wiped when the text is replaced or the field destroyed.
+// Focus shows as the caret on a slightly lifted fill; an outline marks it only
+// when a keyboard brought it there, and an error has its own.
 class TextField : public View {
  public:
   static constexpr std::size_t kMaxBytes = 512;
@@ -37,6 +43,8 @@ class TextField : public View {
   void setError(std::string error);
   // A short shake, as for a rejected password.
   void shake();
+  void setLook(TextFieldLook look);
+
   // Typing changes nothing; setText() still does.
   void setReadOnly(bool readOnly) { readOnly_ = readOnly; }
   void setOnChange(std::function<void(const std::string&)> callback) {
@@ -54,6 +62,7 @@ class TextField : public View {
   void handleTextInput(const TextInputEvent& event) override;
   std::optional<TextInputState> textInput() const override;
   void focusChanged() override;
+  bool focusable() const override { return true; }
   bool onFrame(Time now) override;
   Semantics semantics() const override;
 
@@ -71,6 +80,10 @@ class TextField : public View {
   std::string shown(std::size_t& caret) const;
   // Lays out the shown text; returns the caret's position within the field.
   float caretPosition(const Appearance& appearance) const;
+  TextStyle style(const Appearance& appearance, ColorRole color) const;
+  // Where the shown text starts: at the side, or in the middle of a pill.
+  float textStart() const;
+  float cornerRadius(const Appearance& appearance) const;
   void changed();
   void moved();
 
@@ -78,6 +91,7 @@ class TextField : public View {
   std::string error_;
   Animator shake_{0, 0.002F};
   TextFieldKind kind_;
+  TextFieldLook look_ = TextFieldLook::Box;
   std::string text_;
   std::string preedit_;
   std::size_t cursor_ = 0;

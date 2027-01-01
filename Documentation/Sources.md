@@ -66,6 +66,7 @@ Each image artifact lists its packages and versions in `rootfs-core.manifest`.
 | Fact | Source |
 |---|---|
 | Camera opening of rosemary: `M 0,0 H -37 V 93 H 37 V 0 H 0 Z`, from the top centre, in pixels | `config_mainBuiltInDisplayCutout` in [crdroidandroid/android_device_xiaomi_rosemary](https://github.com/crdroidandroid/android_device_xiaomi_rosemary) at `6f09880a274d` and [RedmiNote10S/android_device_redmi_rosemary](https://github.com/RedmiNote10S/android_device_redmi_rosemary) at `7cf3d8e2e71f`, both Apache-2.0. Not measured on the phone |
+| Corner radius of rosemary's panel: 100 pixels | `rounded_corner_radius` in [crdroidandroid/android_device_xiaomi_rosemary](https://github.com/crdroidandroid/android_device_xiaomi_rosemary) at `6f09880a274d`, Apache-2.0. Not measured on the phone |
 
 | The flashlight of rosemary is one LED on MT6360 flash channels with a torch current of 37.5 mA | `arch/arm64/boot/dts/mediatek/mt6360.dtsi` (`fled1_tor_cur`, `fled2_tor_cur`) in [LineageOS/android_kernel_xiaomi_mt6785](https://github.com/LineageOS/android_kernel_xiaomi_mt6785) at `262ad0676cc5`, GPL-2.0, and the same limit in the pinned kernel tree's `mt6785-xiaomi-rosemary-audio.dtsi`. The channel is measured (`Documentation/Hardware.md`) |
 

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Interface/Toolkit/Scene.h"
 
+#include <xkbcommon/xkbcommon-keysyms.h>
+
 #include <algorithm>
 #include <utility>
 
@@ -135,6 +137,10 @@ bool Scene::intercept(const TouchEvent& event) {
 }
 
 void Scene::down(const TouchEvent& event) {
+  // A finger needs no mark to show where it is.
+  if (std::exchange(focusByKeys_, false) && focus_) {
+    focus_->invalidate();
+  }
   std::erase_if(touches_, [&event](const Touch& entry) { return entry.id == event.id; });
   View* const target = dispatchDown(*root_, event);
   if (target) {
@@ -201,6 +207,45 @@ void Scene::key(const KeyEvent& event) {
       return;
     }
   }
+  if (event.pressed && (event.keysym == XKB_KEY_Tab || event.keysym == XKB_KEY_ISO_Left_Tab)) {
+    traverse(event.shift || event.keysym == XKB_KEY_ISO_Left_Tab);
+  }
+}
+
+void Scene::traverse(bool backwards) {
+  // The scope is the last view, and so the topmost, that keeps the focus.
+  View* scope = root_.get();
+  std::vector<View*> found;
+  const auto visit = [](View& view, const auto& each, const auto& self) -> void {
+    if (!view.visible() || !view.enabled()) {
+      return;
+    }
+    each(view);
+    for (const auto& child : view.children()) {
+      self(*child, each, self);
+    }
+  };
+  visit(*root_, [&scope](View& view) { scope = view.trapsFocus() ? &view : scope; }, visit);
+  visit(
+      *scope,
+      [&found](View& view) {
+        if (view.focusable()) {
+          found.push_back(&view);
+        }
+      },
+      visit);
+  if (found.empty()) {
+    return;
+  }
+  const auto at = std::find(found.begin(), found.end(), focus_);
+  std::size_t next = backwards ? found.size() - 1 : 0;
+  if (at != found.end()) {
+    const auto index = static_cast<std::size_t>(at - found.begin());
+    next = (index + (backwards ? found.size() - 1 : 1)) % found.size();
+  }
+  focusByKeys_ = true;
+  focus(found[next]);
+  found[next]->invalidate();
 }
 
 void Scene::textInput(const TextInputEvent& event) {

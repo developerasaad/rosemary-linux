@@ -42,6 +42,9 @@ struct DialogOrigin {
 struct DialogRequest {
   std::string title = {};  // empty for none
   std::string message = {};
+  // A control at the end of the title's line, such as a switch for all that the
+  // dialog lists.
+  std::function<std::unique_ptr<View>()> control = {};
   std::vector<DialogField> fields = {};
   // Rows to choose one of; choosing accepts with the row's index.
   std::vector<std::string> choices = {};
@@ -95,6 +98,8 @@ class Dialogs final : public View {
   void paint(SkCanvas& canvas, const Appearance& appearance) const override;
   // While nothing is open, what lies below takes the touches.
   bool hits(SkPoint point) const override { return open_ && View::hits(point); }
+  // Tab moves within the open dialog, not into what lies below.
+  bool trapsFocus() const override { return open_; }
   EventResult handle(const TouchEvent& event) override;
   bool onFrame(Time now) override;
 

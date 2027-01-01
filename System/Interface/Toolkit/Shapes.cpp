@@ -70,4 +70,15 @@ SkColor withAlpha(SkColor color, float alpha) {
   return SkColorSetA(color, static_cast<U8CPU>(std::lround(scaled)));
 }
 
+SkColor mixColors(SkColor from, SkColor to, float part) {
+  const auto channel = [part](U8CPU a, U8CPU b) {
+    const float mixed =
+        static_cast<float>(a) + (static_cast<float>(b) - static_cast<float>(a)) * part;
+    return static_cast<U8CPU>(std::lround(std::clamp(mixed, 0.0F, 255.0F)));
+  };
+  return SkColorSetARGB(
+      channel(SkColorGetA(from), SkColorGetA(to)), channel(SkColorGetR(from), SkColorGetR(to)),
+      channel(SkColorGetG(from), SkColorGetG(to)), channel(SkColorGetB(from), SkColorGetB(to)));
+}
+
 }  // namespace veyrune::toolkit

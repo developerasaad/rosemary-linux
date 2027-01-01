@@ -10,6 +10,7 @@
 #include <numbers>
 #include <string_view>
 
+#include "Interface/Components/PressEffect.h"
 #include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
 
@@ -18,6 +19,14 @@ namespace {
 
 constexpr float kPadding = 16;
 constexpr float kCaretWidth = 2;
+constexpr float kCaretHeight = 22;
+// How far focus lifts a field's fill towards the text colour, and an error
+// tints it towards the error colour.
+constexpr float kFocusLift = 0.06F;
+constexpr float kErrorTint = 0.14F;
+constexpr float kErrorOutline = 1.5F;
+// The bullets of a password in a pill: larger, and apart.
+constexpr float kPillBulletTracking = 3;
 // How long a shake lasts, how far it goes and how often it crosses over.
 constexpr float kShakeSeconds = 0.4F;
 constexpr float kShakeDistance = 10;
@@ -92,6 +101,13 @@ void TextField::setText(std::string text) {
   preedit_.clear();
   cursor_ = text_.size();
   moved();
+}
+
+void TextField::setLook(TextFieldLook look) {
+  if (look != look_) {
+    look_ = look;
+    invalidate();
+  }
 }
 
 void TextField::setPlaceholder(std::string placeholder) {
@@ -197,6 +213,10 @@ bool TextField::handleKey(const KeyEvent& event) {
       cursor_ = text_.size();
       moved();
       return true;
+    case XKB_KEY_Tab:
+    case XKB_KEY_ISO_Left_Tab:
+      // Moves the focus, which the scene does.
+      return false;
     case XKB_KEY_Return:
     case XKB_KEY_KP_Enter:
       // A held key submits once.
@@ -244,11 +264,33 @@ std::string TextField::shown(std::size_t& caret) const {
   return result;
 }
 
+TextStyle TextField::style(const Appearance& appearance, ColorRole color) const {
+  const bool bullets = look_ == TextFieldLook::Pill && kind_ == TextFieldKind::Password &&
+                       color == ColorRole::TextPrimary;
+  TextStyle made = textStyle(appearance, bullets ? TextRole::Title : TextRole::Body, color);
+  if (bullets) {
+    made.format.tracking = kPillBulletTracking;
+  }
+  return made;
+}
+
+float TextField::textStart() const {
+  if (look_ != TextFieldLook::Pill) {
+    return kPadding;
+  }
+  const float width = block_.text().empty() ? 0 : block_.measure(size().width()).width();
+  return std::max((size().width() - width) / 2, kPadding);
+}
+
+float TextField::cornerRadius(const Appearance& appearance) const {
+  return look_ == TextFieldLook::Pill ? size().height() / 2 : appearance.metrics.radiusSmall;
+}
+
 float TextField::caretPosition(const Appearance& appearance) const {
   std::size_t caret = 0;
   const std::string text = shown(caret);
-  block_.set(text, textStyle(appearance, TextRole::Body, ColorRole::TextPrimary));
-  return kPadding + block_.advance(caret);
+  block_.set(text, style(appearance, ColorRole::TextPrimary));
+  return textStart() + block_.advance(caret);
 }
 
 std::optional<TextInputState> TextField::textInput() const {
@@ -290,38 +332,61 @@ SkSize TextField::onMeasure(const Constraints& constraints, const Appearance& ap
 
 void TextField::paint(SkCanvas& canvas, const Appearance& appearance) const {
   const SkRect bounds = localBounds();
-  const float radius = appearance.metrics.radiusSmall;
-  fillRect(canvas, bounds, radius, appearance.color(ColorRole::SurfaceRaised));
+  const float radius = cornerRadius(appearance);
   const bool focused = isFocused();
   const bool failed = !error_.empty() && text_.empty() && preedit_.empty();
-  if (focused || failed) {
-    strokeRect(canvas, bounds, radius,
-               appearance.color(failed ? ColorRole::Error : ColorRole::Accent), kCaretWidth);
+  const int whole = canvas.save();
+  if (!enabled()) {
+    canvas.saveLayerAlphaf(nullptr, kDisabled);
   }
+  SkColor fill = appearance.color(look_ == TextFieldLook::Pill ? ColorRole::Material
+                                                               : ColorRole::SurfaceRaised);
+  if (focused && !readOnly_) {
+    fill = mixColors(fill, appearance.color(ColorRole::TextPrimary), kFocusLift);
+  }
+  if (failed) {
+    fill = mixColors(fill, appearance.color(ColorRole::Error), kErrorTint);
+  }
+  fillRect(canvas, bounds, radius, fill);
+  if (failed) {
+    strokeRect(canvas, bounds, radius, appearance.color(ColorRole::Error), kErrorOutline);
+  } else if (focused && host() && host()->focusVisible()) {
+    strokeRect(canvas, bounds, radius, appearance.color(ColorRole::Accent), kCaretWidth);
+  }
+
   const float caret = caretPosition(appearance);
   // Long text scrolls so that the caret stays in view.
   const float shift = std::max(caret - (bounds.width() - kPadding), 0.0F);
   const int saved = canvas.save();
   canvas.clipRect(bounds.makeInset(kPadding / 2, 0));
-  if (text_.empty() && preedit_.empty()) {
+  const bool empty = text_.empty() && preedit_.empty();
+  float x = caret - shift;
+  if (empty) {
     TextBlock placeholder;
-    placeholder.set(failed ? error_ : placeholder_,
-                    textStyle(appearance, TextRole::Body,
-                              failed ? ColorRole::Error : ColorRole::TextSecondary));
-    placeholder.paint(canvas, bounds.makeInset(kPadding, 0));
+    TextStyle made = style(appearance, failed ? ColorRole::Error : ColorRole::TextSecondary);
+    if (look_ == TextFieldLook::Pill) {
+      made.alignment = TextAlignment::Center;
+    }
+    placeholder.set(failed ? error_ : placeholder_, made);
+    const SkRect room = bounds.makeInset(kPadding, 0);
+    placeholder.paint(canvas, room);
+    // In an empty field it stands just before the placeholder.
+    x = look_ == TextFieldLook::Pill
+            ? room.centerX() - placeholder.measure(room.width()).width() / 2 - 2 * kCaretWidth
+            : caret - 2 * kCaretWidth;
   } else {
     canvas.translate(-shift, 0);
-    block_.paint(canvas, SkRect::MakeXYWH(kPadding, 0, caret + bounds.width(), bounds.height()));
+    const float start = textStart();
+    block_.paint(canvas, SkRect::MakeXYWH(start, 0, caret + bounds.width(), bounds.height()));
     canvas.translate(shift, 0);
   }
-  if (focused) {
-    // In an empty field it stands just before the placeholder.
-    const bool empty = text_.empty() && preedit_.empty();
-    const float x = empty ? caret - 2 * kCaretWidth : caret - shift;
-    fillRect(canvas, SkRect::MakeXYWH(x, bounds.height() / 2 - 11, kCaretWidth, 22), 0,
-             appearance.color(ColorRole::Accent));
+  if (focused && !readOnly_) {
+    fillRect(canvas,
+             SkRect::MakeXYWH(x, (bounds.height() - kCaretHeight) / 2, kCaretWidth, kCaretHeight),
+             0, appearance.color(ColorRole::Accent));
   }
   canvas.restoreToCount(saved);
+  canvas.restoreToCount(whole);
 }
 
 Semantics TextField::semantics() const {

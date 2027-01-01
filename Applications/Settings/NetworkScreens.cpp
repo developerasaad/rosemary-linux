@@ -44,9 +44,8 @@ class WifiScreen final : public SettingsScreen {
 
   void populate() override {
     const auto& state = context_.network.state();
-    switch_ = &toggle("Wi-Fi", state && state->wifiEnabled, [this](bool) {
-      const auto& current = context_.network.state();
-      context_.network.setWifiEnabled(!(current && current->wifiEnabled), context_.report("Wi-Fi"));
+    switch_ = &toggle("Wi-Fi", wifiShownOn(), [this](bool) {
+      context_.network.setWifiEnabled(!wifiShownOn(), context_.report("Wi-Fi"));
     });
     caption("Networks");
     list_ = &custom<NetworkList>(
@@ -65,13 +64,18 @@ class WifiScreen final : public SettingsScreen {
 
   // The switch and the list; the list also follows the service itself.
   void update() override {
-    const auto& state = context_.network.state();
-    const bool on = state && state->wifiEnabled;
-    switch_->setTrailing(on ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
+    switch_->setTrailing(wifiShownOn() ? toolkit::Trailing::SwitchOn
+                                       : toolkit::Trailing::SwitchOff);
     list_->refresh();
   }
 
  private:
+  // Where Wi-Fi is going, or where it is.
+  bool wifiShownOn() const {
+    const auto& state = context_.network.state();
+    return state && state->wifiRequested.value_or(state->wifiEnabled);
+  }
+
   toolkit::ListRow* switch_ = nullptr;
   NetworkList* list_ = nullptr;
 };

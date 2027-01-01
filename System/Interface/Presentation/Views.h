@@ -39,6 +39,9 @@ class ScreenRoot final : public toolkit::View {
   // how far a swipe up has come, which shrinks the screen, and shown how much of
   // recents is there. The screen below keeps its layout.
   void setOverview(float hint, float shown);
+  // How far home has gone back behind a window: it shrinks and fades, and the
+  // wallpaper dims.
+  void setBehind(float behind);
   void setWallpaper(int wallpaper);
   // Room that the on-screen keyboard takes at the bottom.
   void setBottomInset(float inset);
@@ -50,8 +53,14 @@ class ScreenRoot final : public toolkit::View {
   void layoutChildren(const toolkit::Appearance& appearance) override;
 
  private:
+  // Home between the overview's values.
+  void placeHome();
+
   toolkit::ScreenStack* stack_ = nullptr;
   Recents* recents_ = nullptr;
+  float hint_ = 0;
+  float shown_ = 0;
+  float behind_ = 0;
   int wallpaper_ = 0;
   float bottomInset_ = 0;
   SkISize reported_ = SkISize::MakeEmpty();

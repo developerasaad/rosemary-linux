@@ -247,7 +247,9 @@ int run(bool greeter) {
   Session session(loop, systemCore);
 
   graphics::Compositor::Options options;
-  options.scale = foundation::loadDisplayConfig().scale;
+  const foundation::DisplayConfig display = foundation::loadDisplayConfig();
+  options.scale = display.scale;
+  options.cornerRadius = static_cast<float>(display.cornerRadius) / display.scale;
   options.x11 = !greeter;
   options.testHooks = testHooks();
   options.mode = !greeter                   ? graphics::SessionMode::Session

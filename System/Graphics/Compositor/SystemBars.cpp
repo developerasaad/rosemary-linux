@@ -240,6 +240,11 @@ const Toplevel* Compositor::Impl::frontWindow() const {
   while (window && window->isChild()) {
     window = window->parentIn(toplevels);
   }
+  // One still on its way does not lie under the bars yet: they follow what is
+  // there until it arrives.
+  if (window && stage && stage->has(window->id)) {
+    return nullptr;
+  }
   return window;
 }
 
