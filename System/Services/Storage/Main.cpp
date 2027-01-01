@@ -32,12 +32,18 @@ int run() {
       server->changed();
     }
   });
-  bool failed = false;
+  bool owned = false;
   server = std::make_unique<services::OperationServer>(
-      loop, scheduler, [&scheduler] { scheduler.recover(); },
-      [&loop, &failed] {
-        g_critical("org.veyrune.FileOperations1 cannot be owned");
-        failed = true;
+      loop, scheduler,
+      [&scheduler, &owned] {
+        owned = true;
+        scheduler.recover();
+      },
+      [&loop, &owned] {
+        // Losing it later is the session bus ending with the user's session.
+        if (!owned) {
+          g_critical("org.veyrune.FileOperations1 cannot be owned");
+        }
         loop.quit();
       });
   // Staging that was out of reach is removed once its storage is back.
@@ -60,7 +66,7 @@ int run() {
   g_signal_handlers_disconnect_by_data(volumes.get(), &scheduler);
   // The server goes first, so that nothing asks the scheduler as it ends.
   server.reset();
-  return failed ? 1 : 0;
+  return owned ? 0 : 1;
 }
 
 }  // namespace

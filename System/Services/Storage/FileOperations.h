@@ -23,11 +23,14 @@ namespace veyrune::services {
 
 class FileOperations {
  public:
-  // Starts the service if it is not running.
-  explicit FileOperations(foundation::MainLoop& loop);
+  // Starts the service if it is not running, unless only following it, as for
+  // the login screen, whose account has no files.
+  explicit FileOperations(foundation::MainLoop& loop, bool start = true);
   FileOperations(const FileOperations&) = delete;
   FileOperations& operator=(const FileOperations&) = delete;
   ~FileOperations();
+  // Starts the service, for a follower that did not at first.
+  void activate();
 
   // Oldest first, as the service last said; empty while it is not running.
   const std::vector<OperationInfo>& list() const;

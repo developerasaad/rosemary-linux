@@ -107,7 +107,8 @@ struct FileOperations::Impl {
   }
 };
 
-FileOperations::FileOperations(foundation::MainLoop& loop) : impl_(std::make_unique<Impl>(loop)) {
+FileOperations::FileOperations(foundation::MainLoop& loop, bool start)
+    : impl_(std::make_unique<Impl>(loop)) {
   Impl* impl = impl_.get();
   GError* error = nullptr;
   impl->bus.reset(g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error));
@@ -130,10 +131,20 @@ FileOperations::FileOperations(foundation::MainLoop& loop) : impl_(std::make_uni
           impl->changed.emit();
         }
       },
-      G_BUS_NAME_WATCHER_FLAGS_AUTO_START);
+      start ? G_BUS_NAME_WATCHER_FLAGS_AUTO_START : G_BUS_NAME_WATCHER_FLAGS_NONE);
 }
 
 FileOperations::~FileOperations() = default;
+
+void FileOperations::activate() {
+  if (!impl_->bus) {
+    return;
+  }
+  g_dbus_connection_call(impl_->bus.get(), "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                         "org.freedesktop.DBus", "StartServiceByName",
+                         g_variant_new("(su)", wire::kName, 0U), nullptr, G_DBUS_CALL_FLAGS_NONE,
+                         -1, nullptr, nullptr, nullptr);
+}
 
 const std::vector<OperationInfo>& FileOperations::list() const { return impl_->operations; }
 

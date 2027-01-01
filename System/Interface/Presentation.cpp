@@ -143,7 +143,8 @@ foundation::Result<void> Presentation::initialize() {
   activation_ =
       std::make_unique<Activation>(loop_, link_, applications_, options_.settingsProgram,
                                    [this](const std::string& message) { showMessage(message); });
-  operations_ = std::make_unique<services::FileOperations>(loop_);
+  // Started once the mode is known: the login screen has no files.
+  operations_ = std::make_unique<services::FileOperations>(loop_, false);
   // Before the context, whose dialogs are the session overlay's.
   auto overlay = std::make_unique<OverlayRoot>();
   session_.root = overlay.get();
@@ -476,6 +477,7 @@ void Presentation::applyMode() {
   const bool session = mode_ == graphics::SessionMode::Session;
   const bool setup = mode_ == graphics::SessionMode::Setup;
   if (session && !home_) {
+    operations_->activate();
     auto home = std::make_unique<Home>(
         *context_, statusHeight_, static_cast<float>(kNavigationHeight),
         [this](const std::string& id) { activation_->open(id); },
