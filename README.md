@@ -17,13 +17,13 @@ Redmi Note 10S (`rosemary`). No Android userspace.
 | `Base/Packages/` | packages of the Debian base system |
 | `System/Foundation/` | shared mechanisms: GLib main loop, signal connections, GIO wrappers, text helpers |
 | `System/Core/` | the system's lifecycle (locking, power, idle, setup, passwords) and the `veyrune` program |
-| `System/Services/` | one object per system capability, by functional domain: `Authentication`, `Network`, `Audio`, `Display`, `Power`, `Applications`, `Configuration`, `Notifications` |
+| `System/Services/` | one object per system capability, by functional domain: `Authentication`, `Network`, `Audio`, `Display`, `Power`, `Applications`, `Configuration`, `Notifications`, `Storage` (file operations, folders, places, Trash and volumes) |
 | `System/Graphics/` | the wlroots compositor: outputs, input, the window registry, system gestures, window transitions, recents and the session lock |
 | `System/Interface/Toolkit/` | the mechanisms for graphical interfaces: views, layout, animation, input, typography, theme, icons, and the Wayland client side |
 | `System/Interface/Components/` | generic controls, and the system components (status bar, navigation bar, QuickSettings, notifications) |
 | `System/Interface/Screens/` | the complete experiences: Home, Recents, LockScreen, SetupAssistant |
 | `System/Interface/Presentation.*` | the `veyrune-interface` program: its surfaces, overlays and keyboard |
-| `Applications/` | first-party applications, Settings and Terminal, and what they share |
+| `Applications/` | first-party applications, Files, Settings and Terminal, and what they share |
 | `Resources/` | pin of the Vetrio release |
 | `Toolchain/` | pinned kernel host tools, Debian sysroot and C++ compiler |
 | `Build/` | build scripts run by GitHub Actions |
@@ -76,11 +76,26 @@ The interface, as on Android:
 - The Wi-Fi and Bluetooth dialogs of quick settings have the radio's switch in
   their title. Text fields are outlined only when a keyboard moves the focus to
   them, with Tab.
-- Settings and Terminal are first-party applications in `Applications/`, each a
+- Files on the home screen are those of the XDG desktop folder. A tap opens
+  one, a long press selects, and a long press on empty space pastes or creates.
+- Files, Settings and Terminal are first-party applications in `Applications/`, each a
   Wayland client in a process of its own. They link the Toolkit, the Components
   and the services, not the interface or the compositor. Only the interface
   holds the password and pairing agents and serves notifications; Settings
   lists them through `org.veyrune.Notifications1`.
+
+File management belongs to the system, and works without Files:
+- `veyrune-file-operations`, a systemd user service started over D-Bus, copies,
+  moves, deletes, trashes and restores. It runs several operations at once,
+  asks about names that are taken, pauses and resumes, and keeps a record from
+  which an interrupted operation continues. Copies are written beside their
+  destination and named only when complete; a move removes originals only once
+  their copies are on the storage.
+- Transfers show in one notification with their controls. Closing Files or
+  dismissing a banner does not stop them.
+- Files and the home screen share one clipboard with other applications.
+- Hidden files are shown after Settings, Advanced, Show hidden files. Copying
+  and deleting a folder include them either way.
 
 While locked, applications are neither shown nor given input. If `veyrune` ends,
 so does the session, and `greetd` asks for the password again. A short press of
@@ -95,6 +110,9 @@ is complete. A system that already has an account is not set up again.
 - What the panel shows between the login screen and the session has not been
   observed on the phone (`Documentation/Hardware.md`). While `greetd` runs, the
   kernel console is not shown on the display.
+- File operations, removable storage and the file clipboard have not been
+  exercised on the phone.
+- Only JPEG, PNG and BMP files have thumbnails.
 - The camera opening comes from the phone's Android device trees and has not been
   checked on the panel.
 - X11 applications report no text fields, so the on-screen keyboard does not

@@ -95,6 +95,10 @@ code or assets are copied: Trebuchet (`893f247c`), frameworks_base (`e04a65fb`,
 WM Shell and SystemUI), Settings (`a21c44dd`) and frameworks_libs_systemui
 (`e2b0c39c`, interpolators), all Apache-2.0.
 
+The behaviour of Files and of the files on the home screen (selection, actions,
+destination choosing, conflicts and progress) was informed by LineageOS
+DocumentsUI `lineage-24.2` at `f46e0593`, Apache-2.0, as a reference only.
+
 The grouped lists, leading icons and screen hierarchy of Settings follow the
 layout of Apple's iOS 16 Settings, observed only; no code, assets or typefaces of
 Apple are used.
@@ -118,6 +122,6 @@ included.
 ## Vetrio icons
 
 `veyrune-vetrio` holds unchanged files of the pinned release: the application,
-device, folder, settings and system object icons, the generic executable icon,
+device, folder, document (content type), settings and system object icons, the generic executable icon,
 the system's status and action symbols, and Vetrio's licence and notices. It is
 not under the licence of Veyrune, and its licence does not permit commercial use.
