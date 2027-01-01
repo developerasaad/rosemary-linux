@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -11,7 +12,6 @@
 namespace veyrune::services {
 
 struct PreferenceState {
-  bool dark = true;
   int wallpaper = 0;
   int lockSeconds = 60;  // of inactivity before the screen turns off and locks
   bool hour24 = true;
@@ -20,8 +20,8 @@ struct PreferenceState {
   bool operator==(const PreferenceState&) const = default;
 };
 
-// The user's choices for the interface, kept in a key file. A missing or bad
-// file or value gives the default.
+// The user's own choices for the interface, kept in a key file. A missing or bad
+// file or value gives the default. The theme is the device's: see Theme.h.
 class Preferences {
  public:
   explicit Preferences(std::filesystem::path file);
@@ -30,8 +30,9 @@ class Preferences {
 
   const PreferenceState& state() const { return state_; }
   Signal& changed() { return changed_; }
-  // Saves and announces the new state.
-  void set(const PreferenceState& state);
+  // Changes what change sets, on the preferences as the file has them now, so
+  // that no other process's newer choice is undone; saves and announces them.
+  void update(const std::function<void(PreferenceState&)>& change);
   // Follows the file, so that a change by another process is announced too.
   void watch();
 

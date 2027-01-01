@@ -17,14 +17,31 @@ void Images::load(ImageSlot& slot, std::string what, const Icon& icon, Set set) 
   const std::weak_ptr<std::uint64_t> latest = slot.latest_;
   // Shared, because the loader keeps its callback only when it must decode.
   const auto apply = std::make_shared<Set>(std::move(set));
-  sk_sp<SkImage> cached = loader_.load(icon, [latest, request, apply](sk_sp<SkImage> image) {
-    const std::shared_ptr<std::uint64_t> current = latest.lock();
-    if (current && *current == request) {
-      (*apply)(std::move(image));
-    }
-  });
+  sk_sp<SkImage> cached =
+      loader_.load(icon, [latest, request, apply, waiting = waiting_](sk_sp<SkImage> image) {
+        const std::shared_ptr<std::uint64_t> current = latest.lock();
+        if (current && *current == request) {
+          (*apply)(std::move(image));
+        }
+        if (--waiting->pending == 0) {
+          if (const auto settled = std::exchange(waiting->settled, nullptr)) {
+            settled();
+          }
+        }
+      });
   if (cached) {
     (*apply)(std::move(cached));
+  } else {
+    ++waiting_->pending;
+  }
+}
+
+void Images::whenSettled(std::function<void()> done) {
+  if (waiting_->pending == 0) {
+    waiting_->settled = nullptr;
+    done();
+  } else {
+    waiting_->settled = std::move(done);
   }
 }
 

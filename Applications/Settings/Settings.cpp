@@ -63,6 +63,7 @@ class RootScreen final : public SettingsScreen {
     watch(context_.audio.changed());
     watch(context_.power.changed());
     watch(context_.preferences.changed());
+    watch(context_.theme.changed());
   }
 
   void populate() override {

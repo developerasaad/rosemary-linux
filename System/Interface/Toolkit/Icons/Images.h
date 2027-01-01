@@ -33,6 +33,11 @@ class Images {
 
   explicit Images(icons::Loader& loader) : loader_(loader) {}
 
+  // Calls done once no image that was asked for is still being decoded, at once
+  // when none is; so that a change of appearance can be shown with all of its
+  // images. A later call replaces one that still waits.
+  void whenSettled(std::function<void()> done);
+
   // Pixels for each logical pixel. Images are asked for again after it changes.
   float scale() const { return scale_; }
   void setScale(float scale) { scale_ = scale; }
@@ -49,7 +54,14 @@ class Images {
   template <typename Icon>
   void load(ImageSlot& slot, std::string what, const Icon& icon, Set set);
 
+  // What the loader's callbacks share with this, which they may outlive.
+  struct Waiting {
+    int pending = 0;
+    std::function<void()> settled;
+  };
+
   icons::Loader& loader_;
+  std::shared_ptr<Waiting> waiting_ = std::make_shared<Waiting>();
   float scale_ = 1;
 };
 

@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The device's theme: any account may connect, and veyrune-theme serves only the
+# user of the session in front.
+[Unit]
+Description=Veyrune theme socket
+
+[Socket]
+ListenStream=/run/veyrune/theme.sock
+SocketMode=0666
+DirectoryMode=0755
+Accept=yes
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

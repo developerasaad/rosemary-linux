@@ -7,8 +7,11 @@
 #include <cmath>
 #include <utility>
 
+#include "Graphics/Backdrop.h"
 #include "Interface/Components/StatusBar.h"
+#include "Interface/Toolkit/Backdrop.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
 #include "include/core/SkRRect.h"
 
 namespace veyrune::interface {
@@ -21,13 +24,20 @@ constexpr float kSideInset = 12;
 constexpr float kParallax = 32;
 // The part of the display the drawer covers. The rest dismisses it on a tap.
 constexpr float kCoverage = 0.9F;
-// A release faster than this opens or closes, in logical pixels a second.
-constexpr float kFling = 500;
+// A release faster than this opens or closes, in logical pixels a second, as
+// Android's; a slower one goes to the nearer end.
+constexpr float kFling = 250;
+// The panel's material and its content are fully there once the shade is this
+// far open; the content starts a little later.
+constexpr float kMaterialShare = 0.1F;
+constexpr float kContentFrom = 0.05F;
+constexpr float kContentTo = 0.45F;
 
 }  // namespace
 
 // The sheet of the shade, shown from the top down to its edge, with its lower
-// corners rounded there. What it holds stays where it is.
+// corners rounded there: the translucent material, and over it what it holds,
+// which stays where it is.
 class Drawer final : public toolkit::View {
  public:
   void setEdge(float edge) {
@@ -37,6 +47,19 @@ class Drawer final : public toolkit::View {
     }
   }
   float edge() const { return edge_; }
+  // How much of the material is there, from 0 to 1.
+  void setMaterial(float material) {
+    if (material != material_) {
+      material_ = material;
+      invalidate();
+    }
+  }
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override {
+    SkPaint paint;
+    paint.setColor(appearance.color(toolkit::ColorRole::Material));
+    paint.setAlphaf(paint.getAlphaf() * material_);
+    canvas.drawRect(SkRect::MakeLTRB(0, -kCorner, size().width(), edge_), paint);
+  }
   bool clipsChildren() const override { return true; }
   void clip(SkCanvas& canvas) const override {
     canvas.clipRRect(
@@ -50,13 +73,15 @@ class Drawer final : public toolkit::View {
 
  private:
   float edge_ = 0;
+  float material_ = 0;
 };
 
 Shade::Shade(std::unique_ptr<QuickSettings> controls,
              std::unique_ptr<NotificationPanel> notifications) {
   drawer_ = &emplace<Drawer>();
+  // The drawer paints the material, so that it fades apart from the content.
   sheet_ = &drawer_->emplace<toolkit::Panel>(
-      toolkit::ColorRole::Surface, kCorner,
+      std::nullopt, kCorner,
       toolkit::Insets{kSideInset, kCorner + StatusBar::kHeight, kSideInset, kSideInset});
   pages_ = &sheet_->emplace<toolkit::View>();
   controls_ = &pages_->add(std::move(controls));
@@ -81,7 +106,11 @@ void Shade::setDate(const std::string& date) {
   notifications_->setDate(date);
 }
 
-float Shade::backdrop() const { return std::clamp(progress_.value(), 0.0F, 1.0F); }
+float Shade::backdrop() const { return graphics::pulledBackdrop(progress_.value()); }
+void Shade::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
+  toolkit::paintBackdrop(canvas, localBounds(), appearance, backdrop(), graphics::kShadeBlurSigma,
+                         blursBelow_);
+}
 
 void Shade::show(Panel panel, bool animated) {
   appear();
@@ -98,7 +127,7 @@ void Shade::choose(Panel panel, bool animated) {
   panel_ = panel;
   // From how much of the new one still shows, so that turning back continues.
   turned_.set(1 - turned_.value());
-  if (animated && backdrop() > 0) {
+  if (animated && progress_.value() > 0) {
     turned_.to(1, appearance().motion.fade);
     animate();
   } else {
@@ -112,6 +141,7 @@ void Shade::settle(bool open, bool animated, float velocity) {
   const bool was = this->open();
   // Whatever a finger pulled, the shade now goes where it is told.
   pulled_.reset();
+  caught_.reset();
   drag_.reset();
   if (open) {
     appear();
@@ -141,6 +171,7 @@ void Shade::settle(bool open, bool animated, float velocity) {
 }
 
 void Shade::beginPull(Panel panel) {
+  caught_.reset();
   appear();
   choose(panel, true);
   pullStart_ = progress_.value();
@@ -167,7 +198,8 @@ void Shade::endPull(float velocity) {
   const bool open = velocity > kFling    ? true
                     : velocity < -kFling ? false
                                          : progress_.value() > 0.5F;
-  settle(open, true, velocity / travel());
+  // Released before it ever had a size, there is no scale for the velocity.
+  settle(open, true, size().isEmpty() ? 0 : velocity / travel());
 }
 
 void Shade::appear() {
@@ -206,13 +238,16 @@ bool Shade::onFrame(toolkit::Time now) {
 }
 
 void Shade::apply() {
-  const float shown = backdrop();
-  drawer_->setEdge(shown * travel());
-  // The content follows the edge a little way, so that it moves as it does.
-  sheet_->setOffset({0, -(1 - shown) * kParallax});
+  const float open = std::clamp(progress_.value(), 0.0F, 1.0F);
+  drawer_->setEdge(open * travel());
+  drawer_->setMaterial(std::min(open / kMaterialShare, 1.0F));
+  // The content follows the edge a little way, so that it moves as it does, and
+  // comes in once there is room for it.
+  sheet_->setOffset({0, -(1 - open) * kParallax});
+  pages_->setOpacity((open - kContentFrom) / (kContentTo - kContentFrom));
   if (status_) {
     // It stays where it is, as the display's own status bar.
-    status_->setOpacity(std::min(shown * 4, 1.0F));
+    status_->setOpacity(std::min(open * 4, 1.0F));
   }
   const float turned = std::clamp(turned_.value(), 0.0F, 1.0F);
   const bool controls = panel_ == Panel::Controls;
@@ -232,7 +267,28 @@ void Shade::follow(const toolkit::TouchEvent& event) {
   if (drag_.state() != toolkit::DragRecognizer::State::Dragging) {
     drag_.reset();
     drag_.handle(event);
+    downAt_ = event.position.y();
   }
+}
+bool Shade::catchMoving() {
+  if (!progress_.running()) {
+    return caught_.has_value();
+  }
+  caught_ = open();
+  progress_.set(std::clamp(progress_.value(), 0.0F, 1.0F));
+  apply();
+  return true;
+}
+void Shade::release(const toolkit::TouchEvent& event) {
+  if (!caught_ ||
+      (event.phase != toolkit::TouchPhase::Up && event.phase != toolkit::TouchPhase::Cancel)) {
+    return;
+  }
+  const bool opening = *std::exchange(caught_, std::nullopt);
+  settle(opening, true, 0);
+}
+bool Shade::listAtEnd() const {
+  return panel_ == Panel::Controls ? controls_->listAtEnd() : notifications_->listAtEnd();
 }
 
 toolkit::EventResult Shade::handle(const toolkit::TouchEvent& event) {
@@ -243,6 +299,7 @@ toolkit::EventResult Shade::handle(const toolkit::TouchEvent& event) {
   }
   // A drag on the drawer's empty parts or below it moves the shade.
   if (event.phase == toolkit::TouchPhase::Down) {
+    catchMoving();
     follow(event);
     return toolkit::EventResult::Handled;
   }
@@ -262,20 +319,29 @@ toolkit::EventResult Shade::handle(const toolkit::TouchEvent& event) {
     endPull(drag_.velocity());
   } else if (event.phase == toolkit::TouchPhase::Cancel && pulled_) {
     endPull(0);
+  } else {
+    release(event);
   }
   return toolkit::EventResult::Handled;
 }
 
 bool Shade::intercept(const toolkit::TouchEvent& event) {
   if (event.phase == toolkit::TouchPhase::Down) {
+    // A finger on a moving shade holds it, whatever it lands on.
+    const bool caught = catchMoving();
     follow(event);
+    return caught;
+  }
+  if (!drag_.follows(event.id)) {
     return false;
   }
-  // Drags that start on what does not scroll move the shade; the rest scroll.
+  // Drags that start on what does not scroll move the shade, as do drags upwards
+  // on a list that is at its end; the rest scroll.
   const float limit = panel_ == Panel::Controls
                           ? controls_->dragLimit() + controls_->originInSurface().y()
                           : notifications_->dragLimit() + notifications_->originInSurface().y();
-  if (!drag_.follows(event.id) || event.position.y() > limit - originInSurface().y()) {
+  const bool onList = downAt_ > limit - originInSurface().y();
+  if (onList && !(event.position.y() < downAt_ && listAtEnd())) {
     return false;
   }
   if (drag_.handle(event) != toolkit::DragRecognizer::State::Dragging) {
@@ -285,7 +351,6 @@ bool Shade::intercept(const toolkit::TouchEvent& event) {
   pull(drag_.translation());
   return true;
 }
-
 void Shade::layoutChildren(const toolkit::Appearance& appearance) {
   // The drawer spans the display's width and hangs from its top edge.
   const float width = size().width();

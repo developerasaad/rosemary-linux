@@ -27,6 +27,8 @@ class NotificationPanel final : public toolkit::View {
   // Drags that start above this, in the panel, move the shade; below, they
   // scroll the list.
   float dragLimit() const;
+  // Whether the list can scroll no further down.
+  bool listAtEnd() const;
 
  protected:
   void layoutChildren(const toolkit::Appearance& appearance) override;

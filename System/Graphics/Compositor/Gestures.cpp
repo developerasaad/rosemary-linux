@@ -39,6 +39,12 @@ void NavigationGesture::sample(SkPoint point, std::chrono::milliseconds time) {
     direction_ = std::abs(moved.y()) <= std::abs(moved.x()) * kSidewaysRatio ? Direction::Sideways
                                                                              : Direction::Up;
   }
+  // A thumb's arc may set out sideways: once it is clearly upwards, it is a
+  // swipe up after all.
+  if (direction_ == Direction::Sideways && travel().y() >= kHomeTravel &&
+      travel().y() > std::abs(travel().x())) {
+    direction_ = Direction::Up;
+  }
 }
 
 bool NavigationGesture::mayHold() const {

@@ -118,5 +118,31 @@ TEST_F(DialogTest, LeavesWhenDismissedBeforeItsFirstFrame) {
   EXPECT_TRUE(shown.children().empty());
 }
 
+TEST_F(DialogTest, GrowsOutOfItsControlWithItsContentAndGivesItBack) {
+  Overlay& root = show(std::make_unique<Overlay>());
+  View& control = root.emplace<View>();
+  control.setAlign(Align::Start, Align::Start);
+  control.setPreferredSize({120, 60});
+  Dialogs& shown = root.emplace<Dialogs>();
+  scene->resize({kWidth, kHeight});
+  shown.show({.title = "Wi-Fi", .accept = "Settings", .origin = [&control] {
+                return std::optional<DialogOrigin>({.view = &control, .radius = 12});
+              }});
+  // The control is shown by the dialog instead of in its place.
+  EXPECT_TRUE(control.ghosted());
+  settle(4);
+  const View& clip = *shown.children().front()->children().front();
+  const View& content = *clip.children().front();
+  EXPECT_LT(content.scale(), 1);
+  EXPECT_GT(content.scale(), 120.0F / 420);
+  settle();
+  EXPECT_NEAR(content.scale(), 1, 0.001);
+  EXPECT_NEAR(content.offset().x(), 0, 0.5);
+  EXPECT_NEAR(content.offset().y(), 0, 0.5);
+  shown.reject();
+  settle();
+  EXPECT_FALSE(control.ghosted());
+}
+
 }  // namespace
 }  // namespace veyrune::toolkit

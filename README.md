@@ -66,6 +66,11 @@ The interface, as on Android:
   computer keyboard, whose modifiers apply to the next key or, tapped twice,
   stay. The chevron below it puts it away. Terminal has no keys of its own:
   Ctrl+Shift+C copies a selection and Ctrl+Shift+V pastes.
+- Light or dark is one setting of the device, for the login screen, the lock
+  screen, every session and Veyrune's applications. The user at the display
+  changes it, from quick settings or Settings; the other choices, such as the
+  wallpaper, are each account's own. `veyrune-theme`, run by systemd for each
+  change, is the only writer of `/var/lib/veyrune/theme`.
 - A swipe up on the lock screen moves it away with the finger, over the
   password field and its keyboard; the Enter key signs in.
 - Settings and Terminal are first-party applications in `Applications/`, each a

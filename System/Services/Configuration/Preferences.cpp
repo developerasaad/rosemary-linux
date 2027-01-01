@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Services/Configuration/Preferences.h"
 
+#include <fcntl.h>
 #include <gio/gio.h>
 #include <glib.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 
 #include <algorithm>
 #include <system_error>
 
 #include "Foundation/Gio.h"
 #include "Foundation/Handle.h"
+#include "Foundation/UniqueFd.h"
 
 namespace veyrune::services {
 namespace {
@@ -67,7 +71,6 @@ PreferenceState Preferences::read() const {
   if (!g_key_file_load_from_file(keys.get(), file_.c_str(), G_KEY_FILE_NONE, nullptr)) {
     return state;
   }
-  readBool(keys.get(), "dark", state.dark);
   readInt(keys.get(), "wallpaper", state.wallpaper, 0, 3);
   readInt(keys.get(), "lock-seconds", state.lockSeconds, 15, 3600);
   readBool(keys.get(), "hour24", state.hour24);
@@ -90,25 +93,37 @@ std::filesystem::path Preferences::userFile() {
   return std::filesystem::path(g_get_user_config_dir()) / "veyrune" / "preferences.ini";
 }
 
-void Preferences::set(const PreferenceState& state) {
-  if (state == state_) {
-    return;
-  }
-  state_ = state;
-  const KeyFile keys(g_key_file_new());
-  g_key_file_set_boolean(keys.get(), kGroup, "dark", state_.dark);
-  g_key_file_set_integer(keys.get(), kGroup, "wallpaper", state_.wallpaper);
-  g_key_file_set_integer(keys.get(), kGroup, "lock-seconds", state_.lockSeconds);
-  g_key_file_set_boolean(keys.get(), kGroup, "hour24", state_.hour24);
-  g_key_file_set_boolean(keys.get(), kGroup, "lock-notifications", state_.lockNotifications);
+void Preferences::update(const std::function<void(PreferenceState&)>& change) {
   std::error_code ignored;
   std::filesystem::create_directories(file_.parent_path(), ignored);
+  // Held from reading to writing, so that two processes cannot both start from
+  // what was there before.
+  const std::string lockFile = file_.string() + ".lock";
+  const foundation::UniqueFd lock(
+      open(lockFile.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR));
+  if (lock && flock(lock.get(), LOCK_EX) != 0) {
+    g_warning("preferences: cannot lock: %s", g_strerror(errno));
+  }
+  PreferenceState next = read();
+  change(next);
+
+  const KeyFile keys(g_key_file_new());
+  g_key_file_load_from_file(keys.get(), file_.c_str(), G_KEY_FILE_KEEP_COMMENTS, nullptr);
+  // The theme was here before it became the device's.
+  g_key_file_remove_key(keys.get(), kGroup, "dark", nullptr);
+  g_key_file_set_integer(keys.get(), kGroup, "wallpaper", next.wallpaper);
+  g_key_file_set_integer(keys.get(), kGroup, "lock-seconds", next.lockSeconds);
+  g_key_file_set_boolean(keys.get(), kGroup, "hour24", next.hour24);
+  g_key_file_set_boolean(keys.get(), kGroup, "lock-notifications", next.lockNotifications);
   GError* error = nullptr;
   if (!g_key_file_save_to_file(keys.get(), file_.c_str(), &error)) {
     g_warning("preferences: %s", error->message);
     g_error_free(error);
   }
-  changed_.emit();
+  if (next != state_) {
+    state_ = next;
+    changed_.emit();
+  }
 }
 
 }  // namespace veyrune::services

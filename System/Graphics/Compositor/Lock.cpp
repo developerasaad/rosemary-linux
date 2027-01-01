@@ -112,6 +112,9 @@ void Compositor::Impl::setLocked(bool value) {
     unlockTimer.reset();
     // Nothing private remains on the stage or in a transition.
     stage->clear();
+    homeHold.reset();
+    setOverview(0, 0);
+    backdropAsked = 0;
     backdropStrength = 0;
     backdrop->update(0, false);
     quickSwitch.reset();

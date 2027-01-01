@@ -188,7 +188,7 @@ void View::layoutChildren(const Appearance& appearance) {
 }
 
 void View::paintTree(SkCanvas& canvas, const Appearance& appearance) const {
-  if (!visible_ || opacity_ <= 0 || bounds_.isEmpty()) {
+  if (!visible_ || opacity_ <= 0 || bounds_.isEmpty() || ghosted()) {
     return;
   }
   const int saved = canvas.save();
@@ -207,12 +207,24 @@ void View::paintTree(SkCanvas& canvas, const Appearance& appearance) const {
     if (opacity_ < 1) {
       canvas.saveLayerAlphaf(nullptr, opacity_);
     }
-    paint(canvas, appearance);
-    for (const auto& child : children_) {
-      child->paintTree(canvas, appearance);
-    }
+    paintContents(canvas, appearance);
   }
   canvas.restoreToCount(saved);
+}
+void View::paintContents(SkCanvas& canvas, const Appearance& appearance) const {
+  paint(canvas, appearance);
+  for (const auto& child : children_) {
+    child->paintTree(canvas, appearance);
+  }
+}
+std::shared_ptr<const void> View::ghost() {
+  std::shared_ptr<const void> held = ghost_.lock();
+  if (!held) {
+    held = std::make_shared<char>();
+    ghost_ = held;
+    invalidate();
+  }
+  return held;
 }
 
 void View::clip(SkCanvas& canvas) const { canvas.clipRect(localBounds()); }

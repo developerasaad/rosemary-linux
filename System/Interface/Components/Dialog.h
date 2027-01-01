@@ -22,7 +22,6 @@
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 #include "include/core/SkColor.h"
-#include "include/core/SkRect.h"
 
 namespace veyrune::toolkit {
 
@@ -32,9 +31,10 @@ struct DialogField {
   std::string initial = {};
 };
 
-// The control that a dialog grows out of, as it is now.
+// The control that a dialog grows out of, as it is now. The view is used only
+// within the call that it came from.
 struct DialogOrigin {
-  SkRect bounds = SkRect::MakeEmpty();  // in surface coordinates
+  View* view = nullptr;
   float radius = 0;
   SkColor color = SK_ColorTRANSPARENT;
 };
@@ -82,9 +82,9 @@ class Dialogs final : public View {
   bool shown() const { return open_; }
   // How far the backdrop is dimmed and blurred, from 0 to 1.
   float backdrop() const;
-  // Whether the backdrop, the blur and dimming of what lies below, is drawn
-  // here; otherwise whoever holds the dialogs draws one for all it holds.
-  void setDrawsBackdrop(bool draws) { drawsBackdrop_ = draws; }
+  // Whether the surface holds something below the dialogs, which their backdrop
+  // then blurs; asked as it is painted. Without it, it always does.
+  void setBlursBelow(std::function<bool()> below) { blursBelow_ = std::move(below); }
   // Room at the top and bottom that the card keeps clear of, such as a status
   // bar's or a keyboard's.
   void setTopInset(float inset);
@@ -119,7 +119,7 @@ class Dialogs final : public View {
   Animator dim_{0, 0.002F};
   TapRecognizer tap_;
   bool open_ = false;
-  bool drawsBackdrop_ = true;
+  std::function<bool()> blursBelow_;
   float topInset_ = 0;
   float bottomInset_ = 0;
   std::uint64_t id_ = 0;

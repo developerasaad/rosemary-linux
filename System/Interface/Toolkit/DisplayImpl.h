@@ -110,6 +110,7 @@ struct Surface::Impl final : SceneOutput {
   bool dirty = true;
   bool frameRequested = false;
   bool drawn = false;
+  bool held = false;  // nothing new is shown
   foundation::Source drawTimer;
 
   std::optional<TextInputState> textState;

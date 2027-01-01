@@ -33,6 +33,10 @@ class Scene final : private ViewHost {
   View* focused() const override { return focus_; }
   void focus(View* view) override;
   void setOutput(SceneOutput* output) { output_ = output; }
+  // Lays out what asked to be laid out anew, as frames and painting do; for a
+  // change to be made ready before it is shown.
+  void layout();
+
   // What the surface calls.
   void resize(SkISize size);
   void frame(Time now);
@@ -59,7 +63,6 @@ class Scene final : private ViewHost {
   foundation::Source after(std::chrono::milliseconds delay,
                            std::function<void()> callback) override;
 
-  void layout();
   void sendTextInput();
   Touch* find(int id);
   void down(const TouchEvent& event);

@@ -39,6 +39,8 @@ constexpr auto kMessageTime = 4s;
 constexpr auto kUnlockDeadline = 1s;
 // Icons of home load one after another: what changed is sent together.
 constexpr auto kApplicationsDelay = 50ms;
+// A new theme shows by then, whether or not all of its images are decoded.
+constexpr auto kThemeDeadline = 200ms;
 constexpr double kVolumeStep = 0.05;
 constexpr int kNavigationHeight = NavigationBar::kHeight;
 
@@ -117,7 +119,9 @@ Presentation::Presentation(foundation::MainLoop& loop, toolkit::Display& display
   statusHeight_ =
       static_cast<float>(graphics::statusBarHeight(static_cast<int>(StatusBar::kHeight), opening_));
   preferences_.watch();
-  appearance_ = appearanceFor(preferences_.state().dark);
+  theme_.watch();
+  // Read before the first surface, so that the first frame has the theme.
+  appearance_ = appearanceFor(theme_.dark());
 }
 
 Presentation::~Presentation() {
@@ -154,6 +158,7 @@ foundation::Result<void> Presentation::initialize() {
               .notifications = notifications_,
               .system = system_,
               .preferences = preferences_,
+              .theme = theme_,
               .password = password_,
               .dialogs = overlay->dialogs(),
               .images = *images_,
@@ -174,6 +179,8 @@ foundation::Result<void> Presentation::initialize() {
   connectLink();
   clock_ = std::make_unique<Clock>(loop_, [this](const std::tm& time) { tell(time); });
   applyPreferences();
+  // The splash behind an opening application.
+  link_.setTheme(appearance_.color(toolkit::ColorRole::Background));
   return {};
 }
 
@@ -197,6 +204,11 @@ foundation::Result<void> Presentation::createSurfaces() {
   recents_->setEmpty(true);
   screenRoot_->setRecents(std::move(recents));
   screenRoot_->setOnResized([this](SkISize size) {
+    // The overlay covers the same display: laid out before it is first pulled,
+    // so that the shade knows how far it travels from the first touch.
+    if (overlay_ && !overlay_->mapped()) {
+      overlay_->scene().resize(size);
+    }
     link_.setRecentsArea(
         Recents::cardArea(size, statusHeight_, static_cast<float>(kNavigationHeight)));
   });
@@ -402,11 +414,13 @@ void Presentation::connectLink() {
            [this](toolkit::BarTone top, toolkit::BarTone bottom) {
              session_.status->setTone(top);
              navigationBar_->setTone(bottom);
-           }});
+           },
+       .overview = [this](float hint, float shown) { screenRoot_->setOverview(hint, shown); }});
 }
 
 void Presentation::connectServices() {
   subscriptions_.push_back(preferences_.changed().connect([this] { applyPreferences(); }));
+  subscriptions_.push_back(theme_.changed().connect([this] { applyTheme(); }));
   subscriptions_.push_back(notifications_.changed().connect([this] {
     refreshBanner();
     refreshLockNotifications();
@@ -473,7 +487,6 @@ void Presentation::setFront(Front front) {
     keyboardPanel_->keyboard().reset();
   }
   front_ = front;
-  screenRoot_->showRecents(front == Front::Recents);
   if (front != Front::Home) {
     screen_->scene().focus(nullptr);
     session_.root->banner().hide();
@@ -810,7 +823,8 @@ void Presentation::showPowerMenu() {
         break;
     }
   };
-  panels.root->shade()->close(false);
+  // Its backdrop goes as the menu's comes.
+  panels.root->shade()->close();
   panels.root->power().show(
       {.content = [available, chosen] { return std::make_unique<PowerMenu>(available, chosen); },
        .reject = {},
@@ -911,7 +925,7 @@ void Presentation::refreshBanner() {
 void Presentation::loadBannerIcon() {
   if (banner_) {
     images_->application(
-        bannerIcon_, bannerAppIcon_, Banner::kIconSize, preferences_.state().dark,
+        bannerIcon_, bannerAppIcon_, Banner::kIconSize, appearance_.dark,
         [shown = banner_](sk_sp<SkImage> image) { shown->setIcon(std::move(image)); });
   }
 }
@@ -1082,27 +1096,43 @@ void Presentation::sendApplications() {
 
 void Presentation::applyPreferences() {
   const services::PreferenceState& state = preferences_.state();
-  const bool changed = appearance_.dark != state.dark;
-  appearance_ = appearanceFor(state.dark);
   screenRoot_->setWallpaper(state.wallpaper);
   if (lockRoot_) {
     lockRoot_->screen().setWallpaper(state.wallpaper);
     refreshLockNotifications();
   }
-  if (changed) {
-    for (toolkit::Surface* surface : surfaces()) {
-      if (surface) {
-        surface->scene().setAppearance(appearance_);
-      }
-    }
-    loadBannerIcon();
-  }
-  // The splash behind an opening application.
-  link_.setTheme(appearance_.color(toolkit::ColorRole::Background));
   const std::time_t now = std::time(nullptr);
   std::tm local{};
   if (localtime_r(&now, &local)) {
     tell(local);
+  }
+}
+
+void Presentation::applyTheme() {
+  if (theme_.dark() == appearance_.dark) {
+    return;
+  }
+  appearance_ = appearanceFor(theme_.dark());
+  for (toolkit::Surface* surface : surfaces()) {
+    if (surface) {
+      // What it shows stays until everything of the new theme is ready.
+      surface->hold(true);
+      surface->scene().setAppearance(appearance_);
+      surface->scene().layout();
+    }
+  }
+  loadBannerIcon();
+  link_.setTheme(appearance_.color(toolkit::ColorRole::Background));
+  themeTimer_ = loop_.after(kThemeDeadline, [this] { showTheme(); });
+  images_->whenSettled([this] { showTheme(); });
+}
+
+void Presentation::showTheme() {
+  themeTimer_.reset();
+  for (toolkit::Surface* surface : surfaces()) {
+    if (surface) {
+      surface->hold(false);
+    }
   }
 }
 
@@ -1142,6 +1172,12 @@ void Presentation::control(const std::string& line) {
       OverlayRoot& root = *front().root;
       root.shade()->setLocked(locked_);
       root.shade()->show(Shade::Panel::Notifications);
+      updateOverlay();
+    } else if (name == "dialog") {
+      // Over whatever is in front, as a system question comes.
+      front().root->dialogs().show({.title = "Allow this?",
+                                    .message = "What lies below stays in view, softened.",
+                                    .accept = "Allow"});
       updateOverlay();
     } else if (name == "power") {
       showPowerMenu();

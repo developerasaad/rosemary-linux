@@ -16,6 +16,7 @@ namespace {
 // icons.
 constexpr float kActions = 72;
 constexpr float kIcons = 56;
+constexpr float kActionRise = 24;
 
 }  // namespace
 
@@ -27,6 +28,11 @@ Recents::Recents(float bottomInset, std::function<void()> clearAll) : bottomInse
   clear_->setOnClick(std::move(clearAll));
 }
 
+void Recents::setProgress(float shown) {
+  setOpacity(shown);
+  // The action rises into its place.
+  clear_->setOffset({0, (1 - shown) * kActionRise});
+}
 void Recents::setEmpty(bool empty) {
   empty_->setVisible(empty);
   clear_->setVisible(!empty);

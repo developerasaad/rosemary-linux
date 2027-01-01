@@ -41,6 +41,8 @@ class QuickSettings final : public toolkit::View {
   // Drags that start above this, in the panel, move the shade; below, they
   // scroll the controls.
   float dragLimit() const;
+  // Whether the controls can scroll no further down.
+  bool listAtEnd() const;
 
   // Its images are tinted for the appearance, whatever refreshed first.
   void appearanceChanged() override { refresh(); }

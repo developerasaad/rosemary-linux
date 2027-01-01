@@ -15,6 +15,7 @@ enum class ColorRole {
   Background,     // behind everything
   Surface,        // panels and lists
   SurfaceRaised,  // controls on a panel
+  Material,       // a panel over a blurred backdrop, which shows through it
   TextPrimary,
   TextSecondary,
   Accent,  // the one accent colour
@@ -30,6 +31,7 @@ struct Palette {
   SkColor background;
   SkColor surface;
   SkColor surfaceRaised;
+  SkColor material;
   SkColor textPrimary;
   SkColor textSecondary;
   SkColor accent;

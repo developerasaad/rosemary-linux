@@ -32,6 +32,11 @@ const Curve kSettleSpring = Curve::spring(0.3F, 1.0F);
 constexpr float kCardRadius = 24;
 constexpr float kSwitchGap = 16;
 constexpr float kHoldShrink = 0.25F;
+// How the cards held from home follow the finger, and how far to the side they
+// come from.
+constexpr float kHeldFollow = 0.25F;
+constexpr float kHeldEntry = 0.5F;
+const Curve kFollowSpring = Curve::spring(0.15F, 1.0F);
 // A faster release than this moves a window no faster, in logical pixels a
 // second, so that it does not overshoot off the display.
 constexpr float kLargestRelease = 2500;
@@ -139,6 +144,12 @@ void Compositor::Impl::setFront(Front value) {
   }
   front = value;
   recentsTouch.reset();
+  // From recents to a window, recents stays behind it until it has arrived.
+  if (value != Front::Application) {
+    animateOverview(0, value == Front::Recents ? 1.0F : 0.0F);
+  } else if (from != Front::Recents) {
+    animateOverview(0, 0);
+  }
   if (value != Front::Recents) {
     // Cards leave with recents. The window coming to the front, or going home
     // from it, has a transition of its own.
@@ -283,8 +294,12 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
     const Curve curve = Curve::emphasized(from == Front::Recents ? kResumeSeconds : kLaunchSeconds);
     stage->animate(id, fullPose(), curve, [this, id] {
       stage->remove(id);
+      // Covered now.
+      setOverview(0, 0);
       updateVisibility();
     });
+  } else {
+    setOverview(0, 0);
   }
   windowsChanged();
 }
@@ -494,18 +509,26 @@ void Compositor::Impl::showHeldCards() {
     return;
   }
   recentsScroll = 0;
+  const bool home = front == Front::Home;
   const std::vector<Toplevel*> windows = cardWindows();
   for (std::size_t i = 0; i < windows.size(); ++i) {
-    if (windows[i]->id == active) {
+    if (!home && windows[i]->id == active) {
       continue;
     }
     Pose card = cardPose(static_cast<int>(i));
-    card.chip = 0;
+    // Over an application they stand behind its window, without their icons.
+    card.chip = home ? 1.0F : 0.0F;
     if (!stage->has(windows[i]->id)) {
       Pose start = card;
       start.alpha = 0;
+      if (home) {
+        // Recents lies to the left of home: the cards come from there.
+        start.rect.offset(-kHeldEntry * static_cast<float>(logicalSize().width()), 0);
+        start.chip = 0;
+      }
       stage->set(windows[i]->id, windows[i]->appId(), start);
     }
+    stage->unlinkIcon(windows[i]->id);
     stage->animate(windows[i]->id, card, Curve::spring(0.3F, 1.0F));
     heldCards.push_back(windows[i]->id);
   }
@@ -513,19 +536,103 @@ void Compositor::Impl::showHeldCards() {
 
 void Compositor::Impl::hideHeldCards() {
   for (const std::uint64_t id : std::exchange(heldCards, {})) {
-    stage->fade(id, Curve::timed(0.15F), [this, id] {
+    const auto gone = [this, id] {
       stage->remove(id);
       updateVisibility();
-    });
+    };
+    const std::optional<Pose> now = stage->pose(id);
+    if (front == Front::Home && now) {
+      // Back to where recents lies.
+      Pose away = *now;
+      away.rect.offset(-kHeldEntry * static_cast<float>(logicalSize().width()), 0);
+      away.alpha = 0;
+      away.chip = 0;
+      stage->animate(id, away, kSettleSpring, gone);
+    } else {
+      stage->fade(id, Curve::timed(0.15F), gone);
+    }
+  }
+}
+
+float Compositor::Impl::cardDistance() const {
+  const float card = recentsLayout().cardAt(0, 0).bottom();
+  return std::max(windowRect().bottom() - card, 1.0F);
+}
+
+// Home shrinks as the finger rises. Held there, recents comes over it with the
+// cards, which follow the finger a little; moving off again takes it all back.
+void Compositor::Impl::followFromHome() {
+  if (navigation.direction() != NavigationGesture::Direction::Up) {
+    return;
+  }
+  const SkPoint travel = navigation.travel();
+  const float up = std::max(travel.y() - NavigationGesture::kSlop, 0.0F);
+  overview.hint.set(std::clamp(up / cardDistance(), 0.0F, 1.0F));
+  sendOverview();
+  if (!navigation.held()) {
+    if (homeHold) {
+      homeHold.reset();
+      hideHeldCards();
+      animateOverview(overview.hint.value(), 0);
+    }
+    return;
+  }
+  if (!homeHold) {
+    homeHold = travel;
+    showHeldCards();
+    animateOverview(overview.hint.value(), 1);
+    return;
+  }
+  const SkPoint by = {(travel.x() - homeHold->x()) * kHeldFollow,
+                      (homeHold->y() - travel.y()) * kHeldFollow};
+  const std::vector<Toplevel*> windows = cardWindows();
+  for (std::size_t i = 0; i < windows.size(); ++i) {
+    Pose card = cardPose(static_cast<int>(i));
+    card.rect.offset(by);
+    stage->animate(windows[i]->id, card, kFollowSpring);
+  }
+}
+
+void Compositor::Impl::animateOverview(float hint, float shown) {
+  if (overview.hint.target() != hint) {
+    overview.hint.to(hint, kSettleSpring);
+  }
+  if (overview.shown.target() != shown) {
+    overview.shown.to(shown, kSettleSpring);
+  }
+  if (overview.hint.running() || overview.shown.running()) {
+    scheduleFrame();
+  }
+}
+
+void Compositor::Impl::setOverview(float hint, float shown) {
+  overview.hint.set(hint);
+  overview.shown.set(shown);
+  sendOverview();
+}
+
+bool Compositor::Impl::advanceOverview(foundation::Time time) {
+  if (!overview.hint.running() && !overview.shown.running()) {
+    return false;
+  }
+  const bool hint = overview.hint.advance(time);
+  const bool shown = overview.shown.advance(time);
+  sendOverview();
+  return hint || shown;
+}
+
+void Compositor::Impl::sendOverview() {
+  const std::pair<float, float> now = {std::clamp(overview.hint.value(), 0.0F, 1.0F),
+                                       std::clamp(overview.shown.value(), 0.0F, 1.0F)};
+  if (now != overview.sent) {
+    overview.sent = now;
+    channel->sendOverview(now.first, now.second);
   }
 }
 
 void Compositor::Impl::followNavigation() {
   if (front == Front::Home) {
-    // Home has nothing to shrink: a hold opens recents at once.
-    if (navigation.held()) {
-      showRecents();
-    }
+    followFromHome();
     return;
   }
   if (front != Front::Application) {
@@ -543,12 +650,23 @@ void Compositor::Impl::followNavigation() {
   if (navigation.direction() != NavigationGesture::Direction::Up) {
     return;
   }
+  // The windows that a sideways start brought in beside it leave again.
+  if (std::exchange(switching, false)) {
+    for (const std::uint64_t id : stage->ids()) {
+      if (id != window->id && id != Stage::kSplash && id != Stage::kLeaving) {
+        stage->fade(id, Curve::timed(0.15F), [this, id] {
+          stage->remove(id);
+          updateVisibility();
+        });
+      }
+    }
+  }
   const Pose full = fullPose();
   const float scroll = std::exchange(recentsScroll, 0.0F);
   const Pose card = cardPose(0);
-  recentsScroll = scroll;
   // The window's bottom follows the finger down to where its card would be.
-  const float distance = std::max(full.rect.bottom() - card.rect.bottom(), 1.0F);
+  const float distance = cardDistance();
+  recentsScroll = scroll;
   const float up = std::max(travel.y() - NavigationGesture::kSlop, 0.0F);
   const float part = std::clamp(up / distance, 0.0F, 1.0F);
   if (!gesturePose) {
@@ -571,11 +689,14 @@ void Compositor::Impl::followNavigation() {
               .splash = base.splash * (1 - part)});
   // Under a finger it is the window again, not the icon.
   stage->unlinkIcon(window->id);
-  // The other cards show around it while the finger rests.
+  // The other cards show around it while the finger rests, and recents' screen
+  // takes home's place behind them.
   if (navigation.held()) {
     showHeldCards();
+    animateOverview(0, 1);
   } else {
     hideHeldCards();
+    animateOverview(0, 0);
   }
   stage->raise(window->id);
   updateVisibility();
@@ -594,6 +715,7 @@ void Compositor::Impl::followSwitch(float travel) {
     started.index = static_cast<int>(found - started.order.begin());
     quickSwitch = std::move(started);
   }
+  switching = true;
   const float width = static_cast<float>(logicalSize().width()) + kSwitchGap;
   const int count = static_cast<int>(quickSwitch->order.size());
   const auto place = [this, count](int index, float offset) {
@@ -673,8 +795,13 @@ void Compositor::Impl::commitSwitch() {
 void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
   using Outcome = NavigationGesture::Outcome;
   holdTimer.reset();
+  homeHold.reset();
+  switching = false;
   if (outcome != Outcome::Recents) {
     hideHeldCards();
+    if (front != Front::Recents) {
+      animateOverview(0, 0);
+    }
   }
   if (front == Front::Recents) {
     if (outcome == Outcome::Home) {

@@ -166,6 +166,15 @@ struct CompositorLink::Listener {
     }
   }
 
+  static void overview(void* data, veyrune_interface_v1*, wl_fixed_t hint, wl_fixed_t shown) {
+    const auto part = [](wl_fixed_t value) {
+      return std::clamp(static_cast<float>(wl_fixed_to_double(value)), 0.0F, 1.0F);
+    };
+    if (self(data)->events_.overview) {
+      self(data)->events_.overview(part(hint), part(shown));
+    }
+  }
+
   static const veyrune_interface_v1_listener kListener;
 };
 
@@ -188,6 +197,7 @@ const veyrune_interface_v1_listener CompositorLink::Listener::kListener = {
     .ready = ready,
     .tile_icon = tileIcon,
     .bar_tone = barTone,
+    .overview = overview,
 };
 
 CompositorLink::~CompositorLink() {
@@ -201,7 +211,7 @@ toolkit::Display::Binder CompositorLink::binder() {
                 std::uint32_t version) {
     if (interface == veyrune_interface_v1_interface.name && !link_) {
       link_ = static_cast<veyrune_interface_v1*>(
-          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 4U)));
+          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 5U)));
       veyrune_interface_v1_add_listener(link_, &Listener::kListener, this);
     }
   };

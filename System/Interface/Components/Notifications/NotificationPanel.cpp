@@ -52,6 +52,10 @@ float NotificationPanel::dragLimit() const {
   return scroll_->maxScrollOffset() > 0 ? scroll_->bounds().top() : size().height();
 }
 
+bool NotificationPanel::listAtEnd() const {
+  return scroll_->scrollOffset() >= scroll_->maxScrollOffset() - 0.5F;
+}
+
 void NotificationPanel::layoutChildren(const toolkit::Appearance& appearance) {
   column_->measure({size().width(), size().height()}, appearance);
   column_->arrange(localBounds(), appearance);

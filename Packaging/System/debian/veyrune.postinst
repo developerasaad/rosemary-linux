@@ -1,0 +1,47 @@
+#!/bin/sh
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The theme became a setting of the device. A system set up before keeps the
+# choice of its first user, which was in that user's preferences.
+set -e
+
+theme=/var/lib/veyrune/theme
+
+# The account that first-run setup made, or else the first regular one.
+first_user() {
+  user=$(head -n 1 /var/lib/veyrune/setup-complete 2>/dev/null || true)
+  if ! getent passwd "$user" >/dev/null 2>&1; then
+    user=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ {print $3, $1}' |
+      sort -n | awk 'NR == 1 {print $2}')
+  fi
+  echo "$user"
+}
+
+keep_theme() {
+  [ ! -e "$theme" ] || return 0
+  user=$(first_user)
+  [ -n "$user" ] || return 0
+  home=$(getent passwd "$user" | cut -d: -f6)
+  # Read as that user, so that nothing is read that the user could not read.
+  chosen=$(runuser -u "$user" -- sed -n 's/^dark=\(true\|false\)$/\1/p' \
+    "$home/.config/veyrune/preferences.ini" 2>/dev/null | head -n 1 || true)
+  case $chosen in
+    true) line=dark ;;
+    false) line=light ;;
+    *) return 0 ;;
+  esac
+  install -d -m 755 /var/lib/veyrune
+  echo "$line" >"$theme"
+  chmod 644 "$theme"
+}
+
+#DEBHELPER#
+
+if [ "$1" = configure ]; then
+  keep_theme
+  # Units are not restarted on an upgrade; a new socket still has to listen.
+  if [ -d /run/systemd/system ]; then
+    deb-systemd-invoke start veyrune-theme.socket || true
+  fi
+fi

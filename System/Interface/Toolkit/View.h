@@ -142,6 +142,14 @@ class View {
 
   // Paints this view and its children, in the parent's coordinates.
   void paintTree(SkCanvas& canvas, const Appearance& appearance) const;
+  // Paints them in the view's own coordinates, as they are, wherever else they
+  // are shown.
+  void paintContents(SkCanvas& canvas, const Appearance& appearance) const;
+  // While anything holds the result, the view keeps its place but is not painted
+  // there: something else shows it, as a dialog that grows out of it. Its owner
+  // redraws once it lets go.
+  [[nodiscard]] std::shared_ptr<const void> ghost();
+  bool ghosted() const { return !ghost_.expired(); }
   virtual void paint(SkCanvas&, const Appearance&) const {}
   virtual bool clipsChildren() const { return false; }
   // What a view that clips keeps of its painting; its bounds by default.
@@ -220,6 +228,7 @@ class View {
   bool enabled_ = true;
   bool animating_ = false;
   bool childAnimating_ = false;
+  std::weak_ptr<const void> ghost_;
 };
 
 }  // namespace veyrune::toolkit

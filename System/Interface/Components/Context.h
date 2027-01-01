@@ -16,6 +16,7 @@
 #include "Services/Authentication/Password.h"
 #include "Services/Configuration/Preferences.h"
 #include "Services/Configuration/SystemSettings.h"
+#include "Services/Configuration/Theme.h"
 #include "Services/Display/Display.h"
 #include "Services/Network/Bluetooth.h"
 #include "Services/Network/Network.h"
@@ -37,6 +38,7 @@ struct Context {
   services::Notifications& notifications;
   services::SystemSettings& system;
   services::Preferences& preferences;
+  services::SystemTheme& theme;
   auth::PasswordChange& password;
   toolkit::Dialogs& dialogs;
   Images& images;

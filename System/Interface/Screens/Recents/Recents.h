@@ -20,6 +20,8 @@ class Recents final : public toolkit::View {
   Recents(float bottomInset, std::function<void()> clearAll);
 
   void setEmpty(bool empty);
+  // How much of recents shows, from 0 to 1, as the compositor brings it in.
+  void setProgress(float shown);
   // Where the cards go, on a screen of this size.
   static SkIRect cardArea(SkISize screen, float topInset, float bottomInset);
 

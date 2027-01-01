@@ -83,10 +83,8 @@ class DateTimeScreen final : public SettingsScreen {
          [this] { settings_.push(timezoneScreen()); });
     const services::PreferenceState preferences = context_.preferences.state();
     gap();
-    toggle("24-hour clock", preferences.hour24, [this, preferences](bool on) {
-      auto next = preferences;
-      next.hour24 = on;
-      context_.preferences.set(next);
+    toggle("24-hour clock", preferences.hour24, [this](bool on) {
+      context_.preferences.update([on](services::PreferenceState& next) { next.hour24 = on; });
     });
   }
 };

@@ -487,10 +487,11 @@ void Compositor::Impl::renderFrame() {
       layer->content().frame(time);
     }
   }
+  const bool overviewing = advanceOverview(time);
   // After the transitions advanced, as the blur shows them.
   backdrop->update(backdropStrength, overlayShown());
   bool painted = false;
-  bool animating = false;
+  bool animating = overviewing;
   for (SceneLayer* layer : layers) {
     if (!layer->visible()) {
       continue;
@@ -552,11 +553,14 @@ void Compositor::Impl::interfaceBound() {
   channel->sendFront(static_cast<std::uint32_t>(front));
   announced.clear();
   windowsChanged();
+  backdropAsked = 0;
   backdropStrength = 0;
   iconsAcknowledged = 0;
   channel->sendReady();
   // After ready, as the interface has its home screen only then.
   stage->announceIcons();
+  overview.sent = {0, 0};
+  sendOverview();
   barTones = {0, 0};
   updateBarTones();
 }
@@ -606,12 +610,7 @@ void Compositor::Impl::setLabel(const std::string& appId, wlr_buffer* label) {
 
 void Compositor::Impl::setSplashColor(std::uint32_t argb) { stage->setSplashColor(argb); }
 
-void Compositor::Impl::setBackdrop(float strength) {
-  if (strength != backdropStrength) {
-    backdropStrength = locked ? 0 : strength;
-    scheduleFrame();
-  }
-}
+void Compositor::Impl::setBackdrop(float strength) { backdropAsked = strength; }
 
 void Compositor::Impl::dismissKeyboard() {
   if (inputMethod) {
@@ -827,7 +826,9 @@ void Compositor::control(const std::string& line) {
   std::string command;
   words >> command;
   constexpr int kFinger = 9;
-  if (command == "tap" || command == "swipe" || command == "hold") {
+  if (command == "lift") {
+    server.touchUp(kFinger, static_cast<std::uint32_t>(now().count()), false);
+  } else if (command == "tap" || command == "swipe" || command == "hold" || command == "drag") {
     // As a finger's: it counts against the idle time, and a dark display takes none.
     if (!server.delegate_.userInput()) {
       return;
@@ -851,6 +852,11 @@ void Compositor::control(const std::string& line) {
       const double part = static_cast<double>(step) / kSteps;
       server.touchMotion(kFinger, x + (endX - x) * part, y + (endY - y) * part,
                          start + static_cast<std::uint32_t>(16 * step));
+    }
+    if (command == "drag") {
+      // The finger stays down until "lift".
+      server.scheduleHold();
+      return;
     }
     if (command == "hold") {
       // The finger rests, then lifts.

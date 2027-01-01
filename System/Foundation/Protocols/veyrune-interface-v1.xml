@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="4">
+  <interface name="veyrune_interface_v1" version="5">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -139,6 +139,18 @@ SPDX-License-Identifier: BSD-3-Clause
       <arg name="top" type="uint" enum="tone"/>
       <arg name="bottom" type="uint" enum="tone"/>
     </event>
+    <event name="overview" since="5">
+      <description summary="how far home has gone towards recents">
+        Sent with each frame of a swipe up from the navigation area and of the
+        transitions that follow it, so that home and the recents screen move in
+        step with the windows that the compositor draws.
+      </description>
+      <arg name="hint" type="fixed"
+           summary="how far a swipe up from home has come, from 0 to 1"/>
+      <arg name="shown" type="fixed"
+           summary="how much of the recents screen shows, from 0, home, to 1"/>
+    </event>
+
     <request name="activate">
       <description summary="bring a window to the front"/>
       <arg name="id" type="uint"/>
@@ -246,9 +258,11 @@ SPDX-License-Identifier: BSD-3-Clause
     </request>
     <request name="set_backdrop" since="3">
       <description summary="how far to blur what lies behind the overlay">
-        From 0, sharp, to 1, fully blurred: the compositor blurs what it shows
-        below the interface's overlay surface. It applies while that surface is
-        mapped.
+        From 0, sharp, to 1, the blur of the strongest backdrop material: the
+        compositor blurs what it shows below the interface's overlay surface.
+        Takes effect with the next buffer committed to the surface in the
+        "overlay" namespace, so that the overlay and the blur behind it change in
+        one frame. It applies while that surface is mapped.
       </description>
       <arg name="strength" type="fixed"/>
     </request>

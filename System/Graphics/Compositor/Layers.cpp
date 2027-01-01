@@ -22,6 +22,8 @@ constexpr std::string_view kNavigation = "navigation";
 constexpr std::string_view kKeyboard = "keyboard";
 // Home and recents.
 constexpr std::string_view kScreen = "screen";
+// The system's overlay, behind which the compositor blurs.
+constexpr std::string_view kOverlay = "overlay";
 
 }  // namespace
 
@@ -71,10 +73,15 @@ void Compositor::Impl::addLayerSurface(wlr_layer_surface_v1* handle) {
   }
   surface->commit.connect(handle->surface->events.commit, [this, surface, treeOf](void*) {
     wlr_layer_surface_v1* state = surface->handle;
+    const bool drawn = (state->surface->current.committed & WLR_SURFACE_STATE_BUFFER) != 0;
     // Home's new buffer shows the icons, in the frame that stops drawing them here.
-    if (iconsAcknowledged != 0 && state->namespace_ == kScreen &&
-        (state->surface->current.committed & WLR_SURFACE_STATE_BUFFER) != 0) {
+    if (drawn && iconsAcknowledged != 0 && state->namespace_ == kScreen) {
       stage->handedOver(std::exchange(iconsAcknowledged, 0));
+    }
+    // The overlay's buffer and the blur behind it change in one frame.
+    if (drawn && state->namespace_ == kOverlay && backdropStrength != backdropAsked) {
+      backdropStrength = locked ? 0 : backdropAsked;
+      scheduleFrame();
     }
     if (state->current.committed & WLR_LAYER_SURFACE_V1_STATE_LAYER) {
       wlr_scene_node_reparent(&surface->scene->tree->node, treeOf(state->current.layer));
@@ -103,6 +110,11 @@ void Compositor::Impl::addLayerSurface(wlr_layer_surface_v1* handle) {
   surface->destroy.connect(handle->events.destroy, [this, surface](void*) {
     if (focusedLayer == surface) {
       focusedLayer = nullptr;
+    }
+    if (surface->handle->namespace_ == kOverlay) {
+      // The next overlay starts sharp and says with its first buffer.
+      backdropAsked = 0;
+      backdropStrength = 0;
     }
     std::erase_if(layerSurfaces, [surface](const auto& each) { return each.get() == surface; });
     arrangeLayers();

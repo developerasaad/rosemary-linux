@@ -120,6 +120,14 @@ tell open quick
 shot quick-settings
 tell open notifications
 shot notifications
+# A question over the shade, which it softens in turn.
+tell open dialog
+shot dialog-over-notifications
+tell open home
+# The shade half way down under a finger.
+tell drag 300 6 300 380
+shot quick-settings-half
+tell lift
 tell open power
 shot power-menu
 tell open home
@@ -159,6 +167,16 @@ front application
 tell swipe 196 862 196 300
 front home
 pgrep -u "$user" -x foot >/dev/null || fail "minimizing ended the application"
+# A swipe up held from home brings recents over it; shown while the finger is
+# still down, and in front once it lifts.
+tell drag 196 862 196 500
+shot home-to-recents-held
+tell lift
+front recents
+tell tap 196 430
+front application
+tell swipe 196 862 196 300
+front home
 # A swipe up held there opens recents, and a tap on the card restores it.
 tell hold 196 862 196 500
 front recents
@@ -173,7 +191,18 @@ sleep 2
 shot recents-empty
 kill "$client" 2>/dev/null || true
 tell open home
-
+# The light theme, as the device keeps it, on every surface at once.
+mkdir -p /var/lib/veyrune
+echo light >/var/lib/veyrune/theme
+sleep 2
+shot home-light
+tell open quick
+shot quick-settings-light
+tell open dialog
+shot dialog-light
+tell open home
+echo dark >/var/lib/veyrune/theme
+sleep 2
 tell open lock
 # Locking by the power key path also turns the display off; the same path turns
 # it on again.

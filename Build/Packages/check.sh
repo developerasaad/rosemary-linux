@@ -68,7 +68,8 @@ if [ "$name" = veyrune ]; then
     /usr/libexec/veyrune/veyrune-settings /usr/libexec/veyrune/veyrune-terminal \
     /usr/share/applications/org.veyrune.Settings.desktop /usr/share/applications/org.veyrune.Terminal.desktop \
     /usr/libexec/veyrune/veyrune-session /usr/libexec/veyrune/veyrune-greeter \
-    /usr/libexec/veyrune/veyrune-console \
+    /usr/libexec/veyrune/veyrune-console /usr/libexec/veyrune/veyrune-theme \
+    /usr/lib/systemd/system/veyrune-theme.socket /usr/lib/systemd/system/veyrune-theme@.service \
     /usr/lib/systemd/system/veyrune-setup.socket /etc/veyrune/greetd.toml /etc/pam.d/veyrune-lock; do
     [ -n "$(awk -v p=".$path" '$6 == p' <<<"$list")" ] || fail "$path is missing"
   done

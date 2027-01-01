@@ -166,7 +166,7 @@ InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* displ
       handler_(handler),
       command_(std::move(command)),
       testHooks_(testHooks) {
-  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 4, this, &bind);
+  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 5, this, &bind);
   wl_display_set_global_filter(display_, &filter, this);
   clientDestroy_.owner = this;
   clientDestroy_.listener.notify = [](wl_listener* listener, void*) {
@@ -398,6 +398,13 @@ void InterfaceChannel::sendBarTone(std::uint32_t top, std::uint32_t bottom) {
   }
 }
 
+void InterfaceChannel::sendOverview(float hint, float shown) {
+  if (resource_ &&
+      wl_resource_get_version(resource_) >= VEYRUNE_INTERFACE_V1_OVERVIEW_SINCE_VERSION) {
+    veyrune_interface_v1_send_overview(resource_, wl_fixed_from_double(static_cast<double>(hint)),
+                                       wl_fixed_from_double(static_cast<double>(shown)));
+  }
+}
 void InterfaceChannel::sendReady() {
   if (resource_) {
     veyrune_interface_v1_send_ready(resource_);

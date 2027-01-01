@@ -14,7 +14,7 @@
 #include "Applications/Terminal/TerminalView.h"
 #include "Foundation/MainLoop.h"
 #include "Interface/Toolkit/Window.h"
-#include "Services/Configuration/Preferences.h"
+#include "Services/Configuration/Theme.h"
 
 namespace {
 
@@ -39,8 +39,8 @@ int run() {
   }
 
   foundation::MainLoop loop;
-  services::Preferences preferences(services::Preferences::userFile());
-  preferences.watch();
+  services::SystemTheme theme;
+  theme.watch();
 
   std::unique_ptr<toolkit::Window> window;
   auto root = std::make_unique<apps::Root>(loop);
@@ -62,9 +62,8 @@ int run() {
       [&loop] { loop.quit(); }));
   view->setBackground(interface::TerminalView::kBackground);
 
-  auto opened =
-      toolkit::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
-                            {.appId = "org.veyrune.Terminal", .title = "Terminal"});
+  auto opened = toolkit::Window::open(loop, apps::appearanceFor(theme.dark()), std::move(root),
+                                      {.appId = "org.veyrune.Terminal", .title = "Terminal"});
   if (!opened) {
     g_critical("%s", opened.error().describe().c_str());
     return 1;
@@ -79,9 +78,8 @@ int run() {
                           .accepted = [&loop](const auto&) { loop.quit(); },
                           .key = "close"});
   });
-  const services::Subscription theme = preferences.changed().connect([&window, &preferences] {
-    window->scene().setAppearance(apps::appearanceFor(preferences.state().dark));
-  });
+  const services::Subscription themed = theme.changed().connect(
+      [&window, &theme] { window->scene().setAppearance(apps::appearanceFor(theme.dark())); });
   loop.run();
   shown = nullptr;
   return 0;

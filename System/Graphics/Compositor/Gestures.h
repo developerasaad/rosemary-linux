@@ -17,7 +17,8 @@
 namespace veyrune::graphics {
 
 // A swipe that starts in the navigation area: up for home, up and hold for
-// recents, sideways to switch between windows. As in Android, a hold is the
+// recents, sideways to switch between windows; one that sets out sideways and
+// turns clearly upwards is a swipe up. As in Android, a hold is the
 // finger slowing: sharply the first time, or coming nearly to rest. It ends only
 // when the finger moves off fast again.
 class NavigationGesture {

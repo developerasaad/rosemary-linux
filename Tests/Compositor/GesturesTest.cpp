@@ -87,6 +87,17 @@ TEST(Navigation, ASidewaysSwipeSwitchesWindows) {
   EXPECT_EQ(swipe({40, 0}, 800), Outcome::Stay);
 }
 
+TEST(Navigation, AnArcThatTurnsUpwardsGoesHome) {
+  NavigationGesture gesture;
+  gesture.begin({196, 860}, milliseconds(0), 392);
+  gesture.move({216, 858}, milliseconds(20));
+  EXPECT_EQ(gesture.direction(), NavigationGesture::Direction::Sideways);
+  gesture.move({226, 800}, milliseconds(60));
+  gesture.move({230, 700}, milliseconds(100));
+  EXPECT_EQ(gesture.direction(), NavigationGesture::Direction::Up);
+  EXPECT_EQ(gesture.release({231, 640}, milliseconds(130)), Outcome::Home);
+}
+
 TEST(Navigation, FlingingBackCancelsASwitch) {
   NavigationGesture gesture;
   gesture.begin({196, 860}, milliseconds(0), 392);

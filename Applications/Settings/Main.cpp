@@ -5,6 +5,7 @@
 // system through the same services as the system's interface.
 #include <glib.h>
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <utility>
@@ -19,6 +20,8 @@
 namespace {
 
 using namespace veyrune;
+// A new theme shows by then, whether or not all of its images are decoded.
+constexpr std::chrono::milliseconds kThemeDeadline{200};
 
 int run(const std::string& screen) {
   interface::Settings* settings = nullptr;
@@ -57,6 +60,8 @@ int run(const std::string& screen) {
   services::Preferences preferences(services::Preferences::userFile());
   auth::PasswordChange password;
   preferences.watch();
+  services::SystemTheme theme;
+  theme.watch();
 
   auto resolver = icons::Resolver::open(icons::IconPaths::system());
   if (!resolver) {
@@ -80,15 +85,15 @@ int run(const std::string& screen) {
       .notifications = notifications,
       .system = system,
       .preferences = preferences,
+      .theme = theme,
       .password = password,
       .dialogs = view->dialogs(),
       .images = images,
       .message = [view](const std::string& message) { view->showMessage(message); }};
   settings = &view->setContent(std::make_unique<interface::Settings>(context));
 
-  auto window =
-      toolkit::Window::open(loop, apps::appearanceFor(preferences.state().dark), std::move(root),
-                            {.appId = "org.veyrune.Settings", .title = "Settings"});
+  auto window = toolkit::Window::open(loop, apps::appearanceFor(theme.dark()), std::move(root),
+                                      {.appId = "org.veyrune.Settings", .title = "Settings"});
   if (!window) {
     g_critical("%s", window.error().describe().c_str());
     return 1;
@@ -102,13 +107,20 @@ int run(const std::string& screen) {
     images.setScale(scale);
     settings->refresh();
   });
-  bool dark = preferences.state().dark;
-  const services::Subscription theme = preferences.changed().connect([&shown, &preferences, &dark] {
-    if (preferences.state().dark != dark) {
-      dark = preferences.state().dark;
-      shown.scene().setAppearance(apps::appearanceFor(dark));
-    }
-  });
+  // Shown in one go once its icons are there, or by a deadline.
+  foundation::Source themeTimer;
+  const auto showTheme = [&shown, &themeTimer] {
+    themeTimer.reset();
+    shown.hold(false);
+  };
+  const services::Subscription themed =
+      theme.changed().connect([&shown, &theme, &images, &loop, &themeTimer, showTheme] {
+        shown.hold(true);
+        shown.scene().setAppearance(apps::appearanceFor(theme.dark()));
+        shown.scene().layout();
+        themeTimer = loop.after(kThemeDeadline, showTheme);
+        images.whenSettled(showTheme);
+      });
   settings->open(screen);
   loop.run();
   shownWindow = nullptr;

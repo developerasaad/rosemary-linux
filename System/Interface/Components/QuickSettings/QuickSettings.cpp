@@ -68,11 +68,8 @@ QuickSettings::QuickSettings(Context& context, services::Flashlight& flashlight,
   silent_ = &tiles.emplace<toolkit::ToggleTile>("Mute");
   silent_->setOnToggle([this](bool on) { context_.audio.setMuted(on, context_.report("Sound")); });
   dark_ = &tiles.emplace<toolkit::ToggleTile>("Dark theme");
-  dark_->setOnToggle([this](bool on) {
-    services::PreferenceState state = context_.preferences.state();
-    state.dark = on;
-    context_.preferences.set(state);
-  });
+  dark_->setOnToggle(
+      [this](bool on) { context_.theme.setDark(on, context_.report("Appearance")); });
 
   sliders_ = &content.emplace<toolkit::Linear>(toolkit::Axis::Vertical, kSpacing);
   brightness_ = &sliders_->emplace<toolkit::Slider>("Brightness");
@@ -93,7 +90,7 @@ QuickSettings::QuickSettings(Context& context, services::Flashlight& flashlight,
   subscriptions_.push_back(context_.bluetooth.changed().connect(changed));
   subscriptions_.push_back(context_.audio.changed().connect(changed));
   subscriptions_.push_back(context_.backlight.changed().connect(changed));
-  subscriptions_.push_back(context_.preferences.changed().connect(changed));
+  subscriptions_.push_back(context_.theme.changed().connect(changed));
   subscriptions_.push_back(flashlight_.changed().connect(changed));
 }
 
@@ -116,6 +113,10 @@ float QuickSettings::dragLimit() const {
              : size().height();
 }
 
+bool QuickSettings::listAtEnd() const {
+  return scroll_->scrollOffset() >= scroll_->maxScrollOffset() - 0.5F;
+}
+
 void QuickSettings::setDate(std::string date) { date_->setText(std::move(date)); }
 
 void QuickSettings::showDetail(Detail detail) {
@@ -134,14 +135,12 @@ void QuickSettings::showDetail(Detail detail) {
        .key = wifi ? "wifi" : "bluetooth",
        // Out of the tile, and back into it while the shade shows it.
        .origin = [this, wifi]() -> std::optional<toolkit::DialogOrigin> {
-         const toolkit::ToggleTile* tile = wifi ? wifi_ : bluetooth_;
+         toolkit::ToggleTile* tile = wifi ? wifi_ : bluetooth_;
          if (!shown_ || !shown_() || !tile->visible()) {
            return std::nullopt;
          }
-         const SkPoint at = tile->originInSurface();
          return toolkit::DialogOrigin{
-             .bounds =
-                 SkRect::MakeXYWH(at.x(), at.y(), tile->size().width(), tile->size().height()),
+             .view = tile,
              .radius = appearance().metrics.radiusMedium,
              .color = appearance().color(tile->checked() ? toolkit::ColorRole::Accent
                                                          : toolkit::ColorRole::SurfaceRaised)};
@@ -213,7 +212,7 @@ void QuickSettings::refresh() {
     context_.images.symbol(volumeIcon_, "status/volume", volumeState(volume), 24, tint(false),
                            [this](sk_sp<SkImage> image) { volume_->setIcon(std::move(image)); });
   }
-  dark_->setChecked(context_.preferences.state().dark);
+  dark_->setChecked(context_.theme.dark());
 
   const auto& brightness = context_.backlight.state();
   brightness_->setVisible(brightness.has_value());

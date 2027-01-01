@@ -110,6 +110,10 @@ class Surface {
   // Draws the whole surface again, as when what was shown of it is lost.
   void redraw();
 
+  // While held, nothing new is drawn and what is shown stays, so that a change
+  // that takes a while to prepare appears whole. Releasing draws it.
+  void hold(bool held);
+
   // Windows.
   void minimize();
   // Asks to come to the front with a token of the launcher.

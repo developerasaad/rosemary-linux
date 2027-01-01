@@ -7,39 +7,41 @@
 #include <algorithm>
 #include <utility>
 
+#include "Graphics/Backdrop.h"
 #include "Interface/Components/StatusBar.h"
-#include "Interface/Toolkit/Backdrop.h"
+#include "Interface/Screens/Recents/Recents.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkCanvas.h"
-#include "include/core/SkPaint.h"
 
 namespace veyrune::interface {
 namespace {
 
 constexpr float kMargin = 8;
+// How much smaller the screen is on the way to recents, as Android's.
+constexpr float kOverviewShrink = 0.08F;
 
 }  // namespace
 
 ScreenRoot::ScreenRoot() { stack_ = &emplace<toolkit::ScreenStack>(); }
 
-toolkit::View& ScreenRoot::setRecents(std::unique_ptr<toolkit::View> recents) {
+Recents& ScreenRoot::setRecents(std::unique_ptr<Recents> recents) {
   recents_ = &add(std::move(recents));
   recents_->setVisible(false);
   return *recents_;
 }
-
-void ScreenRoot::showRecents(bool shown) {
+void ScreenRoot::setOverview(float hint, float shown) {
   if (!recents_) {
     return;
   }
-  recents_->setVisible(shown);
+  recents_->setVisible(shown > 0);
+  recents_->setProgress(shown);
   // Kept laid out, so that home's tiles stay where they were.
-  stack_->setOpacity(shown ? 0 : 1);
-  stack_->setEnabled(!shown);
+  stack_->setScale(1 - kOverviewShrink * std::max(hint, shown));
+  stack_->setOpacity(1 - shown);
+  stack_->setEnabled(hint <= 0 && shown <= 0);
 }
-
 void ScreenRoot::setWallpaper(int wallpaper) {
   if (wallpaper != wallpaper_) {
     wallpaper_ = wallpaper;
@@ -78,10 +80,14 @@ OverlayRoot::OverlayRoot() {
   banner_ = &emplace<toolkit::Transient>(SkPoint{0, -48});
   dialogs_ = &emplace<toolkit::Dialogs>();
   power_ = &emplace<toolkit::Dialogs>();
-  // The overlay draws one backdrop for everything it holds, so that a dialog
-  // over the shade neither blurs nor dims again.
-  dialogs_->setDrawsBackdrop(false);
-  power_->setDrawsBackdrop(false);
+  // Each backdrop works on what lies under it: in this surface, the shade and the
+  // panels under a dialog, and the dialogs under the power menu.
+  const auto below = [this] {
+    return blursSurface_ || (shade_ && shade_->visible()) || volume_->visible() ||
+           banner_->visible();
+  };
+  dialogs_->setBlursBelow(below);
+  power_->setBlursBelow([this, below] { return below() || dialogs_->visible(); });
   message_ = &emplace<toolkit::Transient>(SkPoint{0, 8});
   auto panel = std::make_unique<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
                                                 toolkit::Insets::symmetric(16, 10));
@@ -93,6 +99,7 @@ OverlayRoot::OverlayRoot() {
 
 Shade& OverlayRoot::setShade(std::unique_ptr<Shade> shade) {
   shade_ = &shadeSlot_->add(std::move(shade));
+  shade_->setBlursBelow(blursSurface_);
   return *shade_;
 }
 
@@ -106,22 +113,18 @@ void OverlayRoot::setMessage(const std::string& message) {
   requestLayout();
 }
 
-float OverlayRoot::backdrop() const {
-  return std::max({shade_ ? shade_->backdrop() : 0.0F, dialogs_->backdrop(), power_->backdrop()});
+float OverlayRoot::blurBehind() const {
+  const float sigma =
+      std::max({shade_ ? shade_->backdrop() * graphics::kShadeBlurSigma : 0.0F,
+                std::max(dialogs_->backdrop(), power_->backdrop()) * graphics::kDialogBlurSigma});
+  return sigma / graphics::kStrongestBlurSigma;
 }
 
-void OverlayRoot::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
-  const float shown = backdrop();
-  if (blursSurface_) {
-    toolkit::blurBackdrop(canvas, localBounds(), shown);
-  } else if (backdropDrawn_) {
-    backdropDrawn_(shown);
-  }
-  if (shown > 0) {
-    SkPaint dim;
-    dim.setColor(appearance.color(toolkit::ColorRole::Scrim));
-    dim.setAlphaf(dim.getAlphaf() * shown);
-    canvas.drawRect(localBounds(), dim);
+void OverlayRoot::paint(SkCanvas&, const toolkit::Appearance&) const {
+  // The presentations dim for themselves; only what lies behind the surface is
+  // the compositor's to blur.
+  if (!blursSurface_ && backdropDrawn_) {
+    backdropDrawn_(blurBehind());
   }
 }
 

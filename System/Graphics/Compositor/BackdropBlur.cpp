@@ -11,20 +11,33 @@
 #include "Graphics/Compositor/Server.h"
 #include "include/core/SkBlendMode.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkSamplingOptions.h"
+#include "include/core/SkShader.h"
 
 namespace veyrune::graphics {
 namespace {
 
-// The copy has this share of the display's resolution in each direction.
-constexpr float kResolution = 0.25F;
-// Below this strength a light blur fades in over the sharp picture, as the copy's
-// low resolution would show through less of a blur.
-constexpr float kFadeIn = 0.4F;
+// A blur of at least this many pixels of the quarter copy hides that it is one.
+constexpr float kQuarterSigma = 3.0F;
+// Below this blur, in pixels of the display, the copy fades in over the sharp
+// picture: narrower than this, its halved resolution would show.
+constexpr float kFadeSigma = 4.0F;
+
+const SkSamplingOptions kLinear(SkFilterMode::kLinear, SkMipmapMode::kNone);
+
+// Draws an image scaled exactly by scale, its edge pixels repeated beyond it.
+void drawScaled(SkCanvas& canvas, const sk_sp<SkImage>& image, float scale, SkPaint paint) {
+  paint.setShader(image->makeShader(SkTileMode::kClamp, SkTileMode::kClamp, kLinear,
+                                    SkMatrix::Scale(scale, scale)));
+  canvas.drawPaint(paint);
+}
 
 }  // namespace
+
+float BackdropBlur::sigma() const { return strength_ * kStrongestBlurSigma * scale_; }
 
 void BackdropBlur::update(float strength, bool shown) {
   const float wanted = shown ? std::clamp(strength, 0.0F, 1.0F) : 0.0F;
@@ -33,8 +46,9 @@ void BackdropBlur::update(float strength, bool shown) {
   if (!layer_) {
     return;
   }
-  layer_->setVisible(wanted > 0);
-  if (wanted <= 0) {
+  const bool visible = sigma() >= kLeastBlur;
+  layer_->setVisible(visible);
+  if (!visible) {
     // Nothing is kept of what was behind.
     if (changed) {
       layer_->release();
@@ -51,7 +65,8 @@ void BackdropBlur::update(float strength, bool shown) {
 }
 
 void BackdropBlur::forget() {
-  below_.reset();
+  half_.reset();
+  quarter_.reset();
   blurred_.reset();
   blurredAt_ = -1;
 }
@@ -62,58 +77,62 @@ void BackdropBlur::resize(SkISize size) {
 }
 
 void BackdropBlur::compose() {
-  const float perLogical = scale_ * kResolution;
+  // The display's own pixels, halved; the logical size may round up past them.
   const SkISize pixels = {
-      static_cast<int>(std::ceil(static_cast<float>(size_.width()) * perLogical)),
-      static_cast<int>(std::ceil(static_cast<float>(size_.height()) * perLogical))};
+      static_cast<int>(std::lround(static_cast<float>(size_.width()) * scale_ / 2)),
+      static_cast<int>(std::lround(static_cast<float>(size_.height()) * scale_ / 2))};
   if (pixels.isEmpty()) {
     return;
   }
-
   const std::uint64_t state = source_.state();
-  if (!below_ || state != state_) {
-    below_ = source_.snapshot(pixels, [&](SkCanvas& canvas) {
+  if (!half_ || state != state_) {
+    // Drawn at half the display's scale, each pixel of a client's buffer pairs
+    // is sampled between them, which averages them.
+    half_ = source_.snapshot(pixels, [&](SkCanvas& canvas) {
       canvas.clear(SK_ColorBLACK);
-      canvas.scale(perLogical, perLogical);
+      canvas.scale(scale_ / 2, scale_ / 2);
       source_.draw(canvas);
     });
+    quarter_.reset();
     state_ = state;
     blurredAt_ = -1;
   }
-
-  // A blur narrower than the fade's would show the copy's low resolution.
-  const float radius = std::max(strength_, kFadeIn);
-  if (!below_ || radius == blurredAt_) {
+  if (!half_ || strength_ == blurredAt_) {
     return;
   }
-  blurred_ = source_.snapshot(pixels, [&](SkCanvas& canvas) {
-    canvas.drawImage(below_, 0, 0);
-    // The filter works in the canvas's own units, so that scaled it matches the
-    // blur the interface draws within its surfaces.
-    canvas.scale(perLogical, perLogical);
-    SkPaint replace;
-    replace.setBlendMode(SkBlendMode::kSrc);
-    const sk_sp<SkImageFilter> filter = backdropFilter(radius);
-    const SkRect bounds = SkRect::Make(size_);
-    canvas.saveLayer(SkCanvas::SaveLayerRec(&bounds, &replace, filter.get(), 0));
-    canvas.restore();
+
+  sk_sp<SkImage> from = half_;
+  reduction_ = 2;
+  if (sigma() >= kQuarterSigma * 4) {
+    if (!quarter_) {
+      const SkISize quarter = {(pixels.width() + 1) / 2, (pixels.height() + 1) / 2};
+      quarter_ = source_.snapshot(
+          quarter, [&](SkCanvas& canvas) { drawScaled(canvas, half_, 0.5F, SkPaint()); });
+    }
+    if (quarter_) {
+      from = quarter_;
+      reduction_ = 4;
+    }
+  }
+  const SkRect bounds = SkRect::Make(from->dimensions());
+  blurred_ = source_.snapshot(from->dimensions(), [&](SkCanvas& canvas) {
+    SkPaint paint;
+    paint.setBlendMode(SkBlendMode::kSrc);
+    paint.setImageFilter(backdropFilter(sigma() / reduction_, bounds));
+    canvas.drawImage(from, 0, 0, kLinear, &paint);
   });
-  blurredAt_ = radius;
+  blurredAt_ = strength_;
 }
 
 void BackdropBlur::paint(SkCanvas& canvas) {
-  if (!blurred_ || strength_ <= 0) {
+  if (!blurred_ || sigma() < kLeastBlur) {
     return;
   }
   SkPaint paint;
-  paint.setAlphaf(std::min(strength_ / kFadeIn, 1.0F));
-  canvas.drawImageRect(
-      blurred_,
-      SkRect::MakeWH(static_cast<float>(blurred_->width()), static_cast<float>(blurred_->height())),
-      SkRect::MakeWH(static_cast<float>(blurred_->width()) / (scale_ * kResolution),
-                     static_cast<float>(blurred_->height()) / (scale_ * kResolution)),
-      SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone), &paint,
-      SkCanvas::kStrict_SrcRectConstraint);
+  paint.setAlphaf(std::min(sigma() / kFadeSigma, 1.0F));
+  // The layer is painted in logical coordinates; one pixel of the copy is
+  // reduction_ pixels of the display.
+  drawScaled(canvas, blurred_, reduction_ / scale_, std::move(paint));
 }
 
 }  // namespace veyrune::graphics

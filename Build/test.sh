@@ -31,7 +31,7 @@ in_overlay "$w" "apt-get -qq update
     libegl-dev libfontconfig-dev libfreetype-dev libgles-dev libharfbuzz-dev libicu-dev \
     libjpeg62-turbo-dev libpng-dev libwayland-dev libxkbcommon-dev wayland-protocols zlib1g-dev \
     libnm-dev libpolkit-agent-1-dev libpulse-dev librsvg2-dev libjson-glib-dev libpam0g-dev \
-    libcrypt-dev libdrm-dev libpixman-1-dev libvterm-dev libwlroots-0.18-dev \
+    libcrypt-dev libdrm-dev libpixman-1-dev libsystemd-dev libvterm-dev libwlroots-0.18-dev \
     libxcb-ewmh-dev libxcb-icccm4-dev \
     fonts-inter fonts-dejavu-core foot grim x11-apps xwayland dbus polkitd pulseaudio python3-dbusmock systemd greetd \
     /build/deb/*.deb >/dev/null

@@ -86,6 +86,7 @@ class InterfaceChannel {
   void sendTileIcon(const std::string& appId, bool hidden, std::uint32_t serial);
   // Tone values of the protocol.
   void sendBarTone(std::uint32_t top, std::uint32_t bottom);
+  void sendOverview(float hint, float shown);
 
  private:
   struct Requests;

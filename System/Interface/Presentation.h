@@ -29,6 +29,7 @@
 #include "Interface/Toolkit/Icons/Loader.h"
 #include "Interface/Toolkit/Surface.h"
 #include "Services/Authentication/Authorization.h"
+#include "Services/Configuration/Theme.h"
 #include "Services/Flashlight/Flashlight.h"
 
 namespace veyrune::interface {
@@ -126,6 +127,10 @@ class Presentation {
   sk_sp<SkImage> labelImage(const std::string& name) const;
   void sendApplications();
   void applyPreferences();
+  // Shows every surface in the device's theme at once, once its images are
+  // there; showTheme() ends the wait for them.
+  void applyTheme();
+  void showTheme();
   void tell(const std::tm& time);
   const toolkit::Appearance& appearance() const { return appearance_; }
   // One line of the test control.
@@ -153,6 +158,7 @@ class Presentation {
   services::Notifications notifications_;
   services::SystemSettings system_;
   services::Preferences preferences_;
+  services::SystemTheme theme_;
   auth::PasswordChange password_;
   std::unique_ptr<services::Authorization> authorization_;
 
@@ -213,6 +219,7 @@ class Presentation {
   foundation::Source volumeTimer_;
   foundation::Source messageTimer_;
   foundation::Source unlockTimer_;
+  foundation::Source themeTimer_;
   std::vector<services::Subscription> subscriptions_;
 };
 

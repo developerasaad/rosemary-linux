@@ -5,6 +5,8 @@
 // side, notifications from its left. One drawer holds both and shows one of them
 // at a time. Its lower edge follows the finger over content that stays where it
 // is; pulling from the other side while it is open turns it into the other one.
+// How far it is open is one value: the edge, the backdrop, the panel's material,
+// the content and the status indicators each follow it in their own way.
 #pragma once
 
 #include <functional>
@@ -42,6 +44,9 @@ class Shade final : public toolkit::View {
   bool open() const { return progress_.target() > 0; }
   // How far the backdrop behind the shade is dimmed and blurred, from 0 to 1.
   float backdrop() const;
+  // Whether the surface holds something below the shade, which the backdrop then
+  // blurs, as the lock screen.
+  void setBlursBelow(bool blurs) { blursBelow_ = blurs; }
   void show(Panel panel, bool animated = true);
   void close(bool animated = true);
 
@@ -58,6 +63,7 @@ class Shade final : public toolkit::View {
   toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
   bool intercept(const toolkit::TouchEvent& event) override;
   bool onFrame(toolkit::Time now) override;
+  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
 
  protected:
   void layoutChildren(const toolkit::Appearance& appearance) override;
@@ -71,6 +77,12 @@ class Shade final : public toolkit::View {
   void notify();
   // Watches a finger that may pull the shade.
   void follow(const toolkit::TouchEvent& event);
+  // Stops a moving shade under a finger that has just come down; true if it did.
+  bool catchMoving();
+  // A caught finger that did not pull leaves: the shade goes on where it went.
+  void release(const toolkit::TouchEvent& event);
+  // Whether the list of the panel shown has nothing further below.
+  bool listAtEnd() const;
   // Where a pull from pullStart_ by the finger's translation puts the shade.
   float valueFor(float translation) const;
   // Places the drawer and the two panels for the animations' values.
@@ -87,9 +99,13 @@ class Shade final : public toolkit::View {
   toolkit::Animator progress_{0, 0.002F};
   toolkit::Animator turned_{1, 0.002F};  // how much of panel_ shows
   toolkit::TapRecognizer tap_;
-  toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 10};
+  // The slop of a list, so that the shade, asked first, may claim a drag.
+  toolkit::DragRecognizer drag_{toolkit::Axis::Vertical, 8};
+  float downAt_ = 0;            // where the watched finger came down
+  std::optional<bool> caught_;  // whether the shade it caught was opening
   float pullStart_ = 0;
   std::optional<float> pulled_;  // the finger's translation, while it pulls
+  bool blursBelow_ = false;
   std::function<void()> changed_;
 };
 

@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "Foundation/Animator.h"
 #include "Graphics/Compositor/Compositor.h"
 #include "Graphics/Compositor/Gestures.h"
 #include "Graphics/Compositor/InputMethod.h"
@@ -217,6 +218,16 @@ struct Compositor::Impl final : InterfaceHandler {
   RecentsLayout recentsLayout() const;
   void layoutRecents(const foundation::Curve& curve);
   void followNavigation();
+  // The swipe up from home, towards recents.
+  void followFromHome();
+  // How far a finger travels up to bring a window down to its card.
+  float cardDistance() const;
+  // The way from home to recents: see Overview below.
+  void animateOverview(float hint, float shown);
+  void setOverview(float hint, float shown);
+  // Advances it to the frame; returns whether it goes on.
+  bool advanceOverview(foundation::Time time);
+  void sendOverview();
   void showHeldCards();
   void hideHeldCards();
   void finishNavigation(NavigationGesture::Outcome outcome);
@@ -301,7 +312,8 @@ struct Compositor::Impl final : InterfaceHandler {
   std::unique_ptr<SceneLayer> stageLayer;
   std::unique_ptr<BackdropBlur> backdrop;
   std::unique_ptr<SceneLayer> backdropLayer;
-  float backdropStrength = 0;  // as the interface last asked
+  float backdropStrength = 0;  // as the overlay that is shown was drawn with
+  float backdropAsked = 0;     // for the overlay's next buffer
   std::uint32_t iconSerial = 0;
   std::uint32_t iconsAcknowledged = 0;  // awaiting home's next buffer
   // Ends the wait for home to draw an icon, should it never commit.
@@ -381,8 +393,20 @@ struct Compositor::Impl final : InterfaceHandler {
   std::optional<Pose> gesturePose;
   foundation::Source holdTimer;
   std::vector<std::uint64_t> heldCards;  // shown around the window during a hold
+  bool switching = false;                // the gesture has moved windows sideways
   BackGesture backGesture;
   std::optional<int> backTouch;
+  // How far the interface's home has gone towards recents, which the compositor
+  // animates with the windows and the interface draws: a swipe up from home
+  // shrinks it (hint), and recents comes over it (shown).
+  struct Overview {
+    foundation::Animator hint{0, 0.002F};
+    foundation::Animator shown{0, 0.002F};
+    std::pair<float, float> sent = {0, 0};
+  } overview;
+  // The finger's travel as recents was engaged from home, while it is.
+  std::optional<SkPoint> homeHold;
+
   struct RecentsTouch {
     int id = 0;
     SkPoint start = {0, 0};

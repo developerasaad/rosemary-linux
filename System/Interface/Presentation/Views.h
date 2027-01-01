@@ -25,6 +25,8 @@
 
 namespace veyrune::interface {
 
+class Recents;
+
 // The wallpaper, the screen in front of it, and recents over that screen.
 class ScreenRoot final : public toolkit::View {
  public:
@@ -32,9 +34,11 @@ class ScreenRoot final : public toolkit::View {
 
   // Home, or the setup assistant.
   toolkit::ScreenStack& stack() { return *stack_; }
-  toolkit::View& setRecents(std::unique_ptr<toolkit::View> recents);
-  // The screen below stays as it is, out of sight, while recents is shown.
-  void showRecents(bool shown);
+  Recents& setRecents(std::unique_ptr<Recents> recents);
+  // Between the screen and recents, as the compositor's transition goes: hint is
+  // how far a swipe up has come, which shrinks the screen, and shown how much of
+  // recents is there. The screen below keeps its layout.
+  void setOverview(float hint, float shown);
   void setWallpaper(int wallpaper);
   // Room that the on-screen keyboard takes at the bottom.
   void setBottomInset(float inset);
@@ -47,7 +51,7 @@ class ScreenRoot final : public toolkit::View {
 
  private:
   toolkit::ScreenStack* stack_ = nullptr;
-  toolkit::View* recents_ = nullptr;
+  Recents* recents_ = nullptr;
   int wallpaper_ = 0;
   float bottomInset_ = 0;
   SkISize reported_ = SkISize::MakeEmpty();
@@ -74,13 +78,14 @@ class OverlayRoot final : public toolkit::View {
   void setMessage(const std::string& message);
   // What shows the message.
   toolkit::Transient& toast() { return *message_; }
-  // How far the backdrop behind what is shown is dimmed and blurred, from 0 to 1.
-  float backdrop() const;
+  // The blur that what lies behind the whole overlay needs, as a share of the
+  // strongest material's: the most that anything shown asks for.
+  float blurBehind() const;
   // The lock screen's overlay blurs what lies below it in its own surface; the
   // compositor blurs what lies behind the session's.
   void setBlursSurface(bool blurs) { blursSurface_ = blurs; }
-  // Called with backdrop() as the overlay is drawn, so that the compositor can
-  // blur what lies behind in step with it.
+  // Called with blurBehind() as the overlay is drawn, so that the compositor
+  // blurs in step with it.
   void setOnBackdrop(std::function<void(float)> callback) { backdropDrawn_ = std::move(callback); }
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
   // Whether anything is shown, and whether something takes the whole screen.

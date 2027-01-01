@@ -60,6 +60,8 @@ class CompositorLink {
     std::function<void(std::string appId, bool hidden, std::uint32_t serial)> tileIcon;
     // What lies behind the system bars over the window in front.
     std::function<void(toolkit::BarTone top, toolkit::BarTone bottom)> barTone;
+    // How far a swipe from home has come, and how much of recents shows.
+    std::function<void(float hint, float shown)> overview;
   };
 
   CompositorLink() = default;

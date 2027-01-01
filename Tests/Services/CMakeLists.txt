@@ -18,4 +18,5 @@ veyrune_add_test(services_tests
   NetworkTest.cpp
   NotificationsTest.cpp
   PowerTest.cpp
+  ThemeTest.cpp
   LIBRARIES Veyrune::Services PkgConfig::GIO PkgConfig::LibNM)

@@ -383,7 +383,7 @@ void Surface::Impl::schedule() {
 }
 
 void Surface::Impl::draw() {
-  if (!isConfigured || frameCallback || !display.skia) {
+  if (!isConfigured || frameCallback || !display.skia || held) {
     return;
   }
   if (std::exchange(frameRequested, false)) {
@@ -606,6 +606,16 @@ void Surface::setInputArea(std::optional<std::vector<SkIRect>> area) {
 void Surface::redraw() {
   impl_->dirty = true;
   impl_->schedule();
+}
+
+void Surface::hold(bool held) {
+  if (impl_->held == held) {
+    return;
+  }
+  impl_->held = held;
+  if (!held) {
+    impl_->schedule();
+  }
 }
 
 void Surface::minimize() {

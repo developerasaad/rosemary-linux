@@ -147,6 +147,7 @@ class DisplayScreen final : public SettingsScreen {
  public:
   explicit DisplayScreen(Settings& settings) : SettingsScreen(settings, "Display") {
     watch(context_.preferences.changed());
+    watch(context_.theme.changed());
     watch(context_.backlight.changed());
   }
 
@@ -164,23 +165,20 @@ class DisplayScreen final : public SettingsScreen {
     }
 
     caption("Appearance");
-    const services::PreferenceState preferences = context_.preferences.state();
-    auto& theme = toggle("Dark theme", preferences.dark, [this, preferences](bool on) {
-      auto next = preferences;
-      next.dark = on;
-      context_.preferences.set(next);
+    auto& theme = toggle("Dark theme", context_.theme.dark(), [this](bool on) {
+      context_.theme.setDark(on, context_.report("Appearance"));
     });
     icon(theme, "appearance");
+    const services::PreferenceState preferences = context_.preferences.state();
     const auto wallpaper = static_cast<std::size_t>(preferences.wallpaper);
-    auto& background =
-        link("Wallpaper", toolkit::kWallpaperNames.at(wallpaper), [this, preferences, wallpaper] {
-          choose("Wallpaper", {toolkit::kWallpaperNames.begin(), toolkit::kWallpaperNames.end()},
-                 wallpaper, [this, preferences](std::size_t chosen) {
-                   auto next = preferences;
-                   next.wallpaper = static_cast<int>(chosen);
-                   context_.preferences.set(next);
-                 });
-        });
+    auto& background = link("Wallpaper", toolkit::kWallpaperNames.at(wallpaper), [this, wallpaper] {
+      choose("Wallpaper", {toolkit::kWallpaperNames.begin(), toolkit::kWallpaperNames.end()},
+             wallpaper, [this](std::size_t chosen) {
+               context_.preferences.update([chosen](services::PreferenceState& next) {
+                 next.wallpaper = static_cast<int>(chosen);
+               });
+             });
+    });
     icon(background, "wallpaper");
 
     gap();
@@ -193,10 +191,9 @@ class DisplayScreen final : public SettingsScreen {
           selected = i;
         }
       }
-      choose("Screen timeout", names, selected, [this, preferences](std::size_t chosen) {
-        auto next = preferences;
-        next.lockSeconds = kTimeouts.at(chosen);
-        context_.preferences.set(next);
+      choose("Screen timeout", names, selected, [this](std::size_t chosen) {
+        context_.preferences.update(
+            [chosen](services::PreferenceState& next) { next.lockSeconds = kTimeouts.at(chosen); });
       });
     });
     note("The screen locks when it turns off.");
@@ -217,8 +214,9 @@ class DisplayScreen final : public SettingsScreen {
  private:
   std::string shape() const {
     const services::PreferenceState& preferences = context_.preferences.state();
-    return std::string(context_.backlight.state() ? "b" : "") + (preferences.dark ? "d" : "l") +
-           std::to_string(preferences.wallpaper) + ' ' + std::to_string(preferences.lockSeconds);
+    return std::string(context_.backlight.state() ? "b" : "") +
+           (context_.theme.dark() ? "d" : "l") + std::to_string(preferences.wallpaper) + ' ' +
+           std::to_string(preferences.lockSeconds);
   }
 
   toolkit::Slider* slider_ = nullptr;
@@ -311,10 +309,9 @@ class NotificationsScreen final : public SettingsScreen {
 
   void populate() override {
     const services::PreferenceState preferences = context_.preferences.state();
-    toggle("Show on lock screen", preferences.lockNotifications, [this, preferences](bool on) {
-      auto next = preferences;
-      next.lockNotifications = on;
-      context_.preferences.set(next);
+    toggle("Show on lock screen", preferences.lockNotifications, [this](bool on) {
+      context_.preferences.update(
+          [on](services::PreferenceState& next) { next.lockNotifications = on; });
     });
     note("When off, the lock screen shows only how many notifications wait.");
     caption("Waiting");

@@ -19,6 +19,7 @@ add_library(veyrune_services STATIC
   Configuration/Setup/Setup.cpp
   Configuration/SystemInfo.cpp
   Configuration/SystemSettings.cpp
+  Configuration/Theme.cpp
   Display/Display.cpp
   Flashlight/Flashlight.cpp
   Mapping.cpp
@@ -39,3 +40,10 @@ add_executable(veyrune-setup Configuration/Setup/Helper.cpp)
 target_link_libraries(veyrune-setup
   PRIVATE veyrune_warnings Veyrune::Services PkgConfig::Services)
 install(TARGETS veyrune-setup RUNTIME DESTINATION ${VEYRUNE_LIBEXEC_DIR} COMPONENT veyrune)
+
+# The one writer of the device's theme, run by systemd for each request.
+pkg_check_modules(Systemd REQUIRED IMPORTED_TARGET libsystemd)
+add_executable(veyrune-theme Configuration/Theme/Helper.cpp)
+target_link_libraries(veyrune-theme
+  PRIVATE veyrune_warnings Veyrune::Services PkgConfig::Services PkgConfig::Systemd)
+install(TARGETS veyrune-theme RUNTIME DESTINATION ${VEYRUNE_LIBEXEC_DIR} COMPONENT veyrune)

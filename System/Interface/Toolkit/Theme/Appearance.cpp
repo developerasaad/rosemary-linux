@@ -12,6 +12,8 @@ SkColor Appearance::color(ColorRole role) const {
       return colors.surface;
     case ColorRole::SurfaceRaised:
       return colors.surfaceRaised;
+    case ColorRole::Material:
+      return colors.material;
     case ColorRole::TextPrimary:
       return colors.textPrimary;
     case ColorRole::TextSecondary:
@@ -72,6 +74,7 @@ Appearance Appearance::light() {
           .colors = {.background = SkColorSetRGB(0xF4, 0xF1, 0xEB),
                      .surface = SkColorSetRGB(0xFC, 0xFA, 0xF6),
                      .surfaceRaised = SkColorSetRGB(0xE9, 0xE5, 0xDD),
+                     .material = SkColorSetARGB(0xCC, 0xFC, 0xFA, 0xF6),
                      .textPrimary = SkColorSetRGB(0x1E, 0x1F, 0x22),
                      .textSecondary = SkColorSetRGB(0x66, 0x64, 0x60),
                      .accent = SkColorSetRGB(0xB4, 0x4D, 0x24),
@@ -89,6 +92,7 @@ Appearance Appearance::darkGraphite() {
           .colors = {.background = SkColorSetRGB(0x15, 0x16, 0x19),
                      .surface = SkColorSetRGB(0x20, 0x22, 0x26),
                      .surfaceRaised = SkColorSetRGB(0x2D, 0x30, 0x35),
+                     .material = SkColorSetARGB(0xD1, 0x20, 0x22, 0x26),
                      .textPrimary = SkColorSetRGB(0xF2, 0xEF, 0xE9),
                      .textSecondary = SkColorSetRGB(0xA6, 0xA3, 0x9D),
                      .accent = SkColorSetRGB(0xF0, 0x93, 0x66),

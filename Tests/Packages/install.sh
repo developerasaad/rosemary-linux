@@ -22,6 +22,13 @@ if grep -xE 'phoc|phosh.*|squeekboard|gdm3|sddm|lightdm|lxdm|xdm|nodm|slim|cutef
   fail "the packages bring another login manager or graphical environment"
 fi
 echo "planned: $(wc -l </tmp/planned) packages"
+# A system set up before the theme was the device's keeps its first user's choice.
+useradd --create-home earlier
+install -d -o earlier -g earlier /home/earlier/.config /home/earlier/.config/veyrune
+printf '[interface]\ndark=false\nhour24=true\n' >/home/earlier/.config/veyrune/preferences.ini
+mkdir -p /var/lib/veyrune
+echo earlier >/var/lib/veyrune/setup-complete
+
 # The device package replaces configuration that initramfs-tools generates, as the
 # image build and a first deployment also tell dpkg.
 if ! apt-get -y --no-install-recommends -o Dpkg::Options::=--force-confnew install /build/deb/*.deb \
@@ -37,7 +44,8 @@ for package in $ours; do
   changed=$(dpkg --verify "$package")
   [ -z "$changed" ] || fail "$package: installed files differ: $changed"
 done
-for binary in veyrune veyrune-interface veyrune-setup veyrune-settings veyrune-terminal; do
+for binary in veyrune veyrune-interface veyrune-setup veyrune-theme veyrune-settings \
+  veyrune-terminal; do
   libraries=$(ldd "/usr/libexec/veyrune/$binary")
   ! grep 'not found' <<<"$libraries" || fail "$binary has unresolved libraries"
 done
@@ -47,7 +55,8 @@ done
 # systemd must accept the units and drop-ins; unrelated complaints do not count.
 mkdir -m 700 /run/veyrune-verify
 {
-  systemd-analyze verify --man=no --recursive-errors=no greetd.service veyrune-setup.socket 2>&1 || true
+  systemd-analyze verify --man=no --recursive-errors=no greetd.service veyrune-setup.socket \
+    veyrune-theme.socket 'veyrune-theme@0.service' 2>&1 || true
   XDG_RUNTIME_DIR=/run/veyrune-verify systemd-analyze --user verify --man=no --recursive-errors=no \
     veyrune-session.target 2>&1 || true
 } | tee /tmp/units.log
@@ -66,4 +75,7 @@ flags() {
 }
 [ "$(flags Other)" = --kept ] || fail "Chromium's flags change outside Veyrune"
 [[ "$(flags Veyrune)" == "--kept --ozone-platform=wayland "* ]] || fail "Chromium does not use Wayland"
+theme=$(cat /var/lib/veyrune/theme 2>/dev/null || true)
+[ "$theme" = light ] || fail "the theme of an earlier setup was not kept: '$theme'"
+
 echo "OK: packages install"
