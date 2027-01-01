@@ -94,6 +94,11 @@ Home::Home(Context& context, float topInset, float bottomInset,
   });
   action("Done", [this] { back(); });
   bar_->setVisible(false);
+  // The swipe takes the touch, whose release then never comes here.
+  carousel_->setOnDragStart([this] {
+    press_.reset();
+    pressTimer_.reset();
+  });
   carousel_->setOnScreenChanged([this](int shown) {
     dots_->setScreens(shown, carousel_->screenCount());
     changed();

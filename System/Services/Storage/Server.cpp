@@ -143,10 +143,15 @@ struct OperationServer::Bus {
         refuse("Not a file operation.");
         return;
       }
+      const bool transfer = isTransfer(request->type);
       const foundation::Result<std::uint64_t> id = scheduler.start(std::move(*request));
       if (!id) {
         refuse(id.error().message.c_str());
         return;
+      }
+      // One that ends before it is first announced is summed up all the same.
+      if (transfer) {
+        server.follow(id.value());
       }
       g_dbus_method_invocation_return_value(invocation,
                                             g_variant_new("(t)", static_cast<guint64>(id.value())));
@@ -277,14 +282,18 @@ void OperationServer::announce() {
   showTransfers(operations);
 }
 
+void OperationServer::follow(std::uint64_t id) {
+  if (batch_.empty()) {
+    batchStart_ = std::chrono::steady_clock::now();
+  }
+  batch_.insert(id);
+}
+
 void OperationServer::showTransfers(const std::vector<OperationInfo>& operations) {
   const std::optional<TransferNotice> notice = transferNotice(operations);
   for (const OperationInfo& operation : operations) {
     if (active(operation)) {
-      if (batch_.empty()) {
-        batchStart_ = std::chrono::steady_clock::now();
-      }
-      batch_.insert(operation.id);
+      follow(operation.id);
     }
   }
   if (!notice) {
@@ -366,7 +375,7 @@ void OperationServer::summarize(const std::vector<OperationInfo>& operations) {
   if (failed > 0) {
     notify(0, counted(failed, "file operation failed", "file operations failed"),
            completed > 0 ? counted(completed, "other finished", "others finished")
-                         : std::string("Open notifications for details."),
+                         : std::string("Tap for details."),
            {}, "file-result", -1, false, {});
   } else if (completed > 0 && long_) {
     notify(0, completed == 1 ? "File transfer complete" : "File transfers complete", {}, {},

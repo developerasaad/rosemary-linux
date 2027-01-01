@@ -29,8 +29,18 @@ class Thumbnails {
   static constexpr std::size_t kLargestFile = std::size_t{32} << 20;
   static constexpr int kLargestSide = 12000;
 
-  // ready is called after previews that were asked for arrive.
-  void setOnReady(std::function<void()> ready) { ready_ = std::move(ready); }
+  // ready is called after previews that were asked for arrive, until another
+  // owner takes its place or this one is forgotten.
+  void setOnReady(const void* owner, std::function<void()> ready) {
+    owner_ = owner;
+    ready_ = std::move(ready);
+  }
+  void forget(const void* owner) {
+    if (owner_ == owner) {
+      owner_ = nullptr;
+      ready_ = {};
+    }
+  }
   // Whether a file of this content type has a preview.
   static bool supports(const std::string& mime);
   // The preview, or null while it is being made or when there is none.
@@ -41,6 +51,7 @@ class Thumbnails {
   void next();
 
   std::function<void()> ready_;
+  const void* owner_ = nullptr;
   std::map<Key, sk_sp<SkImage>> images_;  // null: no preview
   std::list<Key> recent_;                 // the front shown last
   std::deque<Key> wanted_;

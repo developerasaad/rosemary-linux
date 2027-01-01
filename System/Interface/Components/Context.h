@@ -50,6 +50,8 @@ struct Context {
   services::FileOperations* operations = nullptr;
   // Asks the question of an operation awaiting a decision; 0 for any.
   std::function<void(std::uint64_t)> resolveOperation = {};
+  // Opens the list of file operations, such as from the result of one.
+  std::function<void()> showTransfers = {};
 
   // A completion that shows why an operation failed.
   services::Completion report(std::string what) const {

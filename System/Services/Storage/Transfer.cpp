@@ -62,6 +62,15 @@ std::string describe(int error) {
   }
 }
 
+// More failures than this are counted by the first one's reason only.
+constexpr std::size_t kMostFailuresNamed = 100;
+
+bool sameName(const std::string& a, const std::string& b) {
+  const foundation::GCharPtr first(g_utf8_casefold(shownName(a).c_str(), -1));
+  const foundation::GCharPtr second(g_utf8_casefold(shownName(b).c_str(), -1));
+  return std::string_view(first.get()) == second.get();
+}
+
 bool entryIsFile(const TreeEntry& entry) { return entry.kind == EntryKind::File; }
 bool movesSource(OperationType type) {
   return type == OperationType::Move || type == OperationType::Rename ||
@@ -82,6 +91,13 @@ std::int64_t signedNumber(const std::string& field) {
 
 std::string text(std::uint64_t value) { return std::to_string(value); }
 std::string text(std::int64_t value) { return std::to_string(value); }
+
+// Whether the copy of a file is at path, as long as the original.
+bool holds(const std::string& path, std::uint64_t size) {
+  struct stat info{};
+  return lstat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) &&
+         static_cast<std::uint64_t>(info.st_size) == size;
+}
 
 // Flushes a folder's entries, so that a published name survives a loss of power.
 void syncFolder(const std::string& folder) {
@@ -230,6 +246,8 @@ bool Transfer::replay(const std::vector<Journal::Line>& lines) {
       roots_.clear();
       items_.clear();
       refused_.clear();
+      failed_.clear();
+      error_.clear();
       planned_ = false;
     } else if (key == "identity" && size == 4 && root(line[1])) {
       root(line[1])->device = number(line[2]);
@@ -238,6 +256,13 @@ bool Transfer::replay(const std::vector<Journal::Line>& lines) {
       root(line[1])->broken = true;
     } else if (key == "refused" && size == 3) {
       refused_.emplace_back(line[1], line[2]);
+    } else if (key == "failure" && size == 3) {
+      noteFailed(line[1], line[2]);
+    } else if (key == "publishing" && size == 4 && root(line[1])) {
+      root(line[1])->publishingInode = number(line[2]);
+      root(line[1])->target = line[3];
+    } else if (key == "removed" && size == 2 && root(line[1])) {
+      root(line[1])->removed = true;
     } else if (key == "ended" && size == 2) {
       ended_ = true;
       error_ = line[1];
@@ -261,6 +286,7 @@ bool Transfer::replay(const std::vector<Journal::Line>& lines) {
     } else if (key == "published" && size == 2 && root(line[1])) {
       root(line[1])->published = true;
     } else if (key == "reset" && size == 2 && root(line[1])) {
+      root(line[1])->publishingInode = 0;
       const Root& reset = *root(line[1]);
       for (std::size_t i = reset.first; i < reset.first + reset.count && i < items_.size(); ++i) {
         items_[i].state = ItemState::Pending;
@@ -354,8 +380,9 @@ void Transfer::applyRetry() {
   noTrash_ = false;
   cancelled_ = false;
   ended_ = false;
+  cleanupPending_ = false;
   for (const auto& [path, reason] : refused_) {
-    addFailed(path, reason);
+    noteFailed(path, reason);
   }
   for (Root& root : roots_) {
     if (root.broken) {
@@ -433,7 +460,14 @@ void Transfer::setState(std::size_t item, ItemState state) {
 }
 
 void Transfer::addFailed(const std::string& path, const std::string& reason) {
-  if (failed_.size() < 100) {
+  if (failed_.size() < kMostFailuresNamed) {
+    journal_.append({"failure", path, reason});
+  }
+  noteFailed(path, reason);
+}
+
+void Transfer::noteFailed(const std::string& path, const std::string& reason) {
+  if (failed_.size() < kMostFailuresNamed) {
     failed_.push_back(uriFromPath(path));
   }
   // The first reason stands for the rest.
@@ -468,6 +502,10 @@ Transfer::Stop Transfer::stopped(const TransferControl& control, TransferProgres
 Transfer::Stop Transfer::cancelAll(TransferProgress& progress) {
   progress.cleaning = true;
   cleanupPending_ = false;
+  if (!cancelled_) {
+    markCancelled();
+    journal_.sync();
+  }
   for (std::size_t r = 0; r < roots_.size(); ++r) {
     if (!roots_[r].published) {
       cleanRoot(r);
@@ -498,6 +536,18 @@ void Transfer::cleanRoot(std::size_t root) {
     const std::string staging = join(folder, stagingName(root, true));
     struct stat info{};
     if (lstat(staging.c_str(), &info) == 0) {
+      // Forgotten before it is removed: a removal cut short must never be
+      // mistaken for a finished copy.
+      if (cleaned.walked) {
+        journal_.append({"reset", std::to_string(root)});
+        journal_.sync();
+        roots_[root].publishingInode = 0;
+        for (std::size_t i = cleaned.first; i < cleaned.first + cleaned.count && i < items_.size();
+             ++i) {
+          items_[i].state = ItemState::Pending;
+          items_[i].partial = 0;
+        }
+      }
       makeWritable(staging);
       TransferControl none;
       if (removeTree(staging, none, [] {}) != 0) {
@@ -520,15 +570,6 @@ void Transfer::cleanRoot(std::size_t root) {
     if (unlink(item.mapped.c_str()) != 0 && errno != ENOENT) {
       cleanupPending_ = true;
       return;
-    }
-  }
-  if (cleaned.mode == Mode::Staged && cleaned.walked) {
-    // Nothing of this root is at the destination any more.
-    journal_.append({"reset", std::to_string(root)});
-    for (std::size_t i = cleaned.first; i < cleaned.first + cleaned.count && i < items_.size();
-         ++i) {
-      items_[i].state = ItemState::Pending;
-      items_[i].partial = 0;
     }
   }
 }
@@ -567,12 +608,11 @@ std::optional<Transfer::Stop> Transfer::walk(std::size_t root, TransferControl& 
   if (error == EMLINK) {
     return fail("There are too many files to copy at once.");
   }
-  for (const std::string& path : unreadable) {
-    addFailed(path, "The folder can't be read.");
-  }
   if (found.empty()) {
-    addFailed(roots_[root].source, describe(error == 0 ? ENOENT : error));
-    return std::nullopt;
+    return std::nullopt;  // the caller reports it
+  }
+  for (const std::string& path : unreadable) {
+    refuse(path, "The folder can't be read.");
   }
   Root& walked = roots_[root];
   walked.first = items_.size();
@@ -630,7 +670,7 @@ std::optional<Transfer::Stop> Transfer::plan(TransferControl& control, TransferP
     struct stat info{};
     if (!source || lstat(source->c_str(), &info) != 0) {
       if (path) {
-        addFailed(*path, describe(ENOENT));
+        refuse(*path, describe(ENOENT));
       }
       continue;
     }
@@ -651,7 +691,7 @@ std::optional<Transfer::Stop> Transfer::plan(TransferControl& control, TransferP
     if (type == OperationType::Restore) {
       const std::optional<TrashedEntry> entry = trashedEntry(*source);
       if (!entry) {
-        addFailed(*source, "Where it was isn't recorded.");
+        refuse(*source, "Where it was isn't recorded.");
         continue;
       }
       root.target = entry->original;
@@ -731,6 +771,20 @@ std::optional<ConflictChoice> Transfer::answer(const std::string& source,
                     .destinationBytes = static_cast<std::uint64_t>(existing.st_size),
                     .sourceModified = entry.modifiedSeconds,
                     .destinationModified = existing.st_mtim.tv_sec};
+  // Two sources of the same name both survive: nothing this operation put there
+  // is replaced by what follows. Folders merge, which asks about each file.
+  const bool ours = !(conflict.sourceIsFolder && conflict.destinationIsFolder) &&
+                    (std::any_of(roots_.begin(), roots_.end(),
+                                 [&destination](const Root& root) {
+                                   return root.published && root.mode != Mode::Merge &&
+                                          isWithin(destination, root.target);
+                                 }) ||
+                     std::any_of(items_.begin(), items_.end(), [&destination](const Item& item) {
+                       return item.state == ItemState::Done && item.mapped == destination;
+                     }));
+  if (ours) {
+    return ConflictChoice::KeepBoth;
+  }
   if (const auto found = decisions_.find(destination); found != decisions_.end()) {
     const ConflictChoice choice = found->second;
     decisions_.erase(found);
@@ -777,7 +831,12 @@ std::optional<Transfer::Stop> Transfer::decideRoot(std::size_t index, TransferPr
   struct stat existing{};
   if (lstat(target.c_str(), &existing) == 0) {
     if (existing.st_dev == source.st_dev && existing.st_ino == source.st_ino) {
-      if (moves) {
+      if (request_.type == OperationType::Rename && name != nameOf(root.source)) {
+        if (!sameName(name, nameOf(root.source)) || (!isFolder && source.st_nlink > 1)) {
+          return fail("\u201C" + shownName(name) + "\u201D already exists.");
+        }
+        mode = Mode::Direct;
+      } else if (moves) {
         mode = Mode::Skip;
       } else {
         target = join(folder, availableName(folder, name, isFolder));
@@ -832,7 +891,32 @@ std::optional<Transfer::Stop> Transfer::decideRoot(std::size_t index, TransferPr
 std::optional<Transfer::Stop> Transfer::directMove(std::size_t index, TransferProgress& progress) {
   const Root root = roots_[index];
   progress.setCurrent(shownName(nameOf(root.source)));
-  const int error = renameTo(root.source, root.target, root.replace);
+  struct stat from{};
+  struct stat to{};
+  const bool there = lstat(root.target.c_str(), &to) == 0;
+  int error = 0;
+  if (lstat(root.source.c_str(), &from) != 0) {
+    // Renamed just before an interruption, if what is there is what was asked.
+    const bool renamed = there && root.inode != 0 &&
+                         static_cast<std::uint64_t>(to.st_dev) == root.device &&
+                         static_cast<std::uint64_t>(to.st_ino) == root.inode;
+    error = renamed ? 0 : ENOENT;
+  } else if (request_.type == OperationType::Rename && there && from.st_ino == to.st_ino &&
+             from.st_dev == to.st_dev) {
+    // Only the case differs, which one rename would ignore.
+    const std::string folder = parentOf(root.target);
+    const std::string between =
+        join(folder, availableName(folder, nameOf(root.source) + " (renaming)", false));
+    error = renameTo(root.source, between, false);
+    if (error == 0) {
+      error = renameTo(between, root.target, false);
+      if (error != 0) {
+        renameTo(between, root.source, false);
+      }
+    }
+  } else {
+    error = renameTo(root.source, root.target, root.replace);
+  }
   if (error == EXDEV) {
     roots_[index].mode = Mode::Staged;
     recordRoot(index);
@@ -1004,6 +1088,19 @@ std::optional<Transfer::Stop> Transfer::staged(std::size_t index, TransferContro
   const bool folder = items_[top].entry.kind == EntryKind::Folder;
   const std::string targetParent = parentOf(root.target);
   const std::string staging = join(targetParent, stagingName(index, true));
+  if (!onDecidedStorage(root)) {
+    breakRoot(index, "The destination's storage isn't there.");
+    return std::nullopt;
+  }
+  struct stat named{};
+  if (root.publishingInode != 0 && lstat(staging.c_str(), &named) != 0 &&
+      lstat(root.target.c_str(), &named) == 0 &&
+      static_cast<std::uint64_t>(named.st_ino) == root.publishingInode) {
+    // Given its name just before an interruption.
+    published(index);
+    progress.itemsDone += 1;
+    return std::nullopt;
+  }
 
   if (folder) {
     struct stat present{};
@@ -1023,16 +1120,29 @@ std::optional<Transfer::Stop> Transfer::staged(std::size_t index, TransferContro
       return fatal(index, errno, progress);
     }
     for (std::size_t i = top + 1; i < top + root.count; ++i) {
+      const std::string relative = items_[i].entry.relative;
+      if (items_[i].state == ItemState::Done && items_[i].entry.kind == EntryKind::File &&
+          !holds(join(staging, relative), items_[i].entry.size)) {
+        // Lost, as when a storage was pulled out: copied again.
+        items_[i].state = ItemState::Pending;
+        items_[i].partial = 0;
+        progress.itemsDone -= std::min<std::uint64_t>(progress.itemsDone, 1);
+        progress.bytesDone -= std::min<std::uint64_t>(progress.bytesDone, items_[i].entry.size);
+      }
       if (items_[i].state != ItemState::Pending) {
         continue;
       }
       if (control.stopRequested()) {
         return stopped(control, progress);
       }
-      const std::string relative = items_[i].entry.relative;
       if (const std::optional<Stop> stop = copyEntry(index, i, join(root.source, relative),
                                                      join(staging, relative), control, progress)) {
         return stop;
+      }
+      // Recorded as done only once it is on the storage.
+      if (items_[i].state != ItemState::Failed && items_[i].entry.kind == EntryKind::File &&
+          !syncFile(join(staging, relative))) {
+        return fatal(index, errno, progress);
       }
       if (items_[i].state != ItemState::Failed) {
         setState(i, ItemState::Done);
@@ -1074,9 +1184,20 @@ std::optional<Transfer::Stop> Transfer::staged(std::size_t index, TransferContro
     return fatal(index, errno, progress);
   }
   std::string target = root.target;
+  struct stat staged{};
+  if (lstat(staging.c_str(), &staged) != 0) {
+    return fatal(index, errno, progress);
+  }
+  const auto publishing = [this, index, &staged](const std::string& name) {
+    journal_.append({"publishing", std::to_string(index),
+                     text(static_cast<std::uint64_t>(staged.st_ino)), name});
+    journal_.sync();
+  };
+  publishing(target);
   int error = renameTo(staging, target, root.replace);
   if (error == EEXIST || error == ENOTEMPTY) {
     target = join(targetParent, availableName(targetParent, nameOf(target), folder));
+    publishing(target);
     error = renameTo(staging, target, false);
   }
   if (error != 0) {
@@ -1085,18 +1206,8 @@ std::optional<Transfer::Stop> Transfer::staged(std::size_t index, TransferContro
   syncFolder(targetParent);
   roots_[index].target = target;
   recordRoot(index);
-  roots_[index].published = true;
-  journal_.append({"published", std::to_string(index)});
-  if (items_[top].state == ItemState::Pending) {
-    setState(top, ItemState::Done);
-  }
+  published(index);
   progress.itemsDone += 1;
-  const bool whole = std::none_of(items_.begin() + static_cast<std::ptrdiff_t>(top),
-                                  items_.begin() + static_cast<std::ptrdiff_t>(top + root.count),
-                                  [](const Item& item) { return item.state == ItemState::Failed; });
-  if (movesSource(request_.type) && whole) {
-    removeSource(index);
-  }
   return std::nullopt;
 }
 
@@ -1110,6 +1221,10 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
     return std::nullopt;
   }
   const Root root = roots_[index];
+  if (!onDecidedStorage(root)) {
+    breakRoot(index, "The destination's storage isn't there.");
+    return std::nullopt;
+  }
   std::map<std::string, std::string> folders = {{std::string(), root.target}};
   for (std::size_t i = root.first; i < root.first + root.count; ++i) {
     const Item& item = items_[i];
@@ -1223,7 +1338,7 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
     if (renames) {
       const int error = renameTo(from, destination, replace);
       if (error == 0) {
-        setState(i, ItemState::Done);
+        placed(i, destination);
         progress.itemsDone += 1;
         progress.bytesDone += entry.size;
         continue;
@@ -1270,7 +1385,7 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
       }
       failItem(index, i, describe(error));
     } else {
-      setState(i, ItemState::Done);
+      placed(i, destination);
     }
     progress.itemsDone += 1;
   }
@@ -1283,20 +1398,47 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
   }
   roots_[index].published = true;
   journal_.append({"published", std::to_string(index)});
-  const bool whole =
-      std::none_of(items_.begin() + static_cast<std::ptrdiff_t>(root.first),
-                   items_.begin() + static_cast<std::ptrdiff_t>(root.first + root.count),
-                   [](const Item& item) { return item.state == ItemState::Failed; });
-  if (movesSource(request_.type) && whole) {
-    removeSource(index);
-  }
   return std::nullopt;
+}
+
+bool Transfer::onDecidedStorage(const Root& root) const {
+  struct stat info{};
+  return stat(parentOf(root.target).c_str(), &info) == 0 &&
+         (root.folderDevice == 0 || static_cast<std::uint64_t>(info.st_dev) == root.folderDevice);
+}
+
+void Transfer::published(std::size_t index) {
+  roots_[index].published = true;
+  journal_.append({"published", std::to_string(index)});
+  const std::size_t top = roots_[index].first;
+  if (top < items_.size() && items_[top].state == ItemState::Pending) {
+    setState(top, ItemState::Done);
+  }
+}
+
+void Transfer::placed(std::size_t item, const std::string& destination) {
+  items_[item].mapped = destination;
+  journal_.append({"mapped", std::to_string(item), destination});
+  setState(item, ItemState::Done);
+}
+
+bool Transfer::awaitsRemoval(const Root& root) const {
+  return movesSource(request_.type) && root.published && !root.removed && root.walked &&
+         (root.mode == Mode::Staged || root.mode == Mode::Merge) &&
+         std::none_of(items_.begin() + static_cast<std::ptrdiff_t>(root.first),
+                      items_.begin() + static_cast<std::ptrdiff_t>(root.first + root.count),
+                      [](const Item& item) { return item.state == ItemState::Failed; });
 }
 
 void Transfer::removeSource(std::size_t index) {
   const Root root = roots_[index];
+  bool removed = true;
+  const auto kept = [this, &removed](const std::string& path, const std::string& reason) {
+    removed = false;
+    addFailed(path, reason);
+  };
   // Nothing goes until its copy, and the record of it, survive a loss of power.
-  if (!syncStorage(parentOf(root.target))) {
+  if (!onDecidedStorage(root) || !syncStorage(parentOf(root.target))) {
     addFailed(root.source, "The copy couldn't be written safely, so the original was kept.");
     return;
   }
@@ -1316,7 +1458,7 @@ void Transfer::removeSource(std::size_t index) {
         entry.relative.empty() ? root.source : join(root.source, entry.relative);
     if (entry.kind == EntryKind::Folder) {
       if (rmdir(path.c_str()) != 0 && errno == ENOTEMPTY && entry.relative.empty() && !skipped) {
-        addFailed(path, "Some items stayed in the original folder.");
+        kept(path, "Some items stayed in the original folder.");
       }
       continue;
     }
@@ -1327,7 +1469,7 @@ void Transfer::removeSource(std::size_t index) {
       }
       if (now.size != entry.size || now.modifiedSeconds != entry.modifiedSeconds ||
           now.modifiedNanoseconds != entry.modifiedNanoseconds || now.inode != entry.inode) {
-        addFailed(path, "It changed after it was copied, so the original was kept.");
+        kept(path, "It changed after it was copied, so the original was kept.");
         continue;
       }
     }
@@ -1337,12 +1479,20 @@ void Transfer::removeSource(std::size_t index) {
         continue;
       }
       if (static_cast<std::uint64_t>(now.st_ino) != entry.inode || !S_ISLNK(now.st_mode)) {
-        addFailed(path, "It changed after it was copied, so the original was kept.");
+        kept(path, "It changed after it was copied, so the original was kept.");
         continue;
       }
     }
+    // Where the copy is: beside the others, or wherever a merge put it.
+    const std::string copy = root.mode == Mode::Merge ? items_[i].mapped
+                             : entry.relative.empty() ? root.target
+                                                      : join(root.target, entry.relative);
+    if (entry.kind == EntryKind::File && !holds(copy, entry.size)) {
+      kept(path, "Its copy isn't there, so the original was kept.");
+      continue;
+    }
     if (unlink(path.c_str()) != 0 && errno != ENOENT) {
-      addFailed(path, describe(errno));
+      kept(path, describe(errno));
     }
   }
   if (request_.type == OperationType::Restore) {
@@ -1353,6 +1503,10 @@ void Transfer::removeSource(std::size_t index) {
     }
   }
   syncFolder(parentOf(root.source));
+  if (removed) {
+    roots_[index].removed = true;
+    journal_.append({"removed", std::to_string(index)});
+  }
 }
 
 Transfer::Stop Transfer::runDelete(TransferControl& control, TransferProgress& progress) {
@@ -1546,6 +1700,9 @@ Transfer::Stop Transfer::run(TransferControl& control, TransferProgress& progres
         return *stop;
       }
       break;
+    }
+    if (awaitsRemoval(roots_[r])) {
+      removeSource(r);
     }
   }
   if (!failed_.empty()) {

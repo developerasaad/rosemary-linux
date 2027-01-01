@@ -85,7 +85,7 @@ void FileList::setCut(std::set<std::string> cut) {
 }
 
 void FileList::setSubtitle(std::function<std::string(const services::FileEntry&)> subtitle) {
-  subtitle_ = std::move(subtitle);
+  subtitle_ = subtitle ? std::move(subtitle) : describe;
   blocks_.clear();
   invalidate();
 }

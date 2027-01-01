@@ -3,6 +3,7 @@
 
 #include "Interface/Components/Notifications/TransferCard.h"
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -14,6 +15,14 @@
 #include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::interface {
+namespace {
+
+bool failedTransfer(const services::OperationInfo& operation) {
+  return services::isTransfer(operation.type) &&
+         operation.state == services::OperationState::Failed;
+}
+
+}  // namespace
 
 TransferCard::TransferCard(Context& context)
     : toolkit::Panel(toolkit::ColorRole::SurfaceRaised, 20.0F, toolkit::Insets::all(4)),
@@ -22,7 +31,17 @@ TransferCard::TransferCard(Context& context)
   auto& line = column.emplace<toolkit::Linear>(toolkit::Axis::Horizontal);
   header_ = &line.emplace<toolkit::ListRow>(std::string());
   header_->setFlex(1);
-  header_->setOnClick([this] { setExpanded(!expanded_); });
+  header_->setOnClick([this] {
+    // A result with nothing failed has nothing to unfold.
+    const bool plain = results_ && std::none_of(context_.operations->list().begin(),
+                                                context_.operations->list().end(), failedTransfer);
+    if (plain && context_.showTransfers) {
+      context_.notifications.dismiss(id_);
+      context_.showTransfers();
+      return;
+    }
+    setExpanded(!expanded_);
+  });
   dismiss_ = &line.emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Dismiss");
   dismiss_->setAlign(toolkit::Align::Center, toolkit::Align::Center);
   dismiss_->setOnClick([this] { context_.notifications.dismiss(id_); });

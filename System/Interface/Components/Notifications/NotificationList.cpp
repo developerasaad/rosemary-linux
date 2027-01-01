@@ -88,6 +88,12 @@ void NotificationList::rebuild(const std::vector<services::Notification>& rest, 
             context_.resolveOperation(0);
             return;
           }
+          // Where there is no card for it, a result still leads to the list.
+          if (kind == kTransferResultKind && context_.showTransfers) {
+            context_.notifications.dismiss(id);
+            context_.showTransfers();
+            return;
+          }
           const bool open = std::any_of(actions.begin(), actions.end(), [](const auto& action) {
             return action.key == kDefaultAction;
           });

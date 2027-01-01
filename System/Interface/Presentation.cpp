@@ -166,7 +166,8 @@ foundation::Result<void> Presentation::initialize() {
               .images = *images_,
               .message = [this](const std::string& message) { showMessage(message); },
               .operations = operations_.get(),
-              .resolveOperation = [this](std::uint64_t id) { resolveOperation(id); }});
+              .resolveOperation = [this](std::uint64_t id) { resolveOperation(id); },
+              .showTransfers = [this] { showTransfers(); }});
   commands_ = std::make_unique<FileCommands>(
       *operations_, applications_, overlay->dialogs(),
       FileCommands::Hooks{
@@ -826,6 +827,15 @@ void Presentation::resolveOperation(std::uint64_t id) {
   updateOverlay();
 }
 
+void Presentation::showTransfers() {
+  if (locked_) {
+    return;
+  }
+  session_.root->banner().hide();
+  closeShade(false);
+  activation_->openFiles("org.veyrune.Files.desktop", {"transfers:"});
+}
+
 void Presentation::putOnClipboard(const foundation::FileSelection& selection) {
   link_.setClipboard(foundation::copiedFilesText(selection));
 }
@@ -981,6 +991,11 @@ void Presentation::refreshBanner() {
     session_.root->banner().hide();
     if (kind == kConflictKind) {
       resolveOperation(0);
+      return;
+    }
+    if (kind == kTransferResultKind) {
+      notifications_.dismiss(id);
+      showTransfers();
       return;
     }
     for (const auto& action : actions) {

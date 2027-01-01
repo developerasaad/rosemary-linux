@@ -122,6 +122,7 @@ class Presentation {
   void showPowerMenu();
   // Asks the question of a file operation; 0 for the first that waits.
   void resolveOperation(std::uint64_t id);
+  void showTransfers();
   // Files from home on the clipboard, and what becomes of a pasted cut.
   void putOnClipboard(const foundation::FileSelection& selection);
   void followPastes();

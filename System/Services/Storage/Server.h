@@ -56,6 +56,8 @@ class OperationServer {
  private:
   struct Bus;
   void announce();
+  // Counts a transfer in the batch that is summed up when all are over.
+  void follow(std::uint64_t id);
   void showTransfers(const std::vector<OperationInfo>& operations);
   void showConflicts(const std::vector<OperationInfo>& operations);
   void summarize(const std::vector<OperationInfo>& operations);

@@ -159,6 +159,8 @@ struct Notifications::Impl {
   std::optional<std::vector<Notification>> list;
   Signal changed;
   std::map<std::uint32_t, foundation::Source> timers;
+  std::map<std::uint32_t, std::string> workers;  // the senders of work under way
+  guint owners = 0;
   std::uint32_t lastId = 0;
   foundation::Handle<GDBusNodeInfo, g_dbus_node_info_unref> node;
   foundation::GObjectPtr<GDBusConnection> bus;
@@ -276,6 +278,9 @@ struct Notifications::Impl {
     if (object != 0) {
       g_dbus_connection_unregister_object(bus.get(), object);
     }
+    if (owners != 0) {
+      g_dbus_connection_signal_unsubscribe(bus.get(), owners);
+    }
     if (name != 0) {
       g_bus_unown_name(name);
     }
@@ -295,6 +300,7 @@ struct Notifications::Impl {
   void remove(std::uint32_t id, Reason reason) {
     list->erase(find(id));
     timers.erase(id);
+    workers.erase(id);
     emit("NotificationClosed", g_variant_new("(uu)", id, static_cast<guint32>(reason)));
   }
 
@@ -305,7 +311,7 @@ struct Notifications::Impl {
     }
   }
 
-  std::uint32_t notify(GVariant* parameters) {
+  std::uint32_t notify(GVariant* parameters, const char* sender) {
     const char* appName = nullptr;
     const char* appIcon = nullptr;
     const char* summary = nullptr;
@@ -371,6 +377,11 @@ struct Notifications::Impl {
       list->insert(list->begin(), std::move(next));
     }
     timers.erase(id);
+    if (stays && sender != nullptr) {
+      workers[id] = sender;
+    } else {
+      workers.erase(id);
+    }
     if (const auto timeout = notificationTimeout(expiry, critical); timeout && !stays) {
       timers[id] = loop.after(*timeout, [this, id] { close(id, Reason::Expired); });
     }
@@ -384,15 +395,29 @@ struct Notifications::Impl {
     return id;
   }
 
-  static void call(GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar* method,
-                   GVariant* parameters, GDBusMethodInvocation* invocation, gpointer self) {
+  // Work under way whose sender has gone will never be ended by it.
+  void lose(std::string_view sender) {
+    std::vector<std::uint32_t> lost;
+    for (const auto& [id, owner] : workers) {
+      if (owner == sender) {
+        lost.push_back(id);
+      }
+    }
+    for (const std::uint32_t id : lost) {
+      close(id, Reason::Undefined);
+    }
+  }
+
+  static void call(GDBusConnection*, const gchar* caller, const gchar*, const gchar*,
+                   const gchar* method, GVariant* parameters, GDBusMethodInvocation* invocation,
+                   gpointer self) {
     auto* impl = static_cast<Impl*>(self);
     const std::string_view called = method;
     if (!impl->list) {
       g_dbus_method_invocation_return_dbus_error(invocation, "org.freedesktop.DBus.Error.Failed",
                                                  "the service is not running");
     } else if (called == "Notify") {
-      const std::uint32_t id = impl->notify(parameters);
+      const std::uint32_t id = impl->notify(parameters, caller);
       g_dbus_method_invocation_return_value(invocation, g_variant_new("(u)", id));
     } else if (called == "CloseNotification") {
       guint32 id = 0;
@@ -418,6 +443,20 @@ struct Notifications::Impl {
     if (impl->object == 0) {
       g_warning("%s", busError("notifications", foundation::GErrorPtr(error)).describe().c_str());
     }
+    impl->owners = g_dbus_connection_signal_subscribe(
+        connection, "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged",
+        "/org/freedesktop/DBus", nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*,
+           GVariant* parameters, gpointer data) {
+          const char* name = nullptr;
+          const char* previous = nullptr;
+          const char* next = nullptr;
+          g_variant_get(parameters, "(&s&s&s)", &name, &previous, &next);
+          if (*next == '\0') {
+            static_cast<Impl*>(data)->lose(name);
+          }
+        },
+        impl, nullptr);
     static const GDBusInterfaceVTable listMethods{listCall, nullptr, nullptr, {}};
     impl->listObject = g_dbus_connection_register_object(
         connection, kListPath, impl->listNode->interfaces[0], &listMethods, impl, nullptr, nullptr);

@@ -85,8 +85,10 @@ class Transfer {
     bool replace = false;
     bool published = false;
     bool walked = false;
-    bool broken = false;       // failed; tried again only on retry
-    std::uint64_t device = 0;  // of what is deleted or trashed, as asked for
+    bool broken = false;                // failed; tried again only on retry
+    bool removed = false;               // the source of a move, after its publication
+    std::uint64_t publishingInode = 0;  // of staging about to be given its name
+    std::uint64_t device = 0;           // of what is deleted or trashed, as asked for
     std::uint64_t inode = 0;
     std::uint64_t folderDevice = 0;  // of the folder that the target is in
     std::size_t first = 0;
@@ -121,6 +123,12 @@ class Transfer {
   std::optional<Stop> copyEntry(std::size_t root, std::size_t item, const std::string& source,
                                 const std::string& staging, TransferControl& control,
                                 TransferProgress& progress);
+  bool onDecidedStorage(const Root& root) const;
+  // Records that a root has its name at the destination.
+  void published(std::size_t root);
+  // Records where a merge put a file.
+  void placed(std::size_t item, const std::string& destination);
+  bool awaitsRemoval(const Root& root) const;
   void removeSource(std::size_t root);
 
   Stop runDelete(TransferControl& control, TransferProgress& progress);
@@ -142,6 +150,8 @@ class Transfer {
   void setState(std::size_t item, ItemState state);
   void failItem(std::size_t root, std::size_t item, const std::string& reason);
   void addFailed(const std::string& path, const std::string& reason);
+  // As addFailed, without recording it again.
+  void noteFailed(const std::string& path, const std::string& reason);
   // The answer to a conflict at destination, or nothing, having asked.
   std::optional<ConflictChoice> answer(const std::string& source, const std::string& destination,
                                        const TreeEntry& entry);

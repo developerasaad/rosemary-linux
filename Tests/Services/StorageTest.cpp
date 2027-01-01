@@ -322,6 +322,50 @@ TEST(Storage, KeepsAFailureToRetryUntilItIsDismissed) {
   EXPECT_FALSE(records.exists(std::to_string(id) + ".journal"));
 }
 
+TEST(Storage, NeverReplacesWhatTheSameOperationPutThere) {
+  Folder from;
+  Folder to;
+  Folder records;
+  from.folder("x");
+  from.folder("y");
+  from.write("x/a", "from x");
+  from.write("y/a", "from y");
+  to.write("a", "old");
+  Transfer transfer(
+      7, request(OperationType::Move, {from.uri("x/a"), from.uri("y/a")}, uriFromPath(to.path)),
+      records.at("7.journal"));
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  transfer.decide(ConflictChoice::Replace, true);
+  EXPECT_EQ(runOnce(transfer), Transfer::Stop::Done);
+  EXPECT_EQ(to.read("a"), "from x");
+  EXPECT_EQ(to.read("a (2)"), "from y");
+}
+
+TEST(Storage, RemembersWhatFailedAcrossARestartAndARetry) {
+  Folder from;
+  Folder to;
+  Folder records;
+  from.folder("odd");
+  ASSERT_EQ(mkfifo(from.at("odd/pipe").c_str(), 0600), 0);
+  from.write("note", "new");
+  to.write("note", "old");
+  {
+    Transfer transfer(
+        8, request(OperationType::Copy, {from.uri("odd"), from.uri("note")}, uriFromPath(to.path)),
+        records.at("8.journal"));
+    ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  }
+  std::unique_ptr<Transfer> recovered = Transfer::recover(records.at("8.journal"));
+  ASSERT_NE(recovered, nullptr);
+  ASSERT_EQ(runOnce(*recovered), Transfer::Stop::Conflict);
+  recovered->decide(ConflictChoice::Skip, false);
+  EXPECT_EQ(runOnce(*recovered), Transfer::Stop::Failed);
+  EXPECT_EQ(recovered->failed().size(), 1U);
+  recovered->retry();
+  EXPECT_EQ(runOnce(*recovered), Transfer::Stop::Failed);
+  EXPECT_EQ(to.read("note"), "old");
+}
+
 TEST(Storage, ReadsOnlyLocalFilesFromTheClipboard) {
   const foundation::FileSelection cut{.cut = true, .uris = {"file:///tmp/a%20b"}};
   EXPECT_EQ(foundation::parseCopiedFiles(foundation::copiedFilesText(cut)), cut);

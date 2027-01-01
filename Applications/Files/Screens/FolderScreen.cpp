@@ -103,16 +103,22 @@ FolderScreen::FolderScreen(FilesApp& app, services::Folder::Kind kind, std::stri
       app_.environment().images, app_.thumbnails(),
       FileList::Callbacks{.tap = [this](std::size_t index) { tap(index); },
                           .hold = [this](std::size_t index) { hold(index); }});
-  app_.thumbnails().setOnReady([this] { list_->invalidate(); });
+  app_.thumbnails().setOnReady(this, [this] { list_->invalidate(); });
   bottom_ = &column_->emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 8.0F,
                                                toolkit::Insets::symmetric(12, 8));
   folder_ = std::make_unique<services::Folder>(app_.environment().loop, kind_, uri_);
-  changed_ = folder_->changed().connect([this] { refresh(); });
+  changed_ = folder_->changed().connect([this] {
+    if (searching_ && !search_->text().empty()) {
+      searchDelay_ =
+          app_.environment().loop.after(kSearchDelay, [this] { search(search_->text()); });
+    }
+    refresh();
+  });
   showCrumbs();
   refresh();
 }
 
-FolderScreen::~FolderScreen() { app_.thumbnails().setOnReady({}); }
+FolderScreen::~FolderScreen() { app_.thumbnails().forget(this); }
 
 void FolderScreen::layoutChildren(const toolkit::Appearance& appearance) {
   column_->measure({size().width(), size().height()}, appearance);
@@ -145,7 +151,7 @@ bool FolderScreen::writable() const {
 
 void FolderScreen::update() {
   // A new screen below may have replaced the callback.
-  app_.thumbnails().setOnReady([this] { list_->invalidate(); });
+  app_.thumbnails().setOnReady(this, [this] { list_->invalidate(); });
   refresh();
 }
 
@@ -207,6 +213,8 @@ void FolderScreen::refresh() {
     list_->setSubtitle([](const services::FileEntry& entry) {
       return around(services::pathFromUri(entry.uri).value_or("/"));
     });
+  } else {
+    list_->setSubtitle({});
   }
   list_->setEntries(std::move(entries), app_.view().grid);
   list_->setSelection(selected_, selecting_);

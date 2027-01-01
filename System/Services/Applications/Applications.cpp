@@ -44,18 +44,21 @@ Scan scan() {
     // Applies NoDisplay, OnlyShowIn and NotShowIn. Hidden entries and failed
     // TryExec checks are not listed at all.
     const char* id = g_app_info_get_id(info.get());
-    if (id == nullptr || !G_IS_DESKTOP_APP_INFO(info.get()) ||
-        !g_app_info_should_show(info.get())) {
+    if (id == nullptr || !G_IS_DESKTOP_APP_INFO(info.get())) {
       continue;
     }
     auto* desktop = G_DESKTOP_APP_INFO(info.get());
+    // One that is not listed may still be the one that opens a kind of file.
+    found.infos.emplace(
+        id, foundation::GObjectPtr<GDesktopAppInfo>(G_DESKTOP_APP_INFO(g_object_ref(desktop))));
+    if (!g_app_info_should_show(info.get())) {
+      continue;
+    }
     ApplicationEntry entry;
     entry.id = id;
     entry.name = displayText(g_app_info_get_display_name(info.get()), kNameBytes);
     entry.iconName = value(desktop, "Icon");
     entry.startupClass = value(desktop, "StartupWMClass");
-    found.infos.emplace(
-        entry.id, foundation::GObjectPtr<GDesktopAppInfo>(G_DESKTOP_APP_INFO(info.release())));
     const foundation::GCharPtr key(g_utf8_collate_key(entry.name.c_str(), -1));
     sorted.emplace_back(key.get(), std::move(entry));
   }

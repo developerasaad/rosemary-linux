@@ -235,6 +235,9 @@ void Carousel::choose(int screen) {
 void Carousel::dragStarted() {
   start_ = position_.value();
   startScreen_ = nearest(start_);
+  if (dragStart_) {
+    dragStart_();
+  }
 }
 
 void Carousel::dragged(float translation) {
