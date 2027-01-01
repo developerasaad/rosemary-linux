@@ -104,8 +104,15 @@ shot() { # name
 # Files and folders of the home screen folder, beside the applications.
 as_user mkdir -p "/home/$user/Desktop/Projects"
 as_user sh -c "echo 'Notes' >'/home/$user/Desktop/notes.txt'"
+# The same name in the folder, so that pasting it there has to be asked about.
+as_user sh -c "echo 'Other notes' >'/home/$user/Desktop/Projects/notes.txt'"
 start
 shot home
+# A long press on the Trash launcher, and a tap outside that only closes it.
+tell hold 242 191 242 191
+shot home-trash-menu
+tell tap 196 700
+front home
 tell open files
 sleep 3
 window veyrune-files
@@ -125,6 +132,23 @@ tell open files trash:
 sleep 1
 front application
 shot files-trash
+# A folder asked for by its address; its overflow menu, a file copied from its
+# menu and pasted where the same name is.
+tell "open files file:///home/$user/Desktop"
+sleep 2
+tell tap 367 66
+shot files-overflow
+tell tap 100 700
+tell hold 60 224 60 224
+shot files-file-menu
+tell tap 150 407
+tell tap 196 168
+sleep 2
+tell hold 196 300 196 300
+shot files-empty-menu
+tell tap 270 330
+sleep 3
+shot files-conflict
 pkill -u "$user" -f /veyrune-files || true
 sleep 1
 tell open home
@@ -136,6 +160,10 @@ tell open settings wifi
 shot settings-network
 tell open settings display
 shot settings-display
+# The timeout is chosen from a dropdown below its row; a tap outside closes it.
+tell tap 196 263
+shot settings-dropdown
+tell tap 196 700
 tell open settings about
 shot settings-about
 tell open settings advanced
