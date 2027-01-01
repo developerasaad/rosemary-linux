@@ -472,23 +472,23 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId, const std::s
     }
   }
   started.timeout = loop.after(kLaunchTimeout, [this] { endLaunch(true); });
-  const std::string source = started.source;
+  const std::string launchedFrom = started.source;
   launch = std::move(started);
   // The splash grows from the tile at once, before the program has started; one
   // of the same entry that was on its way back turns round where it is.
   if (front != Front::Application) {
     // Another application's splash, still on its way home, goes on there.
     if (const std::string leaving = stage->application(Stage::kSplash);
-        !leaving.empty() && leaving != source) {
+        !leaving.empty() && leaving != launchedFrom) {
       stage->rename(Stage::kSplash, Stage::kLeaving);
       stage->animate(Stage::kLeaving, homePose(leaving), kHomeSpring,
                      [this] { arriveHome(Stage::kLeaving); });
     }
-    const Pose start = stage->application(Stage::kSplash) == source
-                           ? stage->pose(Stage::kSplash).value_or(tilePose(source))
-                           : tilePose(source);
-    stage->set(Stage::kSplash, source, start);
-    stage->linkIcon(Stage::kSplash, iconOf(source));
+    const Pose start = stage->application(Stage::kSplash) == launchedFrom
+                           ? stage->pose(Stage::kSplash).value_or(tilePose(launchedFrom))
+                           : tilePose(launchedFrom);
+    stage->set(Stage::kSplash, launchedFrom, start);
+    stage->linkIcon(Stage::kSplash, iconOf(launchedFrom));
     Pose full = fullPose();
     full.splash = 1;
     stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds));
@@ -525,11 +525,11 @@ void Compositor::Impl::endLaunch(bool failed) {
     return;
   }
   const std::string app = launch->app;
-  const std::string source = launch->source;
+  const std::string launchedFrom = launch->source;
   launch.reset();
   if (stage->has(Stage::kSplash)) {
-    stage->linkIcon(Stage::kSplash, iconOf(source));
-    stage->animate(Stage::kSplash, homePose(source), kHomeSpring,
+    stage->linkIcon(Stage::kSplash, iconOf(launchedFrom));
+    stage->animate(Stage::kSplash, homePose(launchedFrom), kHomeSpring,
                    [this] { arriveHome(Stage::kSplash); });
     if (front == Front::Home) {
       recedeHome(false);
