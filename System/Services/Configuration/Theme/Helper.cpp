@@ -39,10 +39,6 @@ bool allowed(uid_t user) {
 }
 
 int serve() {
-  if (!allowed(peer(STDIN_FILENO))) {
-    std::cout << "error: only the user at the display may change the theme\n";
-    return 1;
-  }
   std::array<char, 16> text{};
   std::size_t length = 0;
   while (length < text.size() &&
@@ -52,6 +48,12 @@ int serve() {
       break;
     }
     length += static_cast<std::size_t>(count);
+  }
+  // Read first: closing with a request unread would reset the connection, and the
+  // client would not learn why it was refused.
+  if (!allowed(peer(STDIN_FILENO))) {
+    std::cout << "error: only the user at the display may change the theme\n";
+    return 1;
   }
   const std::optional<bool> dark = parseTheme({text.data(), length});
   if (!dark) {
