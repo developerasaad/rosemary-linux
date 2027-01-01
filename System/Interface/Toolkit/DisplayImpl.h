@@ -275,7 +275,7 @@ struct Display::Impl {
   std::unique_ptr<Incoming> dropping;
 
   // Drags from the surfaces.
-  void startDrag(Surface::Impl& origin, int touch, DragContent content);
+  void startDrag(Surface::Impl& origin, int pointId, DragContent content);
   void endDrag();
   std::unique_ptr<Outgoing> outgoing;
 };

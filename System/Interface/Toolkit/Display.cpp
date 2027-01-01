@@ -918,15 +918,15 @@ void Display::Impl::deliver() {
   wl_display_flush(display);
 }
 
-void Display::Impl::startDrag(Surface::Impl& origin, int touch, DragContent content) {
+void Display::Impl::startDrag(Surface::Impl& origin, int pointId, DragContent content) {
   std::optional<std::uint32_t> pressSerialOfTouch;
-  if (touch == kPointerId) {
+  if (pointId == kPointerId) {
     if (pressed) {
       pressSerialOfTouch = pressSerial;
     }
   } else {
     for (const Finger& finger : fingers) {
-      if (finger.id == touch) {
+      if (finger.id == pointId) {
         pressSerialOfTouch = finger.serial;
       }
     }
@@ -982,10 +982,10 @@ void Display::Impl::startDrag(Surface::Impl& origin, int touch, DragContent cont
   }
   outgoing = std::move(drag);
   // The compositor takes the touch from here and sends nothing more of it.
-  if (touch == kPointerId) {
+  if (pointId == kPointerId) {
     pressed.reset();
   } else {
-    std::erase_if(fingers, [touch](const Finger& each) { return each.id == touch; });
+    std::erase_if(fingers, [pointId](const Finger& each) { return each.id == pointId; });
   }
   wl_display_flush(display);
 }
