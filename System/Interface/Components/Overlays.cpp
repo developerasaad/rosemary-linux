@@ -7,6 +7,7 @@
 namespace veyrune::toolkit {
 
 Overlays::Overlays(std::size_t dialogLayers) {
+  names_ = &emplace<NameEditor>();
   for (std::size_t i = 0; i < std::max<std::size_t>(dialogLayers, 1); ++i) {
     dialogs_.push_back(&emplace<Dialogs>());
   }
@@ -28,12 +29,17 @@ bool Overlays::back() {
       return true;
     }
   }
+  if (names_->editing()) {
+    names_->cancel();
+    return true;
+  }
   return false;
 }
 
 bool Overlays::open() const {
-  return menus_->shown() || std::any_of(dialogs_.begin(), dialogs_.end(),
-                                        [](const Dialogs* each) { return each->shown(); });
+  return menus_->shown() || names_->editing() ||
+         std::any_of(dialogs_.begin(), dialogs_.end(),
+                     [](const Dialogs* each) { return each->shown(); });
 }
 
 void Overlays::setInsets(float top, float bottom) {
@@ -42,6 +48,7 @@ void Overlays::setInsets(float top, float bottom) {
     each->setBottomInset(bottom);
   }
   menus_->setInsets(top, bottom);
+  names_->setInsets(top, bottom);
 }
 
 }  // namespace veyrune::toolkit

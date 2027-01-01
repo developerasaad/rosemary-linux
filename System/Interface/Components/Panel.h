@@ -33,4 +33,14 @@ class Panel : public Overlay {
   std::function<void()> tapped_;
 };
 
+// A screen that fills its window edge to edge: its background reaches behind the
+// system bars, and what is in it keeps clear of them.
+class ScreenPanel : public Panel {
+ public:
+  explicit ScreenPanel(ColorRole background = ColorRole::Background) : Panel(background) {}
+
+ protected:
+  void layoutChildren(const Appearance& appearance) override;
+};
+
 }  // namespace veyrune::toolkit

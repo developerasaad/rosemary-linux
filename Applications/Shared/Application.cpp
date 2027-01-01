@@ -78,7 +78,7 @@ void Root::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const 
 
 void Root::layoutChildren(const toolkit::Appearance& appearance) {
   const SkRect safe = insets_.inside(size());
-  content_->arrange(safe, appearance);
+  content_->arrange(edgeToEdge_ ? localBounds() : safe, appearance);
   // The dialogs' scrim covers the whole window.
   overlays_->arrange(localBounds(), appearance);
   const float width = std::max(safe.width() - 2 * kMessageMargin, 0.0F);

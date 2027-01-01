@@ -9,11 +9,13 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "Applications/Files/Screens/Screen.h"
 #include "Foundation/Gio.h"
+#include "Foundation/MainLoop.h"
 #include "Foundation/Signal.h"
 #include "Interface/Toolkit/Icons/Images.h"
 #include "Services/Storage/Folder.h"
@@ -35,11 +37,23 @@ class PlacesScreen final : public Screen {
   std::string destination() const override { return "places:"; }
   void update() override { refresh(); }
   void appearanceChanged() override;
-
- protected:
-  void layoutChildren(const toolkit::Appearance& appearance) override;
+  // Files dropped on a place go into it, and on Trash are moved there; a drag
+  // resting on a place opens it.
+  std::optional<toolkit::DragAction> dragOver(const toolkit::Drag& drag, SkPoint point) override;
+  void dragLeft() override;
+  void dropped(const toolkit::Drag& drag, SkPoint point) override;
 
  private:
+  // A row that a drag can rest on.
+  struct Spot {
+    toolkit::ListRow* row = nullptr;
+    std::string uri;
+    bool trash = false;
+    bool writable = false;  // takes drops
+  };
+  const Spot* spotAt(SkPoint surface) const;
+  void springTo(const Spot* spot);
+
   void refresh();
   void measureSpace();
   toolkit::ListRow& row(toolkit::Linear& group, const std::string& title,
@@ -55,6 +69,9 @@ class PlacesScreen final : public Screen {
   std::string transfers_;  // what the transfers row says
   std::map<std::string, interface::ImageSlot> slots_;
   std::map<std::string, toolkit::ListRow*> icons_;
+  std::vector<Spot> spots_;
+  std::string springKey_;
+  foundation::Source springTimer_;
   std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
   services::Subscription volumes_;
   services::Subscription operations_;

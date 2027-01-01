@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -22,6 +23,7 @@
 #include "Foundation/FileSelection.h"
 #include "Foundation/MainLoop.h"
 #include "Services/Storage/CopyFile.h"
+#include "Services/Storage/Entry.h"
 #include "Services/Storage/Journal.h"
 #include "Services/Storage/Operation.h"
 #include "Services/Storage/Paths.h"
@@ -482,6 +484,29 @@ TEST(Storage, AllowsOnlyTheLifecycleTransitions) {
   EXPECT_FALSE(mayChange(OperationState::Completed, OperationState::Running));
   EXPECT_FALSE(mayChange(OperationState::Cancelled, OperationState::Queued));
   EXPECT_FALSE(mayChange(OperationState::Paused, OperationState::Completed));
+}
+
+TEST(Storage, ClassifiesByNameAndByContentWhereTheNameDoesNotTell) {
+  const Folder folder;
+  folder.write("script", "#!/bin/sh\necho hi\n");
+  folder.write("notes.md", "# Notes\n");
+  folder.write("archive.tar.gz", "x");
+  ASSERT_EQ(symlink("gone", folder.at("dangling").c_str()), 0);
+
+  const std::optional<FileEntry> script = queryEntry(folder.uri("script"));
+  ASSERT_TRUE(script);
+  EXPECT_EQ(script->mime, "application/x-shellscript");
+  EXPECT_EQ(queryEntry(folder.uri("notes.md"))->mime, "text/markdown");
+  EXPECT_EQ(queryEntry(folder.uri("archive.tar.gz"))->mime, "application/x-compressed-tar");
+  const std::optional<FileEntry> dangling = queryEntry(folder.uri("dangling"));
+  ASSERT_TRUE(dangling);
+  EXPECT_TRUE(dangling->link);
+  EXPECT_TRUE(dangling->broken);
+
+  EXPECT_EQ(typeOfName("photo.png"), "image/png");
+  EXPECT_TRUE(typeOfName("unnamed").empty());
+  const std::vector<std::string> icons = fileIconNames("text/x-python");
+  EXPECT_NE(std::find(icons.begin(), icons.end(), "text-x-generic"), icons.end());
 }
 
 }  // namespace

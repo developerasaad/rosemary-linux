@@ -124,12 +124,24 @@ SkSize ListRow::onMeasure(const Constraints& constraints, const Appearance& appe
   return {width, appearance.metrics.rowHeight};
 }
 
+void ListRow::setDropTarget(bool target) {
+  if (target != dropTarget_) {
+    dropTarget_ = target;
+    invalidate();
+  }
+}
+
 void ListRow::paint(SkCanvas& canvas, const Appearance& appearance) const {
   const Metrics& metrics = appearance.metrics;
   const SkRect bounds = localBounds();
   if (pressDepth() > 0) {
     fillRect(canvas, bounds, metrics.radiusSmall,
              withAlpha(appearance.color(ColorRole::TextPrimary), 0.08F * pressDepth()));
+  }
+  if (dropTarget_) {
+    const SkColor accent = appearance.color(ColorRole::Accent);
+    fillRect(canvas, bounds, metrics.radiusSmall, withAlpha(accent, 0.24F));
+    strokeRect(canvas, bounds.makeInset(1, 1), metrics.radiusSmall, accent, 2);
   }
   float right = bounds.width() - kPadding;
   const float middle = bounds.height() / 2;

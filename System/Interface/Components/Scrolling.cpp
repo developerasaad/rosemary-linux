@@ -3,6 +3,7 @@
 #include "Interface/Components/Scrolling.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace veyrune::toolkit {
@@ -13,6 +14,14 @@ constexpr float kOverscroll = 0.35F;
 // A swipe dismisses past this share of the view, or faster than this.
 constexpr float kDismissShare = 0.35F;
 constexpr float kDismissVelocity = 700;
+// A drag this near an end of a list scrolls it, faster the nearer it is.
+constexpr float kScrollEdge = 56;
+constexpr float kEdgeSpeed = 560;
+// A drag this near a side of the screens for this long turns to the next.
+constexpr float kTurnEdge = 28;
+constexpr std::chrono::milliseconds kTurnWait{600};
+// A wheel's step scrolls this much for each unit of its value.
+constexpr float kWheelStep = 4;
 
 float resist(float value, float low, float high) {
   if (value < low) {
@@ -166,6 +175,58 @@ void ScrollView::scrollTo(float offset, bool animated) {
   }
 }
 
+void ScrollView::dragWithin(const Drag&, SkPoint point) {
+  const float at = axis() == Axis::Vertical ? point.y() : point.x();
+  const float edge = std::min(kScrollEdge, length() / 4);
+  float speed = 0;
+  if (max_ > 0 && edge > 0) {
+    if (at < edge) {
+      speed = -kEdgeSpeed * std::min((edge - at) / edge, 1.0F);
+    } else if (at > length() - edge) {
+      speed = kEdgeSpeed * std::min((at - (length() - edge)) / edge, 1.0F);
+    }
+  }
+  edgeSpeed_ = speed;
+  if (speed == 0) {
+    edgeAt_.reset();
+  } else {
+    animate();
+  }
+}
+
+void ScrollView::dragLeft() {
+  edgeSpeed_ = 0;
+  edgeAt_.reset();
+}
+
+bool ScrollView::scrolled(float dx, float dy) {
+  if (max_ <= 0) {
+    return false;
+  }
+  const float delta = (axis() == Axis::Vertical ? dy : dx) * kWheelStep;
+  position_.set(std::clamp(position_.value() + delta, 0.0F, max_));
+  apply();
+  return true;
+}
+
+bool ScrollView::onFrame(Time now) {
+  const bool moving = DragView::onFrame(now);
+  const bool atEnd =
+      edgeSpeed_ < 0 ? position_.value() <= 0 : edgeSpeed_ > 0 && position_.value() >= max_;
+  if (edgeSpeed_ == 0 || atEnd) {
+    edgeAt_.reset();
+    return moving;
+  }
+  if (edgeAt_) {
+    // A late frame moves no further than a regular one would.
+    const float seconds = std::min(std::chrono::duration<float>(now - *edgeAt_).count(), 0.05F);
+    position_.set(std::clamp(position_.value() + edgeSpeed_ * seconds, 0.0F, max_));
+    apply();
+  }
+  edgeAt_ = now;
+  return true;
+}
+
 void ScrollView::dragged(float translation) {
   position_.set(resist(start_ - translation, 0, max_));
 }
@@ -220,6 +281,27 @@ void Carousel::setScreen(int screen, bool animated) {
     apply();
   }
   choose(chosen);
+}
+
+void Carousel::dragWithin(const Drag&, SkPoint point) {
+  const int side = point.x() < kTurnEdge ? -1 : point.x() > size().width() - kTurnEdge ? 1 : 0;
+  if (side == turning_) {
+    return;
+  }
+  turning_ = side;
+  turnTimer_.reset();
+  if (side != 0) {
+    turnTimer_ = after(kTurnWait, [this] {
+      turnTimer_.reset();
+      setScreen(screen_ + turning_, true);
+      // Again only once the drag has left the side and come back.
+    });
+  }
+}
+
+void Carousel::dragLeft() {
+  turning_ = 0;
+  turnTimer_.reset();
 }
 
 void Carousel::choose(int screen) {

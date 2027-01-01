@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
+#include <cstdlib>
 #include <deque>
 #include <utility>
 
@@ -16,12 +18,15 @@
 #include "Foundation/Handle.h"
 #include "Interface/Components/Button.h"
 #include "Interface/Components/ContextArea.h"
+#include "Interface/Components/DragPreview.h"
 #include "Interface/Components/Label.h"
+#include "Interface/Components/NameEditor.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Components/Skeleton.h"
 #include "Interface/Components/SymbolButton.h"
 #include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
+#include "Interface/Toolkit/Shapes.h"
 #include "Services/Storage/Paths.h"
 
 namespace veyrune::files {
@@ -31,6 +36,12 @@ constexpr float kHeaderHeight = 56;
 constexpr auto kSearchDelay = std::chrono::milliseconds(300);
 constexpr std::size_t kMostResults = 500;
 constexpr std::size_t kMostSearched = 50000;
+// A drag that rests on a folder, a crumb or Back for this long goes there.
+constexpr std::chrono::milliseconds kSpringWait{700};
+// How long a revealed item is marked.
+constexpr std::chrono::milliseconds kMarkTime{1500};
+// An item being named that is not made yet.
+constexpr const char* kNewItem = "veyrune-new:";
 
 // Names containing text, below a folder. Links are not followed, and hidden
 // folders are only searched when they are shown.
@@ -97,7 +108,7 @@ FolderScreen::FolderScreen(FilesApp& app, services::Folder::Kind kind, std::stri
   // The empty space below the files offers what the place does.
   auto& area = column_->emplace<toolkit::ContextArea>(
       [this](SkPoint point) { placeMenu(point); },
-      [this](SkPoint point) { return !list_->occupied(point); });
+      [this](SkPoint point) { return !list_->itemAt(point).has_value(); });
   area.setFlex(1);
   scroll_ = &area.setContent(std::make_unique<toolkit::ScrollView>());
   auto& content = scroll_->setContent(std::make_unique<toolkit::Linear>(
@@ -108,7 +119,8 @@ FolderScreen::FolderScreen(FilesApp& app, services::Folder::Kind kind, std::stri
       app_.environment().images, app_.thumbnails(),
       FileList::Callbacks{
           .tap = [this](std::size_t index) { tap(index); },
-          .hold = [this](std::size_t index, SkPoint point) { hold(index, point); }});
+          .menu = [this](std::size_t index, SkPoint point) { menuAt(index, point); },
+          .drag = [this](std::size_t index, int touch) { drag(index, touch); }});
   app_.thumbnails().setOnReady(this, [this] { list_->invalidate(); });
   bottom_ = &column_->emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 8.0F,
                                                toolkit::Insets::symmetric(12, 8));
@@ -130,8 +142,19 @@ FolderScreen::FolderScreen(FilesApp& app, services::Folder::Kind kind, std::stri
 FolderScreen::~FolderScreen() { app_.thumbnails().forget(this); }
 
 void FolderScreen::layoutChildren(const toolkit::Appearance& appearance) {
-  column_->measure({size().width(), size().height()}, appearance);
-  column_->arrange(localBounds(), appearance);
+  ScreenPanel::layoutChildren(appearance);
+  // Kept in sight as the keyboard takes room.
+  if (naming_) {
+    scrollInto(*naming_);
+  } else if (!revealed_.empty() && entryOf(revealed_)) {
+    scrollInto(revealed_);
+    list_->setDropTarget(revealed_);
+    markTimer_ = app_.environment().loop.after(kMarkTime, [this] {
+      markTimer_.reset();
+      list_->setDropTarget({});
+    });
+    revealed_.clear();
+  }
 }
 
 std::string FolderScreen::destination() const {
@@ -197,7 +220,10 @@ services::ActionContext FolderScreen::context(std::vector<services::FileEntry> i
           .clipboard = app_.clipboard() && !app_.clipboard()->uris.empty(),
           .picking = app_.picking().has_value(),
           .trashEmpty = !contents || contents->entries.empty(),
-          .listed = !list_->entries().empty()};
+          .listed = !list_->entries().empty(),
+          .folder = uri_,
+          .clipboardUris = app_.clipboard() ? app_.clipboard()->uris : std::vector<std::string>(),
+          .clipboardCut = app_.clipboard() && app_.clipboard()->cut};
 }
 
 void FolderScreen::update() {
@@ -209,6 +235,20 @@ void FolderScreen::update() {
 void FolderScreen::refresh() {
   std::vector<services::FileEntry> entries;
   const std::optional<services::FolderContents>& contents = folder_->contents();
+  if (naming_) {
+    // The list stays as it is while a name is edited, unless the item is gone.
+    const std::vector<services::FileEntry>* listed = searching_ && !search_->text().empty()
+                                                         ? &results_
+                                                     : contents ? &contents->entries
+                                                                : nullptr;
+    if (*naming_ != kNewItem && listed &&
+        std::none_of(listed->begin(), listed->end(),
+                     [this](const services::FileEntry& each) { return each.uri == *naming_; })) {
+      app_.environment().message("It was renamed or removed");
+      app_.environment().names.cancel();
+    }
+    return;
+  }
   if (searching_ && !search_->text().empty()) {
     entries = results_;
   } else if (contents) {
@@ -293,6 +333,7 @@ void FolderScreen::showHeader() {
   }
   shownHeader_ = key;
   more_ = nullptr;
+  backButton_ = nullptr;
   header_->clearChildren();
   interface::Images& images = app_.environment().images;
   if (selecting_) {
@@ -306,6 +347,7 @@ void FolderScreen::showHeader() {
         app_.pop();
       }
     });
+    backButton_ = &previous;
   }
   const std::string heading = !selecting_         ? title()
                               : selected_.empty() ? std::string("Select items")
@@ -316,6 +358,16 @@ void FolderScreen::showHeader() {
   if (selecting_) {
     auto& all = header_->emplace<toolkit::SymbolButton>(images, "action/select-all", "Select all");
     all.setOnClick([this] { selectAll(); });
+    // Everything that acts on the selection.
+    more_ = &header_->emplace<toolkit::SymbolButton>(images, "action/more", "More");
+    more_->setOnClick([this] {
+      selectionMenu(
+          std::nullopt,
+          [this]() -> std::optional<SkRect> {
+            return more_ ? std::optional(more_->boundsInSurface()) : std::nullopt;
+          },
+          toolkit::MenuPlacement::Overflow);
+    });
     return;
   }
   if (kind_ == services::Folder::Kind::Directory && !app_.picking()) {
@@ -357,6 +409,7 @@ void FolderScreen::showCrumbs() {
   }
   crumbs.emplace_back(at == home ? "Home" : "Internal storage", at);
   std::reverse(crumbs.begin(), crumbs.end());
+  crumbViews_.clear();
   auto& row = crumbs_->setContent(std::make_unique<toolkit::Linear>(
       toolkit::Axis::Horizontal, 0.0F, toolkit::Insets::symmetric(8, 0)));
   for (std::size_t i = 0; i < crumbs.size(); ++i) {
@@ -370,45 +423,24 @@ void FolderScreen::showCrumbs() {
     crumb.setEnabled(!current);
     crumb.setOnClick(
         [this, target = crumbs[i].second] { app_.showFolder(services::uriFromPath(target)); });
+    crumbViews_.emplace_back(&crumb, services::uriFromPath(crumbs[i].second));
   }
 }
 
-// The buttons for the most used actions, which the menus offer too.
+// Choosing a destination confirms or gives it up here; everything else is in the
+// menus.
 void FolderScreen::showBottom() {
-  using Action = services::FileAction;
-  std::vector<Action> actions;
-  std::string key;
-  if (app_.picking()) {
-    key = std::string("p") + (writable() ? "w" : "");
-  } else if (selecting_) {
-    const services::ActionContext chosen = context(selectedEntries());
-    for (const Action action : {Action::Restore, Action::Copy, Action::Cut}) {
-      if (services::applies(action, chosen)) {
-        actions.push_back(action);
-      }
-    }
-    if (services::applies(Action::Trash, chosen)) {
-      actions.push_back(Action::Trash);
-    } else if (services::applies(Action::Delete, chosen)) {
-      actions.push_back(Action::Delete);
-    }
-    key = "s";
-    for (const Action action : actions) {
-      key += ' ' + std::to_string(static_cast<int>(action));
-    }
-    key += selectionItems(false).empty() ? "" : " more";
-  } else if (services::applies(Action::Paste, context({}))) {
-    key = "v" + std::to_string(app_.clipboard()->uris.size());
-  } else if (services::applies(Action::EmptyTrash, context({}))) {
-    key = "e";
-  }
+  const std::string key =
+      app_.picking() ? std::string("p") + (writable() ? "w" : "") : std::string();
   if (key == shownBottom_) {
     return;
   }
   shownBottom_ = key;
-  moreSelected_ = nullptr;
   bottom_->clearChildren();
-  bottom_->setVisible(!key.empty() && key != "s");
+  bottom_->setVisible(!key.empty());
+  if (key.empty()) {
+    return;
+  }
   const auto button = [this](const std::string& name, toolkit::ButtonStyle style,
                              std::function<void()> act) -> toolkit::Button& {
     auto& added = bottom_->emplace<toolkit::Button>(name, style);
@@ -416,58 +448,11 @@ void FolderScreen::showBottom() {
     added.setOnClick(std::move(act));
     return added;
   };
-  if (key.starts_with("p")) {
-    button("Cancel", toolkit::ButtonStyle::Tonal, [this] { app_.cancelPick(); });
-    const bool move = app_.picking()->type == services::OperationType::Move;
-    button(move ? "Move here" : "Copy here", toolkit::ButtonStyle::Filled, [this] {
-      app_.confirmPick(uri_);
-    }).setEnabled(writable());
-  } else if (key.starts_with("s")) {
-    for (const Action action : actions) {
-      switch (action) {
-        case Action::Restore:
-          button("Restore", toolkit::ButtonStyle::Tonal, [this] {
-            const std::vector<std::string> chosen = selectedUris();
-            endSelection();
-            app_.commands().restore(chosen);
-          });
-          break;
-        case Action::Copy:
-        case Action::Cut:
-          button(action == Action::Cut ? "Cut" : "Copy", toolkit::ButtonStyle::Tonal,
-                 [this, cut = action == Action::Cut] {
-                   const std::vector<std::string> chosen = selectedUris();
-                   endSelection();
-                   cutOrCopy(cut, chosen);
-                 });
-          break;
-        default:
-          button(action == Action::Trash ? "Trash" : "Delete", toolkit::ButtonStyle::Tonal,
-                 [this, permanently = action == Action::Delete] {
-                   const std::vector<services::FileEntry> chosen = selectedEntries();
-                   endSelection();
-                   trash(chosen, permanently);
-                 });
-          break;
-      }
-    }
-    if (key.ends_with(" more")) {
-      moreSelected_ = &button("More", toolkit::ButtonStyle::Tonal, [this] {
-        selectionMenu(
-            std::nullopt,
-            [this]() -> std::optional<SkRect> {
-              return moreSelected_ ? std::optional(moreSelected_->boundsInSurface()) : std::nullopt;
-            },
-            false);
-      });
-    }
-  } else if (key.starts_with("v")) {
-    const std::size_t count = app_.clipboard()->uris.size();
-    button(count == 1 ? std::string("Paste 1 item") : "Paste " + std::to_string(count) + " items",
-           toolkit::ButtonStyle::Filled, [this] { paste(uri_); });
-  } else if (key == "e") {
-    button("Empty Trash", toolkit::ButtonStyle::Tonal, [this] { app_.commands().emptyTrash(); });
-  }
+  button("Cancel", toolkit::ButtonStyle::Tonal, [this] { app_.cancelPick(); });
+  const bool move = app_.picking()->type == services::OperationType::Move;
+  button(move ? "Move here" : "Copy here", toolkit::ButtonStyle::Filled, [this] {
+    app_.confirmPick(uri_);
+  }).setEnabled(writable());
 }
 
 std::vector<services::FileEntry> FolderScreen::selectedEntries() const {
@@ -514,7 +499,7 @@ void FolderScreen::tap(std::size_t index) {
   openEntry(entry);
 }
 
-void FolderScreen::hold(std::size_t index, SkPoint point) {
+void FolderScreen::menuAt(std::size_t index, SkPoint point) {
   if (app_.picking() || index >= list_->entries().size()) {
     return;
   }
@@ -522,10 +507,39 @@ void FolderScreen::hold(std::size_t index, SkPoint point) {
   if (!selecting_) {
     itemMenu(uri, point);
   } else if (selected_.contains(uri)) {
-    selectionMenu(point, [this, uri] { return list_->itemRect(uri); }, true);
+    selectionMenu(
+        point, [this, uri] { return list_->itemRect(uri); }, toolkit::MenuPlacement::Context);
   } else {
     // Marked first, so that a menu never acts on more than it shows.
     toggle(uri);
+  }
+}
+
+void FolderScreen::drag(std::size_t index, int touch) {
+  // Trash is left by restoring, and a destination is chosen with taps.
+  if (app_.picking() || kind_ == services::Folder::Kind::Trash ||
+      index >= list_->entries().size()) {
+    return;
+  }
+  const services::FileEntry entry = list_->entries()[index];
+  const std::vector<services::FileEntry> chosen = selecting_ && selected_.contains(entry.uri)
+                                                      ? selectedEntries()
+                                                      : std::vector<services::FileEntry>{entry};
+  toolkit::DragContent content = interface::fileDrag(chosen);
+  toolkit::setItemPreview(content, list_->iconOf(index), chosen.size(), appearance());
+  dragged_.clear();
+  for (const services::FileEntry& each : chosen) {
+    dragged_.insert(each.uri);
+  }
+  list_->setDragged(dragged_);
+  content.ended = [this, alive = std::weak_ptr<const bool>(alive_)] {
+    if (!alive.expired()) {
+      dragged_.clear();
+      list_->setDragged({});
+    }
+  };
+  if (toolkit::ViewHost* target = host()) {
+    target->startDrag(*list_, touch, std::move(content));
   }
 }
 
@@ -581,6 +595,272 @@ void FolderScreen::openEntry(const services::FileEntry& entry) {
   }
 }
 
+void FolderScreen::locate(const services::FileEntry& entry) {
+  if (!entry.link) {
+    app_.reveal(entry.uri);
+    return;
+  }
+  services::runInThread<std::string>(
+      cancellable_.get(),
+      [path = services::pathFromUri(entry.uri).value_or(std::string())] {
+        char real[PATH_MAX];
+        return realpath(path.c_str(), real) ? std::string(real) : std::string();
+      },
+      [this](std::string& target) {
+        if (target.empty()) {
+          app_.environment().message("What it points to is gone");
+        } else {
+          app_.reveal(services::uriFromPath(target));
+        }
+      });
+}
+
+void FolderScreen::reveal(const std::string& uri) {
+  revealed_ = uri;
+  requestLayout();
+}
+
+void FolderScreen::rename(const services::FileEntry& entry) { editName(entry, false); }
+
+void FolderScreen::create(bool folder) {
+  if (!writable()) {
+    return;
+  }
+  app_.environment().names.cancel();
+  services::FileEntry entry;
+  entry.uri = kNewItem;
+  entry.folder = folder;
+  entry.name = services::unusedName(folder ? "New folder" : "New file.txt", otherNames(kNewItem));
+  entry.mime = folder ? "inode/directory" : "text/plain";
+  entry.icons = folder ? std::vector<std::string>{"folder"} : services::fileIconNames(entry.mime);
+  std::vector<services::FileEntry> entries = list_->entries();
+  entries.push_back(entry);
+  list_->setEntries(std::move(entries), app_.view().grid);
+  message_->setVisible(false);
+  editName(entry, true);
+}
+
+void FolderScreen::editName(const services::FileEntry& entry, bool creating) {
+  toolkit::NameEditor& names = app_.environment().names;
+  names.cancel();
+  if (selecting_) {
+    endSelection();
+  }
+  naming_ = entry.uri;
+  list_->setEditing(entry.uri);
+  const std::optional<services::FolderContents>& contents = folder_->contents();
+  const std::weak_ptr<const bool> alive = alive_;
+  names.edit(
+      {.initial = entry.name,
+       .selected = services::stemLength(entry.name, entry.folder),
+       .centred = app_.view().grid,
+       .problem =
+           [taken = otherNames(entry.uri), windows = contents && contents->windowsNames](
+               const std::string& name) { return services::nameProblem(name, taken, windows); },
+       .commit =
+           [this, alive, entry, creating](const std::string& name) {
+             if (alive.expired()) {
+               return;
+             }
+             const std::string path =
+                 services::pathFromUri(creating ? uri_ : entry.uri).value_or(std::string());
+             const std::string folder = creating ? path : services::parentOf(path);
+             if (creating) {
+               app_.commands().create(uri_, entry.folder, name);
+             } else {
+               app_.commands().rename(entry.uri, name);
+             }
+             // Shown where it now sorts once it is listed.
+             revealed_ = services::uriFromPath(services::join(folder, name));
+           },
+       .commitUnchanged = creating,
+       .ended =
+           [this, alive] {
+             if (!alive.expired()) {
+               endNaming();
+             }
+           },
+       .anchor = [this, alive]() -> std::optional<SkRect> {
+         return alive.expired() || !naming_ ? std::nullopt : list_->nameRect(*naming_);
+       }});
+  requestLayout();
+}
+
+void FolderScreen::endNaming() {
+  naming_.reset();
+  list_->setEditing({});
+  refresh();
+}
+
+std::vector<std::string> FolderScreen::otherNames(const std::string& uri) const {
+  std::vector<std::string> names;
+  if (const std::optional<services::FolderContents>& contents = folder_->contents()) {
+    for (const services::FileEntry& entry : contents->entries) {
+      if (entry.uri != uri) {
+        names.push_back(entry.name);
+      }
+    }
+  }
+  return names;
+}
+
+void FolderScreen::scrollInto(const std::string& uri) {
+  const std::optional<SkRect> item = list_->itemRect(uri);
+  if (!item) {
+    return;
+  }
+  const SkRect view = scroll_->boundsInSurface();
+  float by = std::max(item->bottom() - view.bottom(), 0.0F);
+  if (item->top() - by < view.top()) {
+    by = item->top() - view.top();
+  }
+  if (by != 0) {
+    scroll_->scrollTo(scroll_->scrollOffset() + by, false);
+  }
+}
+
+std::optional<FolderScreen::Target> FolderScreen::targetAt(SkPoint surface) const {
+  const auto over = [surface](const toolkit::View* view) {
+    return view && view->visible() && view->boundsInSurface().contains(surface.x(), surface.y());
+  };
+  if (over(backButton_)) {
+    return Target{.key = "back", .folder = {}, .back = true};
+  }
+  if (over(crumbs_)) {
+    for (const auto& [view, uri] : crumbViews_) {
+      if (over(view)) {
+        return Target{.key = uri, .folder = uri};
+      }
+    }
+    return std::nullopt;
+  }
+  if (!over(scroll_)) {
+    return std::nullopt;
+  }
+  if (const std::optional<std::size_t> index = list_->itemAt(surface)) {
+    const services::FileEntry& entry = list_->entries()[*index];
+    if (entry.folder && kind_ != services::Folder::Kind::Trash && !dragged_.contains(entry.uri)) {
+      return Target{
+          .key = entry.uri, .folder = entry.uri, .item = true, .writable = entry.canWrite};
+    }
+  }
+  if (kind_ == services::Folder::Kind::Trash) {
+    return Target{.key = "trash", .folder = {}, .trash = true};
+  }
+  if (kind_ == services::Folder::Kind::Directory && !(searching_ && !search_->text().empty())) {
+    return Target{.key = uri_, .folder = uri_, .writable = writable()};
+  }
+  return std::nullopt;
+}
+
+void FolderScreen::springTo(const std::optional<Target>& target) {
+  const bool leads =
+      target && (target->back || (!target->folder.empty() && target->folder != uri_));
+  const std::string key = leads ? target->key : std::string();
+  if (key == springKey_) {
+    return;
+  }
+  springKey_ = key;
+  springTimer_.reset();
+  if (key.empty()) {
+    return;
+  }
+  springTimer_ = app_.environment().loop.after(
+      kSpringWait, [this, back = target->back, folder = target->folder] {
+        springTimer_.reset();
+        // Last: each may replace this screen.
+        if (back) {
+          if (!this->back()) {
+            app_.pop();
+          }
+        } else {
+          app_.showFolder(folder);
+        }
+      });
+}
+
+std::optional<toolkit::DragAction> FolderScreen::dragOver(const toolkit::Drag& drag,
+                                                          SkPoint point) {
+  if (!drag.offers(toolkit::kFileDragType) && !drag.offers(toolkit::kUriDragType)) {
+    return std::nullopt;
+  }
+  if (app_.picking() || naming_) {
+    return toolkit::DragAction::None;
+  }
+  const std::optional<Target> target = targetAt(originInSurface() + point);
+  springTo(target);
+  toolkit::DragAction action = toolkit::DragAction::None;
+  std::string marked;
+  bool here = false;
+  if (target && !target->back) {
+    const bool movable = drag.offers(toolkit::kFileDragType) && drag.moveAllowed;
+    action = movable ? toolkit::DragAction::Move : toolkit::DragAction::Copy;
+    if (target->trash) {
+      action = drag.moveAllowed ? toolkit::DragAction::Move : toolkit::DragAction::None;
+    } else {
+      // Once the files are known: not into themselves, and moving to where they
+      // are does nothing.
+      const std::vector<std::string> uris = interface::droppedFiles(drag);
+      const bool pointless =
+          !uris.empty() &&
+          (!services::canPutInto(uris, target->folder) ||
+           (action == toolkit::DragAction::Move && services::alreadyIn(uris, target->folder)));
+      if (!target->writable || pointless) {
+        action = toolkit::DragAction::None;
+      }
+    }
+    if (action != toolkit::DragAction::None) {
+      marked = target->item ? target->folder : std::string();
+      here = !target->item;
+    }
+  }
+  list_->setDropTarget(marked);
+  if (here != folderMarked_) {
+    folderMarked_ = here;
+    invalidate();
+  }
+  return action;
+}
+
+void FolderScreen::dragLeft() {
+  springKey_.clear();
+  springTimer_.reset();
+  list_->setDropTarget({});
+  if (folderMarked_) {
+    folderMarked_ = false;
+    invalidate();
+  }
+}
+
+void FolderScreen::dropped(const toolkit::Drag& drag, SkPoint point) {
+  const std::optional<Target> target = targetAt(originInSurface() + point);
+  const std::vector<std::string> uris = interface::droppedFiles(drag);
+  dragLeft();
+  if (!target || target->back) {
+    return;
+  }
+  if (uris.empty()) {
+    app_.environment().message("Only files on this device can be dropped here");
+    return;
+  }
+  if (target->trash) {
+    app_.commands().trash(uris);
+  } else {
+    app_.commands().drop(uris, target->folder,
+                         drag.offers(toolkit::kFileDragType) && drag.moveAllowed);
+  }
+}
+
+void FolderScreen::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const {
+  Screen::paint(canvas, appearance);
+  if (folderMarked_) {
+    const SkPoint origin = originInSurface();
+    const SkRect area = scroll_->boundsInSurface().makeOffset(-origin.x(), -origin.y());
+    toolkit::strokeRect(canvas, area.makeInset(4, 2), appearance.metrics.radiusSmall,
+                        appearance.color(toolkit::ColorRole::Accent), 2);
+  }
+}
+
 void FolderScreen::cutOrCopy(bool cut, const std::vector<std::string>& uris) {
   app_.putOnClipboard(cut, uris);
 }
@@ -624,13 +904,19 @@ void FolderScreen::itemMenu(const std::string& uri, std::optional<SkPoint> point
   }
   const services::FileEntry entry = *found;
   using Action = services::FileAction;
-  interface::FileMenu menu(context({entry}));
-  menu.add(Action::Open, [this, entry] { openEntry(entry); });
+  const services::ActionContext acting = context({entry});
+  interface::FileMenu menu(acting);
+  if (app_.commands().canOpen(entry)) {
+    menu.add(Action::Open, [this, entry] { openEntry(entry); });
+  }
   menu.add(Action::OpenWith, app_.commands().openWithItems(entry));
-  menu.add(Action::Locate, [this, entry] {
-    app_.showFolder(
-        services::uriFromPath(services::parentOf(services::pathFromUri(entry.uri).value_or("/"))));
-  });
+  if (!entry.link) {
+    menu.add(Action::Locate, [this, entry] { locate(entry); });
+  } else if (services::applies(Action::Locate, acting)) {
+    menu.item({.label = "Show original",
+               .icon = "action/reveal-in-folder",
+               .activate = [this, entry] { locate(entry); }});
+  }
   menu.separator();
   menu.add(Action::Restore, [this, entry] { app_.commands().restore({entry.uri}); });
   menu.add(Action::Select, [this, entry] { beginSelection({entry.uri}); });
@@ -638,7 +924,7 @@ void FolderScreen::itemMenu(const std::string& uri, std::optional<SkPoint> point
   menu.add(Action::Copy, [this, entry] { cutOrCopy(false, {entry.uri}); });
   menu.add(Action::Paste, [this, entry] { paste(entry.uri); });
   menu.add(Action::Duplicate, [this, entry] { app_.commands().duplicate({entry.uri}); });
-  menu.add(Action::Rename, [this, entry] { app_.commands().rename(entry); });
+  menu.add(Action::Rename, [this, entry] { rename(entry); });
   menu.add(Action::CopyTo,
            [this, entry] { app_.pick(services::OperationType::Copy, {entry.uri}); });
   menu.add(Action::MoveTo,
@@ -653,57 +939,44 @@ void FolderScreen::itemMenu(const std::string& uri, std::optional<SkPoint> point
       point, "item " + uri);
 }
 
-// The menu of the selection. Without the buttons' actions it completes the bar
-// below; with them it stands alone, at an item of the selection.
 void FolderScreen::selectionMenu(std::optional<SkPoint> point,
-                                 std::function<std::optional<SkRect>()> anchor, bool withButtons) {
-  show(selectionItems(withButtons),
-       withButtons ? toolkit::MenuPlacement::Context : toolkit::MenuPlacement::Dropdown,
-       std::move(anchor), point, "selection");
-}
-
-std::vector<toolkit::MenuItem> FolderScreen::selectionItems(bool withButtons) {
+                                 std::function<std::optional<SkRect>()> anchor,
+                                 toolkit::MenuPlacement placement) {
   const std::vector<services::FileEntry> chosen = selectedEntries();
   if (chosen.empty()) {
-    return {};
+    return;
   }
   using Action = services::FileAction;
-  const services::ActionContext acting = context(chosen);
   std::vector<std::string> uris;
   for (const services::FileEntry& entry : chosen) {
     uris.push_back(entry.uri);
   }
-  interface::FileMenu menu(acting);
+  interface::FileMenu menu(context(chosen));
   const services::FileEntry first = chosen.front();
-  menu.add(Action::Open, [this, first] {
-    endSelection();
-    openEntry(first);
-  });
-  if (chosen.size() == 1) {
+  if (chosen.size() == 1 && app_.commands().canOpen(first)) {
+    menu.add(Action::Open, [this, first] {
+      endSelection();
+      openEntry(first);
+    });
     menu.add(Action::OpenWith, app_.commands().openWithItems(first));
   }
-  if (withButtons) {
-    menu.add(Action::Restore, [this, uris] {
-      endSelection();
-      app_.commands().restore(uris);
-    });
-    menu.add(Action::Cut, [this, uris] {
-      endSelection();
-      cutOrCopy(true, uris);
-    });
-    menu.add(Action::Copy, [this, uris] {
-      endSelection();
-      cutOrCopy(false, uris);
-    });
-  }
+  menu.add(Action::Restore, [this, uris] {
+    endSelection();
+    app_.commands().restore(uris);
+  });
+  menu.add(Action::Cut, [this, uris] {
+    endSelection();
+    cutOrCopy(true, uris);
+  });
+  menu.add(Action::Copy, [this, uris] {
+    endSelection();
+    cutOrCopy(false, uris);
+  });
   menu.add(Action::Paste, [this, first] {
     endSelection();
     paste(first.uri);
   });
-  menu.add(Action::Rename, [this, first] {
-    endSelection();
-    app_.commands().rename(first);
-  });
+  menu.add(Action::Rename, [this, first] { rename(first); });
   menu.add(Action::Duplicate, [this, uris] {
     endSelection();
     app_.commands().duplicate(uris);
@@ -717,25 +990,20 @@ std::vector<toolkit::MenuItem> FolderScreen::selectionItems(bool withButtons) {
     app_.pick(services::OperationType::Move, uris);
   });
   menu.separator();
-  if (withButtons) {
-    menu.add(Action::Trash, [this, chosen] {
-      endSelection();
-      trash(chosen, false);
-    });
-  }
-  // Offered in the bar only where there is no Trash.
-  if (withButtons || services::applies(Action::Trash, acting)) {
-    menu.add(Action::Delete, [this, chosen] {
-      endSelection();
-      trash(chosen, true);
-    });
-  }
+  menu.add(Action::Trash, [this, chosen] {
+    endSelection();
+    trash(chosen, false);
+  });
+  menu.add(Action::Delete, [this, chosen] {
+    endSelection();
+    trash(chosen, true);
+  });
   menu.separator();
   menu.add(Action::Properties, [this, first] {
     endSelection();
     app_.showProperties(first.uri);
   });
-  return toolkit::tidied(menu.take());
+  show(menu.take(), placement, std::move(anchor), point, "selection");
 }
 
 std::vector<toolkit::MenuItem> FolderScreen::sortItems() {
@@ -783,8 +1051,8 @@ void FolderScreen::placeMenu(std::optional<SkPoint> point) {
   using Action = services::FileAction;
   interface::FileMenu menu(context({}));
   menu.add(Action::Paste, [this] { paste(uri_); });
-  menu.add(Action::NewFolder, [this] { app_.commands().create(uri_, true); });
-  menu.add(Action::NewFile, [this] { app_.commands().create(uri_, false); });
+  menu.add(Action::NewFolder, [this] { create(true); });
+  menu.add(Action::NewFile, [this] { create(false); });
   menu.add(Action::EmptyTrash, [this] { app_.commands().emptyTrash(); });
   menu.separator();
   if (!selecting_) {
@@ -820,8 +1088,8 @@ void FolderScreen::overflowMenu() {
   }
   menu.separator();
   menu.add(Action::Paste, [this] { paste(uri_); });
-  menu.add(Action::NewFolder, [this] { app_.commands().create(uri_, true); });
-  menu.add(Action::NewFile, [this] { app_.commands().create(uri_, false); });
+  menu.add(Action::NewFolder, [this] { create(true); });
+  menu.add(Action::NewFile, [this] { create(false); });
   menu.add(Action::EmptyTrash, [this] { app_.commands().emptyTrash(); });
   menu.separator();
   if (kind_ == services::Folder::Kind::Directory && !app_.picking()) {
@@ -927,13 +1195,13 @@ bool FolderScreen::handleShortcut(const toolkit::KeyEvent& event) {
       placeMenu(std::nullopt);
     } else {
       selectionMenu(
-          std::nullopt, [this, uri = chosen.front().uri] { return list_->itemRect(uri); }, true);
+          std::nullopt, [this, uri = chosen.front().uri] { return list_->itemRect(uri); },
+          toolkit::MenuPlacement::Context);
     }
     return true;
   }
   if (event.keysym == XKB_KEY_F2 && can(Action::Rename)) {
-    endSelection();
-    app_.commands().rename(chosen.front());
+    rename(chosen.front());
     return true;
   }
   if (event.keysym == XKB_KEY_Delete && !chosen.empty()) {

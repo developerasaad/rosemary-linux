@@ -4,7 +4,8 @@
 // The state of the compositor, shared by its source files: Compositor.cpp
 // (outputs and frames), Layers.cpp (the interface's layer surfaces), Lock.cpp
 // (the session lock), Windows.cpp (the window registry), Navigation.cpp (what is
-// in front, and the transitions between) and Seat.cpp (input and gestures).
+// in front, and the transitions between), Seat.cpp (input and gestures) and
+// DragAndDrop.cpp (drags between surfaces).
 // Internal.
 #pragma once
 
@@ -34,6 +35,9 @@
 #include "include/core/SkRegion.h"
 
 namespace veyrune::graphics {
+
+// The pointer drives gestures and drags as this touch point.
+inline constexpr int kPointerTouch = -1;
 
 class BackdropBlur;
 class SceneLayer;
@@ -72,10 +76,25 @@ struct TouchPoint {
   double originY = 0;
   // To tell a tap from a drag.
   SkPoint start = {0, 0};
+  SkPoint last = {0, 0};  // where it is now
   std::uint32_t startTime = 0;
   bool moved = false;
   wl_client* client = nullptr;
   const wlr_surface* surface = nullptr;  // compared, never used
+};
+
+// A drag that a client started, while it lasts.
+struct DragSession {
+  // What it rests on, which brings something after a moment.
+  enum class Rest { None, Navigation, Card, Backdrop };
+  wlr_drag* handle = nullptr;
+  int touch = 0;  // the finger, or the pointer, that drags
+  SkPoint at = {0, 0};
+  wlr_scene_tree* icon = nullptr;  // goes with the drag's icon
+  Rest rest = Rest::None;
+  std::uint32_t card = 0;
+  foundation::Source timer;
+  Listener destroy;
 };
 
 // A layer surface of the interface.
@@ -262,6 +281,16 @@ struct Compositor::Impl final : InterfaceHandler {
   void recentsMotion(SkPoint point, std::chrono::milliseconds time);
   void recentsUp(SkPoint point, std::chrono::milliseconds time, bool cancelled);
 
+  // DragAndDrop.cpp: drags between surfaces, routed to what is under the finger.
+  void initializeDragAndDrop();
+  wlr_surface* surfaceAt(double x, double y, double* sx, double* sy) const;
+  void dragMotion(double x, double y, std::uint32_t time);
+  void refocusDrag();
+  void dragRest(SkPoint point);
+  void dragRested();
+  void dragRelease();
+  void cancelDrag();
+
   // InterfaceHandler.
   void interfaceBound() override;
   void activateWindow(std::uint32_t id) override;
@@ -305,8 +334,8 @@ struct Compositor::Impl final : InterfaceHandler {
   wlr_output_layout* outputLayout = nullptr;
 
   // From the bottom: background, bottom, applications, stage, top, blur, overlay,
-  // keyboard, navigation, lock. The navigation indicator lies over all but the
-  // lock screen.
+  // keyboard, navigation, drag, lock. The navigation indicator lies over all but
+  // what is dragged and the lock screen.
   wlr_scene_tree* backgroundTree = nullptr;
   wlr_scene_tree* bottomTree = nullptr;
   wlr_scene_tree* applications_ = nullptr;
@@ -316,6 +345,7 @@ struct Compositor::Impl final : InterfaceHandler {
   wlr_scene_tree* overlayTree = nullptr;
   wlr_scene_tree* navigationTree = nullptr;
   wlr_scene_tree* keyboardTree = nullptr;  // above the overlays, whose dialogs type on it
+  wlr_scene_tree* dragTree = nullptr;      // what follows a finger that drags
   wlr_scene_tree* lockTree = nullptr;
   wlr_scene_rect* lockBackstop = nullptr;
 
@@ -401,6 +431,7 @@ struct Compositor::Impl final : InterfaceHandler {
   // For keys that the compositor sends itself, such as Back.
   std::unique_ptr<KeyboardDevice> systemKeyboard;
   std::map<int, TouchPoint> touches;
+  std::unique_ptr<DragSession> drag;
 
   NavigationGesture navigation;
   std::optional<int> navigationTouch;
@@ -460,6 +491,8 @@ struct Compositor::Impl final : InterfaceHandler {
     Listener touchFrame;
     Listener setSelection;
     Listener selectionSet;
+    Listener requestStartDrag;
+    Listener startDrag;
     Listener keyboardFocus;
     Listener newX11Surface;
     Listener xwaylandReady;

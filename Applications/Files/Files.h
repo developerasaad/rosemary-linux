@@ -22,6 +22,7 @@
 #include "Foundation/MainLoop.h"
 #include "Interface/Components/Dialog.h"
 #include "Interface/Components/Menu.h"
+#include "Interface/Components/NameEditor.h"
 #include "Interface/Components/Transfers/ConflictWatch.h"
 #include "Interface/Components/Transfers/FileCommands.h"
 #include "Interface/Toolkit/Icons/Images.h"
@@ -45,6 +46,7 @@ struct Environment {
   interface::Images& images;
   toolkit::Dialogs& dialogs;
   toolkit::Menus& menus;
+  toolkit::NameEditor& names;
   std::function<void(const std::string&)> message;
   std::function<void(const foundation::FileSelection&)> setClipboard;
   std::function<void(const std::string& entryId, const std::vector<std::string>& uris)> openWith;
@@ -72,9 +74,10 @@ class FilesApp final : public toolkit::View {
   ~FilesApp() override;
 
   // Shows what a start, or a later request, asked for: a folder, a file, which
-  // shows the folder around it, "trash:", "recent:", "transfers:" or
-  // "properties:" and a URI; empty keeps what is shown, the places at first. It
-  // appears at once, as the destination, not as a way travelled to it.
+  // shows the folder around it, "trash:", "recent:", "transfers:", or
+  // "properties:" or "reveal:" and a URI; empty keeps what is shown, the places
+  // at first. It appears at once, as the destination, not as a way travelled to
+  // it.
   void open(const std::string& destination);
   // Calls done once what is shown has been read.
   void whenReady(std::function<void()> done);
@@ -89,6 +92,8 @@ class FilesApp final : public toolkit::View {
   void showRecent();
   void showTransfers();
   void showProperties(const std::string& uri);
+  // The folder around an item, with the item scrolled to and marked.
+  void reveal(const std::string& uri);
   // The screen before; false at the first.
   bool pop();
 

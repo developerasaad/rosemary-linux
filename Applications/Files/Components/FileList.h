@@ -4,8 +4,9 @@
 // The files of a folder as a list or a grid. It is one view that draws only the
 // rows in sight, so that a folder of thousands scrolls as a small one does. Each
 // file is shown with the icon of its kind, or, when previews are on, an image
-// with its own picture. A tap opens an item and a long press or right click
-// offers more; what that means with a selection is its owner's.
+// with its own picture. A tap opens an item, holding and letting go or a right
+// click offers more, and holding and moving drags it; what that means with a
+// selection is its owner's.
 
 #pragma once
 
@@ -39,7 +40,9 @@ class FileList final : public toolkit::View {
   struct Callbacks {
     std::function<void(std::size_t)> tap;
     // With where the finger or pointer was, in surface coordinates.
-    std::function<void(std::size_t, SkPoint)> hold;
+    std::function<void(std::size_t, SkPoint)> menu;
+    // Starts dragging with this touch of the list.
+    std::function<void(std::size_t, int)> drag;
   };
   FileList(interface::Images& images, Thumbnails& thumbnails, Callbacks callbacks);
 
@@ -56,8 +59,18 @@ class FileList final : public toolkit::View {
   // Where the item of a URI is, in surface coordinates; nullopt once it has
   // gone.
   std::optional<SkRect> itemRect(const std::string& uri) const;
-  // Whether there is an item at a point of the surface.
-  bool occupied(SkPoint surface) const;
+  // The item at a point of the surface.
+  std::optional<std::size_t> itemAt(SkPoint surface) const;
+  // Where the name of the item of a URI is, in surface coordinates.
+  std::optional<SkRect> nameRect(const std::string& uri) const;
+  // The icon of an item, if it has been decoded.
+  sk_sp<SkImage> iconOf(std::size_t index) const;
+  // The item a drag would put its files into, highlighted.
+  void setDropTarget(std::string uri);
+  // Items being dragged, shown faded.
+  void setDragged(std::set<std::string> dragged);
+  // The item whose name is edited, which the list then leaves out.
+  void setEditing(std::string uri);
 
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
   toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
@@ -74,6 +87,8 @@ class FileList final : public toolkit::View {
   int columns() const;
   std::optional<std::size_t> at(SkPoint point) const;
   SkRect bounds(std::size_t index) const;
+  std::optional<std::size_t> indexOf(const std::string& uri) const;
+  SkRect label(std::size_t index) const;  // where its name is drawn
   static std::string iconKey(const services::FileEntry& entry);
   void loadIcons();
   void release();
@@ -94,11 +109,15 @@ class FileList final : public toolkit::View {
   interface::ImageSlot linkSlot_;
   // Shaped text of the rows drawn last, bounded.
   mutable std::map<std::size_t, std::pair<toolkit::TextBlock, toolkit::TextBlock>> blocks_;
-  // The touch that may become a tap or a long press.
+  std::string dropTarget_;
+  std::set<std::string> dragged_;
+  std::string editing_;
+
+  // The touch that may become a tap, a menu or a drag.
   std::optional<int> touch_;
   std::size_t pressed_ = 0;
-  SkPoint start_ = {0, 0};
-  foundation::Source longPress_;
+  toolkit::HoldRecognizer hold_;
+  foundation::Source holdTimer_;
   toolkit::Animator highlight_{0, 0.01F};
   float width_ = 0;
 };

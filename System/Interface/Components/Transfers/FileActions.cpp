@@ -2,9 +2,44 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "Interface/Components/Transfers/FileActions.h"
 
+#include <algorithm>
 #include <utility>
 
+#include "Foundation/FileSelection.h"
+#include "Services/Storage/Paths.h"
+
 namespace veyrune::interface {
+
+toolkit::DragContent fileDrag(const std::vector<services::FileEntry>& entries) {
+  foundation::FileSelection selection;
+  std::string paths;
+  for (const services::FileEntry& entry : entries) {
+    selection.uris.push_back(entry.uri);
+    if (const auto path = services::pathFromUri(entry.uri)) {
+      paths += paths.empty() ? "" : "\n";
+      paths += *path;
+    }
+  }
+  const std::string uris = foundation::uriListText(selection);
+  toolkit::DragContent content;
+  content.formats = {{toolkit::kFileDragType, uris},
+                     {toolkit::kUriDragType, uris},
+                     {toolkit::kTextDragType, paths},
+                     {toolkit::kPlainDragType, paths},
+                     {"UTF8_STRING", paths}};
+  content.movable = std::all_of(entries.begin(), entries.end(),
+                                [](const services::FileEntry& each) { return each.canDelete; });
+  return content;
+}
+
+std::vector<std::string> droppedFiles(const toolkit::Drag& drag) {
+  if (drag.type != toolkit::kFileDragType && drag.type != toolkit::kUriDragType) {
+    return {};
+  }
+  const std::optional<foundation::FileSelection> selection =
+      foundation::parseUriList(drag.data, false);
+  return selection ? selection->uris : std::vector<std::string>();
+}
 
 toolkit::MenuItem actionItem(services::FileAction action, std::function<void()> activate) {
   using Action = services::FileAction;

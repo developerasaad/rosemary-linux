@@ -22,7 +22,8 @@ namespace {
 constexpr auto kSettle = std::chrono::milliseconds(200);
 
 bool operator==(const FolderContents& a, const FolderContents& b) {
-  return a.entries == b.entries && a.error == b.error && a.canWrite == b.canWrite;
+  return a.entries == b.entries && a.error == b.error && a.canWrite == b.canWrite &&
+         a.windowsNames == b.windowsNames;
 }
 
 FolderContents read(Folder::Kind kind, const std::string& uri) {
@@ -34,6 +35,12 @@ FolderContents read(Folder::Kind kind, const std::string& uri) {
       for (const TrashedEntry& trashed : listTrash()) {
         if (std::optional<FileEntry> entry = queryEntry(uriFromPath(trashed.file))) {
           entry->name = shownName(nameOf(trashed.original));
+          // Trash may have renamed the file; its kind is its own name's.
+          if (const std::string type = typeOfName(nameOf(trashed.original));
+              !entry->folder && !entry->link && !type.empty()) {
+            entry->mime = type;
+            entry->icons = fileIconNames(type);
+          }
           entry->original = shownName(trashed.original);
           entry->trashed = trashed.deleted;
           entry->hidden = false;

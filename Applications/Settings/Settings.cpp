@@ -114,9 +114,7 @@ class RootScreen final : public SettingsScreen {
 }  // namespace
 
 SettingsScreen::SettingsScreen(Settings& settings, const std::string& title, bool root)
-    : toolkit::Panel(toolkit::ColorRole::Background),
-      settings_(settings),
-      context_(settings.context()) {
+    : toolkit::ScreenPanel(), settings_(settings), context_(settings.context()) {
   auto& column = emplace<toolkit::Linear>(toolkit::Axis::Vertical);
   if (!root) {
     column.emplace<Bar>(context_.images, title, [&settings] { settings.pop(); });

@@ -72,6 +72,8 @@ int run(const std::string& screen) {
   auto root = std::make_unique<apps::Root>(loop);
   apps::Root* view = root.get();
   view->menus().setImages(images);
+  // Its screens reach behind the system bars and keep clear of them themselves.
+  view->setEdgeToEdge();
   interface::Context context{
       .loop = loop,
       .applications = applications,

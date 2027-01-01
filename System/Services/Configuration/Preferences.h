@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "Foundation/Signal.h"
 
@@ -19,6 +21,10 @@ struct PreferenceState {
   // Show hidden files wherever Veyrune lists files. A choice of presentation
   // only: operations on folders include everything in them.
   bool showHidden = false;
+  // The items of the home screen in the order the user put them, by their
+  // identifiers; others follow in the usual order. Bounded by kHomeOrder.
+  std::vector<std::string> homeOrder = {};
+  static constexpr std::size_t kHomeOrder = 512;
 
   bool operator==(const PreferenceState&) const = default;
 };

@@ -10,9 +10,15 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 
+#include "Foundation/UniqueFd.h"
 #include "Interface/Toolkit/DisplayImpl.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkImageInfo.h"
+#include "include/core/SkSurface.h"
 
 namespace veyrune::toolkit {
 
@@ -20,8 +26,6 @@ namespace {
 
 constexpr const char* kTextMime = "text/plain;charset=utf-8";
 constexpr std::size_t kClipboardLimit = 4 << 20;
-// The pointer is one more touch point, apart from any finger's.
-constexpr int kPointerId = -1;
 
 std::chrono::milliseconds milliseconds(std::uint32_t time) {
   return std::chrono::milliseconds(time);
@@ -99,7 +103,7 @@ const wl_touch_listener kTouch = {
           if (!target) {
             return;
           }
-          impl->fingers.push_back({id, target, point(x, y)});
+          impl->fingers.push_back({id, target, point(x, y), serial});
           impl->send(TouchPhase::Down, impl->fingers.back(), time);
         },
     .up =
@@ -169,10 +173,22 @@ const wl_pointer_listener kPointer = {
             return;
           }
           impl->pressed = down ? std::optional<SkPoint>(impl->pointerAt) : std::nullopt;
+          if (down) {
+            impl->pressSerial = serial;
+          }
           impl->send(down ? TouchPhase::Down : TouchPhase::Up,
                      {kPointerId, impl->pointerSurface, impl->pointerAt}, time);
         },
-    .axis = [](void*, wl_pointer*, std::uint32_t, std::uint32_t, wl_fixed_t) {},
+    .axis =
+        [](void* data, wl_pointer*, std::uint32_t, std::uint32_t axis, wl_fixed_t value) {
+          Display::Impl* impl = self(data);
+          if (impl->pointerSurface && impl->pointerSurface->scene) {
+            const auto delta = static_cast<float>(wl_fixed_to_double(value));
+            const bool horizontal = axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL;
+            impl->pointerSurface->scene->scroll(impl->pointerAt, horizontal ? delta : 0,
+                                                horizontal ? 0 : delta);
+          }
+        },
     .frame = [](void*, wl_pointer*) {},
     .axis_source = [](void*, wl_pointer*, std::uint32_t) {},
     .axis_stop = [](void*, wl_pointer*, std::uint32_t, std::uint32_t) {},
@@ -285,22 +301,30 @@ const zwp_text_input_v3_listener kTextInput = {
 
 const wl_data_offer_listener kDataOffer = {
     .offer = [](void* data, wl_data_offer* offered,
-                const char* type) { self(data)->offers[offered].emplace_back(type); },
-    .source_actions = [](void*, wl_data_offer*, std::uint32_t) {},
-    .action = [](void*, wl_data_offer*, std::uint32_t) {},
+                const char* type) { self(data)->offers[offered].types.emplace_back(type); },
+    .source_actions =
+        [](void* data, wl_data_offer* offered, std::uint32_t actions) {
+          self(data)->offers[offered].sourceActions = actions;
+        },
+    .action = [](void* data, wl_data_offer* offered,
+                 std::uint32_t action) { self(data)->offers[offered].action = action; },
 };
 
 const wl_data_device_listener kDataDevice = {
     .data_offer =
         [](void* data, wl_data_device*, wl_data_offer* offered) {
-          self(data)->offers[offered].clear();
+          self(data)->offers[offered] = {};
           wl_data_offer_add_listener(offered, &kDataOffer, data);
         },
-    .enter = [](void*, wl_data_device*, std::uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t,
-                wl_data_offer*) {},
-    .leave = [](void*, wl_data_device*) {},
-    .motion = [](void*, wl_data_device*, std::uint32_t, wl_fixed_t, wl_fixed_t) {},
-    .drop = [](void*, wl_data_device*) {},
+    .enter =
+        [](void* data, wl_data_device*, std::uint32_t serial, wl_surface* surface, wl_fixed_t x,
+           wl_fixed_t y, wl_data_offer* offered) {
+          self(data)->dragEntered(serial, surface, point(x, y), offered);
+        },
+    .leave = [](void* data, wl_data_device*) { self(data)->dragLeft(); },
+    .motion = [](void* data, wl_data_device*, std::uint32_t, wl_fixed_t x,
+                 wl_fixed_t y) { self(data)->dragMoved(point(x, y)); },
+    .drop = [](void* data, wl_data_device*) { self(data)->dragDropped(); },
     .selection =
         [](void* data, wl_data_device*, wl_data_offer* chosen) {
           Display::Impl* impl = self(data);
@@ -310,7 +334,7 @@ const wl_data_device_listener kDataDevice = {
           impl->selection = chosen;
           impl->selectionTypes.clear();
           if (const auto found = impl->offers.find(chosen); found != impl->offers.end()) {
-            impl->selectionTypes = std::move(found->second);
+            impl->selectionTypes = std::move(found->second.types);
             impl->offers.erase(found);
           }
           if (const auto changed = impl->selectionChanged) {
@@ -340,23 +364,24 @@ gboolean writeMore(int fd, GIOCondition condition, gpointer data) {
   return again && writing->sent < writing->text.size() ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
 }
 
+// Writes the format of this type, or nothing, to the reader's pipe.
+void writeFormat(const std::map<std::string, std::string>& formats, const char* type, int fd) {
+  fcntl(fd, F_SETFL, O_NONBLOCK);
+  const auto found = formats.find(type);
+  auto* writing = new Writing{found != formats.end() ? found->second : std::string(), 0, fd};
+  g_unix_fd_add_full(G_PRIORITY_DEFAULT, fd,
+                     static_cast<GIOCondition>(G_IO_OUT | G_IO_ERR | G_IO_HUP), writeMore, writing,
+                     [](gpointer done) {
+                       auto* finished = static_cast<Writing*>(done);
+                       close(finished->fd);
+                       delete finished;
+                     });
+}
+
 const wl_data_source_listener kDataSource = {
     .target = [](void*, wl_data_source*, const char*) {},
-    .send =
-        [](void* data, wl_data_source*, const char* type, std::int32_t fd) {
-          fcntl(fd, F_SETFL, O_NONBLOCK);
-          const auto& formats = self(data)->clipboard;
-          const auto found = formats.find(type);
-          auto* writing =
-              new Writing{found != formats.end() ? found->second : std::string(), 0, fd};
-          g_unix_fd_add_full(G_PRIORITY_DEFAULT, fd,
-                             static_cast<GIOCondition>(G_IO_OUT | G_IO_ERR | G_IO_HUP), writeMore,
-                             writing, [](gpointer done) {
-                               auto* finished = static_cast<Writing*>(done);
-                               close(finished->fd);
-                               delete finished;
-                             });
-        },
+    .send = [](void* data, wl_data_source*, const char* type,
+               std::int32_t fd) { writeFormat(self(data)->clipboard, type, fd); },
     .cancelled =
         [](void* data, wl_data_source* cancelled) {
           Display::Impl* impl = self(data);
@@ -370,7 +395,54 @@ const wl_data_source_listener kDataSource = {
     .action = [](void*, wl_data_source*, std::uint32_t) {},
 };
 
+// The source of a drag. Nothing is ever deleted as a move finishes: a
+// destination that moves files moves them itself.
+const wl_data_source_listener kDragSource = {
+    .target = [](void*, wl_data_source*, const char*) {},
+    .send =
+        [](void* data, wl_data_source*, const char* type, std::int32_t fd) {
+          Display::Impl* impl = self(data);
+          static const std::map<std::string, std::string> kNothing;
+          writeFormat(impl->outgoing ? impl->outgoing->formats : kNothing, type, fd);
+        },
+    .cancelled = [](void* data, wl_data_source*) { self(data)->endDrag(); },
+    .dnd_drop_performed = [](void*, wl_data_source*) {},
+    .dnd_finished = [](void* data, wl_data_source*) { self(data)->endDrag(); },
+    .action = [](void*, wl_data_source*, std::uint32_t) {},
+};
+
+// The types that a destination reads, the most telling first.
+constexpr const char* kDropTypes[] = {kHomeDragType, kFileDragType, kUriDragType,
+                                      kTextDragType, "UTF8_STRING", kPlainDragType};
+
 }  // namespace
+
+wl_buffer* shmBuffer(wl_shm* shm, const sk_sp<SkImage>& image) {
+  if (!image || !shm) {
+    return nullptr;
+  }
+  const SkImageInfo info = SkImageInfo::Make(image->width(), image->height(),
+                                             kBGRA_8888_SkColorType, kPremul_SkAlphaType);
+  const std::size_t stride = info.minRowBytes();
+  const std::size_t bytes = info.computeByteSize(stride);
+  const foundation::UniqueFd memory(memfd_create("veyrune-image", MFD_CLOEXEC));
+  void* mapped = MAP_FAILED;
+  if (memory && ftruncate(memory.get(), static_cast<off_t>(bytes)) == 0) {
+    mapped = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, memory.get(), 0);
+  }
+  if (mapped == MAP_FAILED) {
+    return nullptr;
+  }
+  wl_buffer* buffer = nullptr;
+  if (image->readPixels(nullptr, info, mapped, stride, 0, 0)) {
+    wl_shm_pool* pool = wl_shm_create_pool(shm, memory.get(), static_cast<std::int32_t>(bytes));
+    buffer = wl_shm_pool_create_buffer(pool, 0, info.width(), info.height(),
+                                       static_cast<std::int32_t>(stride), WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+  }
+  munmap(mapped, bytes);
+  return buffer;
+}
 
 Transfer::~Transfer() {
   if (source != 0) {
@@ -384,8 +456,26 @@ Transfer::~Transfer() {
 Display::Impl::Impl(foundation::MainLoop& mainLoop, Display::Options given)
     : loop(mainLoop), options(std::move(given)) {}
 
+Display::Impl::Outgoing::~Outgoing() {
+  if (source) {
+    wl_data_source_destroy(source);
+  }
+  if (viewport) {
+    wp_viewport_destroy(viewport);
+  }
+  if (icon) {
+    wl_surface_destroy(icon);
+  }
+  if (buffer) {
+    wl_buffer_destroy(buffer);
+  }
+}
+
 Display::Impl::~Impl() {
   transfer.reset();
+  incoming.reset();
+  dropping.reset();
+  outgoing.reset();
   repeatTimer.reset();
   if (source) {
     g_source_destroy(source);
@@ -507,7 +597,8 @@ void Display::Impl::bindGlobal(std::uint32_t name, std::string_view interface,
   } else if (is(wl_seat_interface) && !seat) {
     seat = static_cast<wl_seat*>(bind(wl_seat_interface, 5));
   } else if (is(wl_data_device_manager_interface)) {
-    dataManager = static_cast<wl_data_device_manager*>(bind(wl_data_device_manager_interface, 1));
+    // Version 3 negotiates what a drag does.
+    dataManager = static_cast<wl_data_device_manager*>(bind(wl_data_device_manager_interface, 3));
   } else if (is(wp_viewporter_interface)) {
     viewporter = static_cast<wp_viewporter*>(bind(wp_viewporter_interface, 1));
   } else if (is(wp_fractional_scale_manager_v1_interface)) {
@@ -557,6 +648,11 @@ void Display::Impl::forget(Surface::Impl& surface) {
   }
   if (textSurface == &surface) {
     textSurface = nullptr;
+  }
+  for (Incoming* each : {incoming.get(), dropping.get()}) {
+    if (each && each->surface == &surface) {
+      each->surface = nullptr;
+    }
   }
 }
 
@@ -645,35 +741,256 @@ void Display::Impl::read(const std::string& type, std::function<void(std::string
       std::find(selectionTypes.begin(), selectionTypes.end(), type) == selectionTypes.end()) {
     return;
   }
+  transfer = receive(selection, type, [done = std::move(done)](std::string text) {
+    if (done && !text.empty()) {
+      done(std::move(text));
+    }
+  });
+}
+
+std::unique_ptr<Transfer> Display::Impl::receive(wl_data_offer* from, const std::string& type,
+                                                 std::function<void(std::string)> done) {
   int ends[2] = {-1, -1};
   if (!g_unix_open_pipe(ends, FD_CLOEXEC, nullptr)) {
-    return;
+    return nullptr;
   }
-  wl_data_offer_receive(selection, type.c_str(), ends[1]);
+  wl_data_offer_receive(from, type.c_str(), ends[1]);
   close(ends[1]);
   wl_display_flush(display);
-  transfer = std::make_unique<Transfer>();
-  transfer->fd = ends[0];
-  transfer->done = std::move(done);
-  transfer->source = g_unix_fd_add(
+  auto reading = std::make_unique<Transfer>();
+  reading->fd = ends[0];
+  reading->done = std::move(done);
+  reading->source = g_unix_fd_add(
       ends[0], static_cast<GIOCondition>(G_IO_IN | G_IO_HUP),
       [](int fd, GIOCondition, gpointer data) -> gboolean {
-        Display::Impl* impl = self(data);
+        auto* into = static_cast<Transfer*>(data);
         char buffer[4096];
         const ssize_t count = ::read(fd, buffer, sizeof(buffer));
-        if (count > 0 && impl->transfer->text.size() < kClipboardLimit) {
-          impl->transfer->text.append(buffer, static_cast<std::size_t>(count));
+        if (count > 0 && into->text.size() < kClipboardLimit) {
+          into->text.append(buffer, static_cast<std::size_t>(count));
           return G_SOURCE_CONTINUE;
         }
-        const auto finished = std::move(impl->transfer);
         // GLib removes the source as this returns.
-        finished->source = 0;
-        if (finished->done && !finished->text.empty()) {
-          finished->done(std::move(finished->text));
-        }
+        into->source = 0;
+        const auto finished = std::move(into->done);
+        std::string text = std::move(into->text);
+        // Last: it may destroy the transfer.
+        finished(std::move(text));
         return G_SOURCE_REMOVE;
       },
-      this);
+      reading.get());
+  return reading;
+}
+
+void Display::Impl::destroyOffer(wl_data_offer* offered) {
+  if (offered) {
+    offers.erase(offered);
+    wl_data_offer_destroy(offered);
+  }
+}
+
+void Display::Impl::dragEntered(std::uint32_t serial, wl_surface* surface, SkPoint at,
+                                wl_data_offer* offered) {
+  dragLeft();
+  if (!offered) {
+    return;
+  }
+  const Offer& announced = offers[offered];
+  incoming = std::make_unique<Incoming>();
+  incoming->offer = offered;
+  incoming->surface = find(surface);
+  incoming->serial = serial;
+  incoming->at = at;
+  incoming->drag.types = announced.types;
+  // A source from before version 3 offers a copy.
+  const std::uint32_t actions = announced.sourceActions;
+  incoming->drag.copyAllowed = actions == 0 || (actions & WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+  incoming->drag.moveAllowed = (actions & WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE) != 0;
+  for (const char* type : kDropTypes) {
+    if (incoming->drag.offers(type)) {
+      incoming->drag.type = type;
+      break;
+    }
+  }
+  if (!incoming->drag.type.empty()) {
+    // Read as it comes, so that views can tell what they would take. The read is
+    // the incoming drag's, so it never outlives it.
+    Incoming* asked = incoming.get();
+    incoming->reading = receive(offered, incoming->drag.type, [this, asked](std::string text) {
+      asked->drag.data = std::move(text);
+      asked->reading.reset();
+      if (dropping.get() == asked) {
+        deliver();
+      } else if (incoming.get() == asked) {
+        dragMoved(asked->at);
+      }
+    });
+  }
+  dragMoved(at);
+}
+
+void Display::Impl::dragMoved(SkPoint at) {
+  if (!incoming) {
+    return;
+  }
+  incoming->at = at;
+  reply(incoming->surface && !incoming->drag.type.empty()
+            ? incoming->surface->scene->dragMoved(at, incoming->drag)
+            : DragAction::None);
+}
+
+void Display::Impl::reply(DragAction answer) {
+  if (!incoming) {
+    return;
+  }
+  Drag& drag = incoming->drag;
+  if ((answer == DragAction::Move && !drag.moveAllowed) ||
+      (answer == DragAction::Copy && !drag.copyAllowed)) {
+    answer = DragAction::None;
+  }
+  incoming->answer = answer;
+  wl_data_offer_accept(incoming->offer, incoming->serial,
+                       answer == DragAction::None ? nullptr : drag.type.c_str());
+  if (wl_data_offer_get_version(incoming->offer) >= WL_DATA_OFFER_SET_ACTIONS_SINCE_VERSION) {
+    const std::uint32_t action = answer == DragAction::Move ? WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE
+                                 : answer == DragAction::Copy
+                                     ? WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
+                                     : WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
+    wl_data_offer_set_actions(incoming->offer, action, action);
+  }
+  wl_display_flush(display);
+}
+
+void Display::Impl::dragLeft() {
+  if (!incoming) {
+    return;
+  }
+  const std::unique_ptr<Incoming> left = std::move(incoming);
+  left->reading.reset();
+  if (left->surface) {
+    left->surface->scene->dragEnded();
+  }
+  destroyOffer(left->offer);
+}
+
+void Display::Impl::dragDropped() {
+  if (!incoming) {
+    return;
+  }
+  // One drop at a time: an earlier one still being read is given up.
+  if (dropping) {
+    dropping->reading.reset();
+    destroyOffer(dropping->offer);
+  }
+  dropping = std::move(incoming);
+  if (!dropping->reading) {
+    deliver();
+  }
+}
+
+void Display::Impl::deliver() {
+  const std::unique_ptr<Incoming> dropped = std::move(dropping);
+  if (!dropped) {
+    return;
+  }
+  const bool wanted = dropped->answer != DragAction::None && !dropped->drag.data.empty();
+  bool taken = false;
+  if (dropped->surface) {
+    if (wanted) {
+      taken = dropped->surface->scene->drop(dropped->at, dropped->drag);
+    } else {
+      dropped->surface->scene->dragEnded();
+    }
+  }
+  const auto found = offers.find(dropped->offer);
+  const std::uint32_t action = found == offers.end() ? 0 : found->second.action;
+  // Finished only as the protocol allows; otherwise the source is told it was
+  // cancelled as the offer goes.
+  if (taken && wl_data_offer_get_version(dropped->offer) >= WL_DATA_OFFER_FINISH_SINCE_VERSION &&
+      (action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ||
+       action == WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE)) {
+    wl_data_offer_finish(dropped->offer);
+  }
+  destroyOffer(dropped->offer);
+  wl_display_flush(display);
+}
+
+void Display::Impl::startDrag(Surface::Impl& origin, int touch, DragContent content) {
+  std::optional<std::uint32_t> serial;
+  if (touch == kPointerId) {
+    if (pressed) {
+      serial = pressSerial;
+    }
+  } else {
+    for (const Finger& finger : fingers) {
+      if (finger.id == touch) {
+        serial = finger.serial;
+      }
+    }
+  }
+  if (!serial || !dataDevice || !origin.surface ||
+      wl_data_device_manager_get_version(dataManager) < WL_DATA_SOURCE_SET_ACTIONS_SINCE_VERSION) {
+    if (content.ended) {
+      content.ended();
+    }
+    return;
+  }
+  endDrag();
+  auto drag = std::make_unique<Outgoing>();
+  drag->ended = std::move(content.ended);
+  drag->source = wl_data_device_manager_create_data_source(dataManager);
+  wl_data_source_add_listener(drag->source, &kDragSource, this);
+  for (auto& [type, data] : content.formats) {
+    wl_data_source_offer(drag->source, type.c_str());
+    drag->formats.emplace(std::move(type), std::move(data));
+  }
+  wl_data_source_set_actions(drag->source, content.movable
+                                               ? WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY |
+                                                     WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE
+                                               : WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+  // The picture that follows the finger, above it and centred.
+  const int width = static_cast<int>(std::ceil(content.size.width()));
+  const int height = static_cast<int>(std::ceil(content.size.height()));
+  if (content.paint && width > 0 && height > 0 && viewporter) {
+    const float scale = origin.scale;
+    const sk_sp<SkSurface> picture = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(
+        static_cast<int>(std::ceil(static_cast<float>(width) * scale)),
+        static_cast<int>(std::ceil(static_cast<float>(height) * scale))));
+    if (picture) {
+      SkCanvas& canvas = *picture->getCanvas();
+      canvas.clear(SK_ColorTRANSPARENT);
+      canvas.scale(static_cast<float>(picture->width()) / static_cast<float>(width),
+                   static_cast<float>(picture->height()) / static_cast<float>(height));
+      content.paint(canvas);
+      drag->buffer = shmBuffer(shm, picture->makeImageSnapshot());
+    }
+    if (drag->buffer) {
+      drag->icon = wl_compositor_create_surface(compositor);
+      drag->viewport = wp_viewporter_get_viewport(viewporter, drag->icon);
+      wp_viewport_set_destination(drag->viewport, width, height);
+    }
+  }
+  wl_data_device_start_drag(dataDevice, drag->source, origin.surface, drag->icon, *serial);
+  if (drag->icon) {
+    wl_surface_attach(drag->icon, drag->buffer, -width / 2, -height);
+    wl_surface_damage(drag->icon, 0, 0, width, height);
+    wl_surface_commit(drag->icon);
+  }
+  outgoing = std::move(drag);
+  // The compositor takes the touch from here and sends nothing more of it.
+  if (touch == kPointerId) {
+    pressed.reset();
+  } else {
+    std::erase_if(fingers, [touch](const Finger& each) { return each.id == touch; });
+  }
+  wl_display_flush(display);
+}
+
+void Display::Impl::endDrag() {
+  const std::unique_ptr<Outgoing> ended = std::move(outgoing);
+  if (ended && ended->ended) {
+    ended->ended();
+  }
 }
 
 bool Display::Impl::createContext() {
@@ -730,6 +1047,10 @@ wl_shm* Display::shm() const { return impl_->shm; }
 wl_output* Display::output() const { return impl_->output; }
 ext_session_lock_manager_v1* Display::lockManager() const { return impl_->lockManager; }
 void Display::roundtrip() { wl_display_roundtrip(impl_->display); }
+
+wl_buffer* Display::buffer(const sk_sp<SkImage>& image) const {
+  return shmBuffer(impl_->shm, image);
+}
 
 void Display::copy(std::string text) { impl_->offer({{kTextMime, std::move(text)}}); }
 

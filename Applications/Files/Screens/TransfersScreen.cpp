@@ -31,11 +31,6 @@ TransfersScreen::TransfersScreen(FilesApp& app) : app_(app) {
   refresh();
 }
 
-void TransfersScreen::layoutChildren(const toolkit::Appearance& appearance) {
-  column_->measure({size().width(), size().height()}, appearance);
-  column_->arrange(localBounds(), appearance);
-}
-
 void TransfersScreen::refresh() {
   std::vector<const services::OperationInfo*> wanted;
   for (const services::OperationInfo& operation : app_.environment().operations.list()) {

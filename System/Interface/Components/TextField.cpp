@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <string_view>
 
+#include "Interface/Components/DragPreview.h"
 #include "Interface/Components/PressEffect.h"
 #include "Interface/Toolkit/Shapes.h"
 #include "include/core/SkCanvas.h"
@@ -102,6 +104,13 @@ void TextField::setText(std::string text) {
   preedit_.clear();
   cursor_ = text_.size();
   anchor_.reset();
+  moved();
+}
+
+void TextField::select(std::size_t from, std::size_t to) {
+  to = std::min(to, text_.size());
+  anchor_ = std::min(from, to);
+  cursor_ = to;
   moved();
 }
 
@@ -411,13 +420,113 @@ void TextField::focusChanged() {
   invalidate();
 }
 
+std::size_t TextField::positionAt(float x) const {
+  const float caret = caretPosition(appearance());  // also lays the text out
+  const float shift = std::max(caret - (size().width() - kPadding), 0.0F);
+  const float start = textStart();
+  std::size_t best = 0;
+  float nearest = std::numeric_limits<float>::infinity();
+  for (std::size_t at = 0;; at = next(at)) {
+    const float distance = std::abs(start + block_.advance(shownOffset(at)) - shift - x);
+    if (distance < nearest) {
+      nearest = distance;
+      best = at;
+    }
+    if (at >= text_.size()) {
+      return best;
+    }
+  }
+}
+
 EventResult TextField::handle(const TouchEvent& event) {
+  // A selection that may leave the field is dragged once held, or by a mouse.
+  if (event.phase == TouchPhase::Down && kind_ != TextFieldKind::Password && clipboard_ &&
+      hasSelection()) {
+    const std::size_t at = positionAt(event.position.x());
+    const auto [from, to] = selection();
+    if (at >= from && at <= to) {
+      hold_.press(event);
+      if (event.id != kPointerId) {
+        holdTimer_ = after(HoldRecognizer::kHold, [this] {
+          holdTimer_.reset();
+          if (hold_.hold()) {
+            tap_.cancel();
+            if (ViewHost* target = host()) {
+              target->claimTouches(*this);
+            }
+          }
+        });
+      }
+    }
+  } else if (hold_.follows(event.id)) {
+    const HoldRecognizer::Outcome outcome = hold_.handle(event);
+    if (!hold_.follows(event.id)) {
+      holdTimer_.reset();
+    }
+    if (outcome == HoldRecognizer::Outcome::Drag) {
+      tap_.cancel();
+      dragSelection(event.id);
+      return EventResult::Captured;
+    }
+  }
   if (tap_.handle(event) && localBounds().contains(event.position.x(), event.position.y())) {
+    const std::size_t at = positionAt(event.position.x());
     anchor_.reset();
+    cursor_ = at;
     invalidate();
     focus();
   }
-  return EventResult::Handled;
+  return event.phase == TouchPhase::Down && event.id == kPointerId && hold_.follows(event.id)
+             ? EventResult::Captured
+             : EventResult::Handled;
+}
+
+void TextField::dragSelection(int touch) {
+  const auto [from, to] = selection();
+  const std::string chosen = text_.substr(from, to - from);
+  DragContent content;
+  content.formats = {{kTextDragType, chosen}, {kPlainDragType, chosen}, {"UTF8_STRING", chosen}};
+  setTextPreview(content, chosen, appearance());
+  if (ViewHost* target = host()) {
+    target->startDrag(*this, touch, std::move(content));
+  }
+}
+
+bool TextField::takesDrop(const Drag& drag) const {
+  return enabled() && !readOnly_ && clipboard_ && carriesText(drag);
+}
+
+std::optional<DragAction> TextField::dragOver(const Drag& drag, SkPoint point) {
+  if (!takesDrop(drag)) {
+    return std::nullopt;
+  }
+  dropAt_ = positionAt(point.x());
+  invalidate();
+  return DragAction::Copy;
+}
+
+void TextField::dragLeft() {
+  if (dropAt_) {
+    dropAt_.reset();
+    invalidate();
+  }
+}
+
+void TextField::dropped(const Drag& drag, SkPoint point) {
+  if (!takesDrop(drag)) {
+    return;
+  }
+  std::string text;
+  for (const std::string& item : droppedItems(drag)) {
+    text += text.empty() ? item : " " + item;
+  }
+  // One line: the rest of several is left out.
+  text.resize(std::min(text.find_first_of("\r\n"), text.size()));
+  cursor_ = std::min(dropAt_.value_or(positionAt(point.x())), text_.size());
+  anchor_.reset();
+  dropAt_.reset();
+  insert(text);
+  invalidate();
 }
 
 SkSize TextField::onMeasure(const Constraints& constraints, const Appearance& appearance) {
@@ -486,7 +595,10 @@ void TextField::paint(SkCanvas& canvas, const Appearance& appearance) const {
     block_.paint(canvas, SkRect::MakeXYWH(start, 0, caret + bounds.width(), bounds.height()));
     canvas.translate(shift, 0);
   }
-  if (focused && !readOnly_) {
+  if (dropAt_) {
+    x = textStart() + block_.advance(shownOffset(std::min(*dropAt_, text_.size()))) - shift;
+  }
+  if (dropAt_ || (focused && !readOnly_)) {
     fillRect(canvas,
              SkRect::MakeXYWH(x, (bounds.height() - kCaretHeight) / 2, kCaretWidth, kCaretHeight),
              0, appearance.color(ColorRole::Accent));

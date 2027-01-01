@@ -329,14 +329,46 @@ void TerminalView::copy() {
 
 void TerminalView::paste() {
   clipboard_.paste([this, alive = std::weak_ptr<bool>(alive_)](const std::string& text) {
-    if (alive.expired() || !terminal_) {
-      return;
+    if (!alive.expired()) {
+      insert(text);
     }
-    vterm_keyboard_start_paste(terminal_);
-    send(text);
-    vterm_keyboard_end_paste(terminal_);
-    flushOutput();
   });
+}
+
+void TerminalView::insert(const std::string& text) {
+  if (!terminal_ || text.empty()) {
+    return;
+  }
+  vterm_keyboard_start_paste(terminal_);
+  send(text);
+  vterm_keyboard_end_paste(terminal_);
+  flushOutput();
+  invalidate();
+}
+
+std::optional<toolkit::DragAction> TerminalView::dragOver(const toolkit::Drag& drag, SkPoint) {
+  if (!toolkit::carriesText(drag)) {
+    return std::nullopt;
+  }
+  return toolkit::DragAction::Copy;
+}
+
+void TerminalView::dropped(const toolkit::Drag& drag, SkPoint) {
+  const bool files = drag.type == toolkit::kFileDragType || drag.type == toolkit::kUriDragType;
+  std::string text;
+  for (const std::string& item : toolkit::droppedItems(drag)) {
+    if (!files) {
+      text += item;
+      continue;
+    }
+    // Quoted for the shell, so that a name is never run as a command.
+    text += '\'';
+    for (const char each : item) {
+      text += each == '\'' ? std::string("'\\''") : std::string(1, each);
+    }
+    text += "' ";
+  }
+  insert(text);
 }
 
 void TerminalView::handleTextInput(const toolkit::TextInputEvent& event) {

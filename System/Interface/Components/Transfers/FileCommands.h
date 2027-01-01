@@ -42,12 +42,18 @@ class FileCommands {
 
   // Opens a file with its default application; a folder with Files.
   void open(const services::FileEntry& entry);
-  // The applications that can open the file, as items of a submenu.
+  // Whether there is anything to open it with.
+  bool canOpen(const services::FileEntry& entry) const;
+  // The applications that can open the file, as items of a submenu; none where
+  // there is no other choice than the one open() takes.
   std::vector<toolkit::MenuItem> openWithItems(const services::FileEntry& entry);
   // Pastes the clipboard's files into a folder: a copy, or the move of a cut.
   void paste(const foundation::FileSelection& selection, const std::string& folder);
   void copyTo(const std::vector<std::string>& uris, const std::string& folder);
   void moveTo(const std::vector<std::string>& uris, const std::string& folder);
+  // Puts dropped files into a folder: a move where movable and they are on the
+  // same storage, else a copy. Nothing happens to what is there already.
+  void drop(const std::vector<std::string>& uris, const std::string& folder, bool movable);
   void duplicate(const std::vector<std::string>& uris);
   // Moves to Trash, and offers to delete for good what has no Trash.
   void trash(const std::vector<std::string>& uris);
@@ -55,8 +61,9 @@ class FileCommands {
   void remove(const std::vector<std::string>& uris, const std::string& what);
   void restore(const std::vector<std::string>& uris);
   void emptyTrash();
-  void rename(const services::FileEntry& entry);
-  void create(const std::string& folder, bool isFolder);
+  // The names come from the editing of a name in place.
+  void rename(const std::string& uri, const std::string& name);
+  void create(const std::string& folder, bool isFolder, const std::string& name);
 
  private:
   // Reads the files again and calls then with those that the action still

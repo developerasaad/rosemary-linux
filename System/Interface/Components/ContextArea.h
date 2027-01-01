@@ -1,21 +1,23 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
+
 #pragma once
+
 #include <functional>
 #include <memory>
-#include <optional>
 #include <utility>
 
 #include "Foundation/MainLoop.h"
+#include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 #include "include/core/SkPoint.h"
 
 namespace veyrune::toolkit {
 
-// The empty space of its content: a long press there, or a right click, asks for
-// what the place offers. Items handle their own, so the owner says where there is
-// none; a finger that moves, or that a descendant takes for a drag, asks for
-// nothing.
+// The empty space of its content: held and let go there, or right clicked, it
+// asks for what the place offers. Items handle their own, so the owner says where
+// there is none; a finger that moves, or that a descendant takes for a drag,
+// asks for nothing.
 class ContextArea final : public View {
  public:
   // Both take points in surface coordinates.
@@ -41,8 +43,7 @@ class ContextArea final : public View {
 
   Request request_;
   Empty empty_;
-  std::optional<int> finger_;
-  SkPoint start_ = {0, 0};  // in this view
+  HoldRecognizer hold_;
   foundation::Source timer_;
 };
 

@@ -22,6 +22,14 @@ class SceneOutput {
   // The clipboard of the seat, as text.
   virtual void copy(const std::string&) {}
   virtual void paste(std::function<void(std::string)>) {}
+  // Starts a drag from this surface with that touch.
+  virtual void startDrag(int, DragContent content) {
+    if (content.ended) {
+      content.ended();
+    }
+  }
+  // What the view under a drag would do changed while it stayed still.
+  virtual void dragAnswerChanged(DragAction) {}
 };
 
 // A view tree shown on a surface: it routes touches, keys and input method
@@ -52,6 +60,17 @@ class Scene final : private ViewHost {
   // A right click or the like at a point: the deepest view there that has
   // more to offer gets it.
   void context(SkPoint point);
+  // A wheel or touchpad scroll at a point.
+  void scroll(SkPoint point, float dx, float dy);
+  // A drag over the surface: what would be done with it at this point.
+  DragAction dragMoved(SkPoint point, const Drag& drag);
+  // The drag left the surface, or was cancelled.
+  void dragEnded();
+  // Dropped at this point; false when nothing there takes it.
+  bool drop(SkPoint point, const Drag& drag);
+  // What of the surface the system covers, now and as it changes.
+  void setSafeInsets(const Insets& insets);
+  Insets safeInsets() const override { return insets_; }
 
   std::vector<SemanticNode> semantics() const;
 
@@ -70,11 +89,17 @@ class Scene final : private ViewHost {
   void paste(std::function<void(std::string)> done) override;
   void forget(View& view) override;
   void cancelTouches(const View& view) override;
+  void claimTouches(View& view) override;
+  void startDrag(View& view, int touch, DragContent content) override;
   foundation::Source after(std::chrono::milliseconds delay,
                            std::function<void()> callback) override;
 
   void sendTextInput();
   Touch* find(int id);
+  // The views under a point, the root first.
+  std::vector<View*> pathTo(SkPoint point) const;
+  // Asks the views under the drag again.
+  DragAction route();
   // Moves the focus to the next view that takes it, or the one before.
   void traverse(bool backwards);
   void down(const TouchEvent& event);
@@ -96,6 +121,12 @@ class Scene final : private ViewHost {
   bool focusByKeys_ = false;
   SkISize size_ = SkISize::MakeEmpty();
   bool layoutNeeded_ = true;
+  Insets insets_;
+  std::optional<Drag> drag_;
+  SkPoint dragPoint_ = {0, 0};
+  std::vector<View*> dragPath_;  // the views under the drag
+  View* dragTarget_ = nullptr;   // that would take it
+  DragAction dragAnswer_ = DragAction::None;
 };
 
 }  // namespace veyrune::toolkit

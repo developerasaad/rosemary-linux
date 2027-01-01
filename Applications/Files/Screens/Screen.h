@@ -1,8 +1,11 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// One screen of Files, on the application's own background.
+// One screen of Files, on the application's own background, which reaches behind
+// the system bars; its content keeps clear of them.
+
 #pragma once
+
 #include <functional>
 #include <string>
 
@@ -11,9 +14,8 @@
 
 namespace veyrune::files {
 
-class Screen : public toolkit::Panel {
+class Screen : public toolkit::ScreenPanel {
  public:
-  Screen() : toolkit::Panel(toolkit::ColorRole::Background) {}
   // Ctrl and function keys that no text field took.
   virtual bool handleShortcut(const toolkit::KeyEvent&) { return false; }
   // Ends something of the screen's own, such as a selection or a search, as

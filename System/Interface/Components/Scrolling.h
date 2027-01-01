@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "Foundation/Animator.h"
 #include "Interface/Toolkit/Input.h"
@@ -71,6 +72,12 @@ class ScrollView : public DragView {
   float maxScrollOffset() const { return max_; }
   void scrollTo(float offset, bool animated);
 
+  // A drag held near an end scrolls towards it.
+  void dragWithin(const Drag& drag, SkPoint point) override;
+  void dragLeft() override;
+  bool scrolled(float dx, float dy) override;
+  bool onFrame(Time now) override;
+
  protected:
   SkSize onMeasure(const Constraints& constraints, const Appearance& appearance) override;
   void layoutChildren(const Appearance& appearance) override;
@@ -83,6 +90,8 @@ class ScrollView : public DragView {
  private:
   float max_ = 0;
   float start_ = 0;
+  float edgeSpeed_ = 0;         // of a drag near an end, in logical pixels a second
+  std::optional<Time> edgeAt_;  // of the last frame that it scrolled
 };
 
 // Screens side by side, one shown at a time.
@@ -101,6 +110,10 @@ class Carousel : public DragView {
   // Called when a swipe or setScreen changes the screen.
   void setOnScreenChanged(std::function<void(int)> callback) { changed_ = std::move(callback); }
 
+  // A drag held at a side turns to the screen beyond it.
+  void dragWithin(const Drag& drag, SkPoint point) override;
+  void dragLeft() override;
+
  protected:
   SkSize onMeasure(const Constraints& constraints, const Appearance& appearance) override;
   void layoutChildren(const Appearance& appearance) override;
@@ -118,6 +131,8 @@ class Carousel : public DragView {
   int screen_ = 0;
   int startScreen_ = 0;
   float start_ = 0;
+  int turning_ = 0;  // the side a drag waits at: -1, 1 or 0 for none
+  foundation::Source turnTimer_;
 };
 
 // Content that can be swiped away in one direction, such as a banner or a card.

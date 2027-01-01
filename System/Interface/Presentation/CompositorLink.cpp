@@ -13,43 +13,9 @@
 
 #include "Foundation/FileSelection.h"
 #include "Foundation/UniqueFd.h"
-#include "include/core/SkImageInfo.h"
 #include "veyrune-interface-v1-client-protocol.h"
 
 namespace veyrune::interface {
-namespace {
-
-// The image in a shared memory buffer, or null. The caller destroys it.
-wl_buffer* upload(toolkit::Display& display, const sk_sp<SkImage>& image) {
-  if (!image || !display.shm()) {
-    return nullptr;
-  }
-  const SkImageInfo info = SkImageInfo::Make(image->width(), image->height(),
-                                             kBGRA_8888_SkColorType, kPremul_SkAlphaType);
-  const std::size_t stride = info.minRowBytes();
-  const std::size_t bytes = info.computeByteSize(stride);
-  const foundation::UniqueFd memory(memfd_create("veyrune-image", MFD_CLOEXEC));
-  void* mapped = MAP_FAILED;
-  if (memory && ftruncate(memory.get(), static_cast<off_t>(bytes)) == 0) {
-    mapped = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, memory.get(), 0);
-  }
-  if (mapped == MAP_FAILED) {
-    return nullptr;
-  }
-  wl_buffer* buffer = nullptr;
-  if (image->readPixels(nullptr, info, mapped, stride, 0, 0)) {
-    wl_shm_pool* pool =
-        wl_shm_create_pool(display.shm(), memory.get(), static_cast<std::int32_t>(bytes));
-    buffer = wl_shm_pool_create_buffer(pool, 0, info.width(), info.height(),
-                                       static_cast<std::int32_t>(stride), WL_SHM_FORMAT_ARGB8888);
-    wl_shm_pool_destroy(pool);
-  }
-  munmap(mapped, bytes);
-  return buffer;
-}
-
-}  // namespace
-
 struct CompositorLink::Listener {
   static CompositorLink* self(void* data) { return static_cast<CompositorLink*>(data); }
 
@@ -281,7 +247,7 @@ void CompositorLink::launchFailed(const std::string& appId) {
 
 void CompositorLink::setApplication(toolkit::Display& display, const std::string& appId,
                                     const sk_sp<SkImage>& icon, const SkIRect& tile) {
-  wl_buffer* buffer = upload(display, icon);
+  wl_buffer* buffer = display.buffer(icon);
   veyrune_interface_v1_set_application(link_, appId.c_str(), buffer, tile.x(), tile.y(),
                                        tile.width(), tile.height());
   // The compositor copies it while handling the request.
@@ -295,7 +261,7 @@ void CompositorLink::setLabel(toolkit::Display& display, const std::string& appI
   if (veyrune_interface_v1_get_version(link_) < VEYRUNE_INTERFACE_V1_SET_LABEL_SINCE_VERSION) {
     return;
   }
-  if (wl_buffer* buffer = upload(display, label)) {
+  if (wl_buffer* buffer = display.buffer(label)) {
     veyrune_interface_v1_set_label(link_, appId.c_str(), buffer);
     wl_buffer_destroy(buffer);
   }

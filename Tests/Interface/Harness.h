@@ -23,6 +23,12 @@ class Recorder : public SceneOutput {
   void damage(const SkIRect& rect) override { damaged.op(rect, SkRegion::kUnion_Op); }
   void requestFrame() override { ++frames; }
   void setTextInput(const std::optional<TextInputState>& state) override { textInput = state; }
+  void startDrag(int touch, DragContent content) override {
+    dragTouch = touch;
+    dragged = std::move(content);
+  }
+  std::optional<int> dragTouch;
+  DragContent dragged;
 
   SkRegion damaged;
   int frames = 0;

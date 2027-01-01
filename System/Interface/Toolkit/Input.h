@@ -53,6 +53,36 @@ class LongPressRecognizer {
   Millis startTime_{0};
 };
 
+// A press on an item that can be held. Lifted where it is after being held, it
+// asks for what else the item offers; moved once held, it drags the item. A
+// finger that moves before that is scrolling and does neither. A mouse drags as
+// soon as it moves, and asks with its other button instead of by holding.
+class HoldRecognizer {
+ public:
+  static constexpr Millis kHold{450};
+  static constexpr float kSlop = 12;
+
+  enum class Outcome { None, Drag, Menu };
+
+  // Starts following a press; ignored while another is followed.
+  void press(const TouchEvent& event);
+  // The press has stayed for kHold: returns whether it is now held.
+  bool hold();
+  // A later event of the press. Drag and Menu are reported once and end it.
+  Outcome handle(const TouchEvent& event);
+  bool follows(int id) const { return state_ != State::Idle && id == id_; }
+  bool held() const { return state_ == State::Held; }
+  // Where the press began, in the coordinates of its events.
+  SkPoint start() const { return start_; }
+  void reset() { state_ = State::Idle; }
+
+ private:
+  enum class State { Idle, Pressed, Held };
+  State state_ = State::Idle;
+  int id_ = 0;
+  SkPoint start_ = {0, 0};
+};
+
 enum class Axis { Horizontal, Vertical };
 
 // A drag along one axis, with the velocity it is released with. It gives up when

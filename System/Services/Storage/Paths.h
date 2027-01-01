@@ -6,9 +6,11 @@
 
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace veyrune::services {
 
@@ -34,6 +36,17 @@ std::string shownName(std::string_view name);
 // Whether a name may be given to a file: not empty, "." or "..", without a
 // slash or NUL byte, and within the filesystem's usual limit.
 bool isValidName(std::string_view name);
+// Why name cannot be given to a file, for display; empty if it can. taken are the
+// other names in the folder, and windowsNames is the storage's restriction
+// (FolderContents).
+std::string nameProblem(std::string_view name, const std::vector<std::string>& taken,
+                        bool windowsNames);
+// The bytes of a name before its extension, as renaming selects them first: all
+// of a folder's, and of a name with no extension or that starts with its only
+// dot. A compressed archive's ".tar" goes with its extension.
+std::size_t stemLength(std::string_view name, bool folder);
+// name, or "stem (2).ext" and so on, that is not among taken.
+std::string unusedName(const std::string& name, const std::vector<std::string>& taken);
 
 // "name (2).ext" and so on, for the first of these that does not exist in folder.
 std::string availableName(const std::string& folder, const std::string& name, bool isFolder);

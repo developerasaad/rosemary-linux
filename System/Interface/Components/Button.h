@@ -31,6 +31,10 @@ class Button : public Pressable {
   void setIcon(sk_sp<SkImage> icon);
   // Leaves the icon of a tile out, while it is drawn elsewhere.
   void setIconShown(bool shown);
+  // Leaves a tile's name out, while it is edited.
+  void setTitleShown(bool shown);
+  // Where a tile draws its name, in local coordinates.
+  SkRect labelArea(const Appearance& appearance) const;
   // Where a tile draws its icon, in local coordinates: on whole logical pixels,
   // as the compositor is told of it, so that a window can end exactly on it.
   SkRect iconArea(const Appearance& appearance) const;
@@ -51,6 +55,7 @@ class Button : public Pressable {
   ButtonStyle style_;
   sk_sp<SkImage> icon_;
   bool iconShown_ = true;
+  bool titleShown_ = true;
   mutable TextBlock block_;
 };
 

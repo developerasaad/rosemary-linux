@@ -16,6 +16,7 @@
 
 #include "Foundation/MainLoop.h"
 #include "Graphics/Input.h"
+#include "Interface/Toolkit/Drag.h"
 #include "Interface/Toolkit/Semantics.h"
 #include "Interface/Toolkit/Theme/Appearance.h"
 #include "include/core/SkPoint.h"
@@ -27,6 +28,7 @@ class SkCanvas;
 namespace veyrune::toolkit {
 
 using graphics::KeyEvent;
+using graphics::kPointerId;
 using graphics::TextInputEvent;
 using graphics::TextInputState;
 using graphics::TouchEvent;
@@ -88,6 +90,14 @@ class ViewHost {
   // Cancels the touches that the view or anything in it holds, as when it stops
   // being something to act on while it is still shown.
   virtual void cancelTouches(const View& view) = 0;
+  // Takes the touches of the view and of what is in it for the view alone, which
+  // its ancestors then leave to it, as once an item is held.
+  virtual void claimTouches(View& view) = 0;
+  // Drags content away with a touch of the view. The touch ends for the views:
+  // the compositor follows the finger from here.
+  virtual void startDrag(View& view, int touch, DragContent content) = 0;
+  // What of the surface the system covers. The surface draws behind it.
+  virtual Insets safeInsets() const = 0;
   virtual foundation::Source after(std::chrono::milliseconds delay,
                                    std::function<void()> callback) = 0;
 };
@@ -177,6 +187,19 @@ class View {
   // A right click or the like at a point in the view's coordinates; true when
   // the view offers something.
   virtual bool contextRequested(SkPoint) { return false; }
+  // A drag over the surface. The deepest view under it, and then each ancestor,
+  // is asked what it would do with it: nullopt passes the question up, None
+  // refuses. These only note what to show; what they start happens later, on a
+  // timer or a frame.
+  virtual std::optional<DragAction> dragOver(const Drag&, SkPoint) { return std::nullopt; }
+  // Every view under the drag, as for a list that scrolls at its edges.
+  virtual void dragWithin(const Drag&, SkPoint) {}
+  // The drag left the view, or ended.
+  virtual void dragLeft() {}
+  // Dropped here, after dragOver answered. It may change the tree.
+  virtual void dropped(const Drag&, SkPoint) {}
+  // A wheel or touchpad scroll, in logical pixels; true when taken.
+  virtual bool scrolled(float, float) { return false; }
   // Whether Tab may bring the focus here, and whether Tab keeps the focus within
   // this view, as a dialog does.
   virtual bool focusable() const { return false; }
@@ -204,6 +227,8 @@ class View {
   // A point of the surface in the view's coordinates, through any scale.
   SkPoint toLocal(SkPoint point) const;
   ViewHost* host() const;
+  // What of the surface the system covers; nothing for a detached view.
+  Insets safeInsets() const;
   // For the root of a tree only.
   void setHost(ViewHost* host);
 

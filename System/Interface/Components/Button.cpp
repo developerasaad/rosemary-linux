@@ -40,6 +40,18 @@ void Button::setIconShown(bool shown) {
   }
 }
 
+void Button::setTitleShown(bool shown) {
+  if (shown != titleShown_) {
+    titleShown_ = shown;
+    invalidate();
+  }
+}
+
+SkRect Button::labelArea(const Appearance& appearance) const {
+  return SkRect::MakeLTRB(0, iconArea(appearance).bottom() + appearance.metrics.grid,
+                          size().width(), size().height() - appearance.metrics.grid / 2);
+}
+
 SkRect Button::iconArea(const Appearance& appearance) const {
   const float side = appearance.metrics.iconApplication;
   return SkRect::MakeXYWH(std::round((size().width() - side) / 2), appearance.metrics.grid, side,
@@ -85,8 +97,9 @@ void Button::paint(SkCanvas& canvas, const Appearance& appearance) const {
     if (iconShown_) {
       drawImage(canvas, icon_, icon);
     }
-    block_.paint(canvas, SkRect::MakeLTRB(0, icon.bottom() + metrics.grid, bounds.width(),
-                                          bounds.height() - metrics.grid / 2));
+    if (titleShown_) {
+      block_.paint(canvas, labelArea(appearance));
+    }
   } else {
     const float radius = bounds.height() / 2;
     if (style_ == ButtonStyle::Filled) {

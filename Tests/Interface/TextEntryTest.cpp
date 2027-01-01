@@ -12,6 +12,7 @@
 
 #include "Harness.h"
 #include "Interface/Components/Keyboard.h"
+#include "Interface/Components/NameEditor.h"
 #include "Interface/Components/TextField.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
@@ -277,6 +278,56 @@ TEST_F(TextEntry, ReleasesWhatIsHeldWhenItIsReset) {
   EXPECT_FALSE(typed.back().pressed);
   runFor(std::chrono::milliseconds(600));
   EXPECT_EQ(typed.size(), 2U);
+}
+
+TEST_F(TextEntry, NamesInPlaceAndTakesOnlyAChangedNameThatCanBeGiven) {
+  auto root = std::make_unique<Overlay>();
+  NameEditor& editor = root->emplace<NameEditor>();
+  show(std::move(root));
+  std::vector<std::string> committed;
+  int ended = 0;
+  const auto edit = [&] {
+    editor.edit({.initial = "photo.jpg",
+                 .selected = 5,
+                 .problem =
+                     [](const std::string& name) {
+                       return name.find('/') == std::string::npos ? std::string()
+                                                                  : std::string("no");
+                     },
+                 .commit = [&committed](const std::string& name) { committed.push_back(name); },
+                 .ended = [&ended] { ++ended; },
+                 .anchor = [] { return std::optional(SkRect::MakeXYWH(20, 200, 200, 24)); }});
+    scene->layout();
+  };
+
+  // The selected stem is replaced as it is typed; Return takes the name.
+  edit();
+  press(0, "cat");
+  press(XKB_KEY_Return);
+  EXPECT_EQ(committed, std::vector<std::string>{"cat.jpg"});
+  EXPECT_FALSE(editor.editing());
+
+  edit();
+  press(0, "dog");
+  press(XKB_KEY_Escape);
+  EXPECT_EQ(committed.size(), 1U);
+  EXPECT_FALSE(editor.editing());
+
+  // A name that cannot be given keeps the editing, until a tap elsewhere gives
+  // it up.
+  edit();
+  press(0, "a/b");
+  press(XKB_KEY_Return);
+  EXPECT_TRUE(editor.editing());
+  tap(10, 600);
+  EXPECT_FALSE(editor.editing());
+
+  // Unchanged, nothing is renamed.
+  edit();
+  tap(10, 600);
+  EXPECT_FALSE(editor.editing());
+  EXPECT_EQ(committed.size(), 1U);
+  EXPECT_EQ(ended, 4);
 }
 
 }  // namespace

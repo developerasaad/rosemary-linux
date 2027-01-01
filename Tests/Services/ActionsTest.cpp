@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "Services/Storage/Paths.h"
+
 namespace veyrune::services::test {
 namespace {
 
@@ -92,6 +94,57 @@ TEST(Actions, OnlyMakesAFolderWhileADestinationIsChosen) {
     EXPECT_FALSE(applies(action, place)) << static_cast<int>(action);
   }
   EXPECT_FALSE(applies(Action::Trash, {.items = {file("a")}, .writable = true, .picking = true}));
+}
+
+TEST(Actions, NeverPutsAFolderIntoItselfOrMovesToWhereItIs) {
+  EXPECT_FALSE(canPutInto({"file:///home/u/d"}, "file:///home/u/d"));
+  EXPECT_FALSE(canPutInto({"file:///home/u/d"}, "file:///home/u/d/e"));
+  EXPECT_TRUE(canPutInto({"file:///home/u/d"}, "file:///home/u/dd"));
+  EXPECT_TRUE(alreadyIn({"file:///home/u/a", "file:///home/u/b"}, "file:///home/u/"));
+  EXPECT_TRUE(alreadyIn({"file:///a"}, "file:///"));
+  EXPECT_FALSE(alreadyIn({"file:///home/u/d/a"}, "file:///home/u"));
+
+  const ActionContext into{.writable = true,
+                           .clipboard = true,
+                           .folder = "file:///home/u/d",
+                           .clipboardUris = {"file:///home/u/d"}};
+  EXPECT_FALSE(applies(Action::Paste, into));
+  ActionContext back = into;
+  back.folder = "file:///home/u";
+  EXPECT_TRUE(applies(Action::Paste, back));
+  back.clipboardCut = true;
+  EXPECT_FALSE(applies(Action::Paste, back));
+}
+
+TEST(Actions, ShowsWhereAnItemIsOnlyFromElsewhere) {
+  FileEntry link = file("shortcut");
+  link.link = true;
+  EXPECT_FALSE(applies(Action::Locate, {.items = {file("a")}}));
+  EXPECT_TRUE(applies(Action::Locate, {.location = Location::Recent, .items = {file("a")}}));
+  EXPECT_TRUE(applies(Action::Locate, {.location = Location::Home, .items = {link}}));
+  link.broken = true;
+  EXPECT_FALSE(applies(Action::Locate, {.location = Location::Home, .items = {link}}));
+}
+
+TEST(Names, SelectsTheStemAndSaysWhyANameCannotBeGiven) {
+  EXPECT_EQ(stemLength("photo.jpg", false), 5U);
+  EXPECT_EQ(stemLength("backup.tar.gz", false), 6U);
+  EXPECT_EQ(stemLength(".bashrc", false), 7U);
+  EXPECT_EQ(stemLength("README", false), 6U);
+  EXPECT_EQ(stemLength("v1.2", true), 4U);
+
+  EXPECT_FALSE(nameProblem("", {}, false).empty());
+  EXPECT_FALSE(nameProblem("..", {}, false).empty());
+  EXPECT_FALSE(nameProblem("a/b", {}, false).empty());
+  EXPECT_FALSE(nameProblem(std::string(300, 'a'), {}, false).empty());
+  EXPECT_FALSE(nameProblem("a", {"a"}, false).empty());
+  EXPECT_TRUE(nameProblem("A", {"a"}, false).empty());
+  EXPECT_FALSE(nameProblem("A", {"a"}, true).empty());
+  EXPECT_TRUE(nameProblem("a:b", {}, false).empty());
+  EXPECT_FALSE(nameProblem("a:b", {}, true).empty());
+
+  EXPECT_EQ(unusedName("New file.txt", {}), "New file.txt");
+  EXPECT_EQ(unusedName("New file.txt", {"New file.txt", "New file (2).txt"}), "New file (3).txt");
 }
 
 }  // namespace

@@ -9,9 +9,18 @@
 #include <vector>
 
 #include "Interface/Components/Menu.h"
+#include "Interface/Toolkit/Drag.h"
 #include "Services/Storage/Actions.h"
 
 namespace veyrune::interface {
+
+// What dragging these files carries: their URIs, and their paths as text. They
+// may be moved if every one of them may be removed.
+toolkit::DragContent fileDrag(const std::vector<services::FileEntry>& entries);
+
+// The local files that a drag carries; none until its data is read, or if it is
+// not of local files only.
+std::vector<std::string> droppedFiles(const toolkit::Drag& drag);
 
 // The name and symbol of an action.
 toolkit::MenuItem actionItem(services::FileAction action, std::function<void()> activate = {});

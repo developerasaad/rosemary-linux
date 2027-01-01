@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <string_view>
 #include <utility>
 
 #include "Foundation/Handle.h"
@@ -19,14 +20,13 @@ namespace {
 
 constexpr const char* kAttributes =
     "standard::name,standard::display-name,standard::type,standard::size,standard::is-hidden,"
-    "standard::is-backup,standard::is-symlink,standard::fast-content-type,standard::icon,"
+    "standard::is-backup,standard::is-symlink,standard::content-type,standard::icon,"
     "time::modified,access::can-read,access::can-write,access::can-rename,access::can-delete,"
     "access::can-trash";
 constexpr std::size_t kNameBytes = 512;
 
 std::string contentType(GFileInfo* info) {
-  const char* type =
-      g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE);
+  const char* type = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE);
   return type ? type : "application/octet-stream";
 }
 
@@ -88,6 +88,7 @@ const char* category(const std::string& mime) {
                          "text/x-vala",       "text/x-objcsrc",
                          "text/x-fortran",    "text/x-pascal",
                          "text/css"}},
+      {"application-x-executable", {"application/x-desktop"}},
       {"application-yaml", {"application/x-yaml", "text/x-yaml"}},
       {"application-x-executable", {"application/x-pie-executable"}},
       {"application-epub+zip", {"application/x-mobipocket-ebook", "application/x-fictionbook+xml"}},
@@ -135,13 +136,15 @@ FileEntry entryOf(GFile* file, GFileInfo* info) {
   // Without following links a link says nothing of what it points to.
   if (entry.link && type == G_FILE_TYPE_SYMBOLIC_LINK) {
     const foundation::GObjectPtr<GFileInfo> target(
-        g_file_query_info(file, "standard::type,standard::fast-content-type,standard::icon",
+        g_file_query_info(file, "standard::type,standard::content-type,standard::icon",
                           G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
     if (target) {
       entry.folder = g_file_info_get_file_type(target.get()) == G_FILE_TYPE_DIRECTORY;
       entry.mime = entry.folder ? std::string("inode/directory") : contentType(target.get());
       own = namesOf(g_file_info_get_icon(target.get()));
     } else {
+      entry.broken = true;
+      entry.mime = "inode/symlink";
       own.clear();
     }
   }
@@ -180,7 +183,28 @@ std::vector<std::string> fileIconNames(const std::string& mime) {
   if (const char* kind = category(mime)) {
     names.insert(names.begin() + (names.empty() ? 0 : 1), kind);
   }
+  // A type that is a kind of a broader one, as shared-mime-info says, is shown
+  // as that where nothing nearer is drawn.
+  struct Broader {
+    const char* type;
+    const char* name;
+  };
+  static const Broader kBroader[] = {{"text/plain", "text-x-generic"},
+                                     {"application/xml", "application-xml"},
+                                     {"application/zip", "application-x-archive"}};
+  for (const Broader& each : kBroader) {
+    if (mime != each.type && g_content_type_is_a(mime.c_str(), each.type) &&
+        std::find(names.begin(), names.end(), each.name) == names.end()) {
+      names.emplace_back(each.name);
+    }
+  }
   return names;
+}
+
+std::string typeOfName(const std::string& name) {
+  gboolean uncertain = FALSE;
+  const foundation::GCharPtr type(g_content_type_guess(name.c_str(), nullptr, 0, &uncertain));
+  return type && !uncertain ? std::string(type.get()) : std::string();
 }
 
 std::optional<FileEntry> queryEntry(const std::string& uri) {
@@ -220,6 +244,15 @@ FolderContents listFolder(const std::string& uri) {
   const foundation::GObjectPtr<GFileInfo> self(g_file_query_info(
       folder.get(), G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE, G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
   contents.canWrite = self && flag(self.get(), G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
+  const foundation::GObjectPtr<GFileInfo> storage(g_file_query_filesystem_info(
+      folder.get(), G_FILE_ATTRIBUTE_FILESYSTEM_TYPE, nullptr, nullptr));
+  if (storage) {
+    const char* type =
+        g_file_info_get_attribute_string(storage.get(), G_FILE_ATTRIBUTE_FILESYSTEM_TYPE);
+    const std::string_view kind = type ? type : "";
+    contents.windowsNames =
+        kind == "msdos" || kind == "vfat" || kind == "exfat" || kind == "ntfs" || kind == "fuseblk";
+  }
   return contents;
 }
 

@@ -5,6 +5,7 @@
 // each and what the clipboard holds. Menus, buttons and keys ask the same rules,
 // and a command asks them again before it acts.
 #pragma once
+#include <string>
 #include <vector>
 
 #include "Services/Storage/Entry.h"
@@ -14,7 +15,7 @@ namespace veyrune::services {
 enum class FileAction {
   Open,
   OpenWith,
-  Locate,  // shows the folder that holds it
+  Locate,  // shows the folder that holds it, or that a link points into
   Select,
   SelectAll,
   Cut,
@@ -50,8 +51,18 @@ struct ActionContext {
   bool picking = false;               // a destination is being chosen
   bool trashEmpty = true;             // of the Trash, for emptying it
   bool listed = false;                // the place shows items
+  std::string folder = {};            // the URI of the place
+  // The files on the clipboard, and whether they were cut.
+  std::vector<std::string> clipboardUris = {};
+  bool clipboardCut = false;
 };
 
 bool applies(FileAction action, const ActionContext& context);
+
+// Whether folder is none of these files and lies in none of them, so that they
+// can be put there.
+bool canPutInto(const std::vector<std::string>& sources, const std::string& folder);
+// Whether all of these are in this folder already.
+bool alreadyIn(const std::vector<std::string>& sources, const std::string& folder);
 
 }  // namespace veyrune::services

@@ -37,9 +37,6 @@ class PropertiesScreen final : public Screen {
   void whenReady(std::function<void()> done) override;
   void appearanceChanged() override { showIcon(); }
 
- protected:
-  void layoutChildren(const toolkit::Appearance& appearance) override;
-
  private:
   void show(const services::FileDetails& details);
   void showIcon();

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // Files as they are shown: their names, kinds, sizes and what may be done to
-// them, read through GIO. The queries read the filesystem and are for worker
-// threads.
+// them, read through GIO. A kind is the content type of shared-mime-info: from
+// the name, and from the first bytes of a file whose name does not tell it. The
+// queries read the filesystem and are for worker threads.
 
 #pragma once
 
@@ -21,6 +22,7 @@ struct FileEntry {
   std::vector<std::string> icons = {};  // icon theme names, the best first
   bool folder = false;                  // or a link to one
   bool link = false;
+  bool broken = false;  // a link to nothing
   bool hidden = false;  // as the filesystem or a .hidden file says, or a backup
   std::uint64_t size = 0;
   std::int64_t modified = 0;  // seconds since the epoch
@@ -52,10 +54,17 @@ struct FolderContents {
   std::vector<FileEntry> entries;  // hidden ones too
   std::string error;               // why it cannot be listed
   bool canWrite = false;
+  // The storage does not take the characters that Windows' filesystems refuse,
+  // and does not tell names apart by case.
+  bool windowsNames = false;
 };
 
-// The icon theme names of a file of a content type, the best first.
+// The icon theme names of a file of a content type, the best first: its own, its
+// generic one, and those of the broader types it is one of.
 std::vector<std::string> fileIconNames(const std::string& mime);
+
+// The content type that a name alone tells; empty if it does not.
+std::string typeOfName(const std::string& name);
 std::optional<FileEntry> queryEntry(const std::string& uri);
 FolderContents listFolder(const std::string& uri);
 std::optional<FileDetails> queryDetails(const std::string& uri);

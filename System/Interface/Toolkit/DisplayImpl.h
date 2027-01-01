@@ -25,6 +25,7 @@
 
 #include "Foundation/MainLoop.h"
 #include "Interface/Toolkit/Display.h"
+#include "Interface/Toolkit/Drag.h"
 #include "Interface/Toolkit/Surface.h"
 #include "ext-session-lock-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
@@ -46,7 +47,7 @@
 
 namespace veyrune::toolkit {
 
-// A paste in progress: the pipe's read end and what has arrived.
+// A read of an offer in progress: the pipe's read end and what has arrived.
 struct Transfer {
   Transfer() = default;
   Transfer(const Transfer&) = delete;
@@ -57,6 +58,9 @@ struct Transfer {
   std::string text;
   std::function<void(std::string)> done;
 };
+
+// The image in a shared memory buffer, or null. The caller destroys it.
+wl_buffer* shmBuffer(wl_shm* shm, const sk_sp<SkImage>& image);
 
 struct Surface::Impl final : SceneOutput {
   enum class Role { Window, Layer, Lock };
@@ -81,6 +85,8 @@ struct Surface::Impl final : SceneOutput {
   void setTextInput(const std::optional<TextInputState>& state) override;
   void copy(const std::string& text) override;
   void paste(std::function<void(std::string)> done) override;
+  void startDrag(int touch, DragContent content) override;
+  void dragAnswerChanged(DragAction answer) override;
 
   Display::Impl& display;
   Role role;
@@ -138,6 +144,39 @@ struct Display::Impl {
     int id = 0;
     Surface::Impl* surface = nullptr;
     SkPoint at = {0, 0};
+    std::uint32_t serial = 0;  // of its touch down
+  };
+
+  // What an offer announced.
+  struct Offer {
+    std::vector<std::string> types;
+    std::uint32_t sourceActions = 0;  // of a drag
+    std::uint32_t action = 0;         // of a drag, as the compositor chose
+  };
+
+  // A drag over one of the surfaces, or dropped there and awaiting its data.
+  struct Incoming {
+    wl_data_offer* offer = nullptr;
+    Surface::Impl* surface = nullptr;  // null once it has gone
+    std::uint32_t serial = 0;
+    SkPoint at = {0, 0};
+    Drag drag;
+    DragAction answer = DragAction::None;
+    std::unique_ptr<Transfer> reading;
+  };
+
+  // A drag that a surface of this client started.
+  struct Outgoing {
+    Outgoing() = default;
+    Outgoing(const Outgoing&) = delete;
+    Outgoing& operator=(const Outgoing&) = delete;
+    ~Outgoing();
+    wl_data_source* source = nullptr;
+    wl_surface* icon = nullptr;
+    wp_viewport* viewport = nullptr;
+    wl_buffer* buffer = nullptr;
+    std::map<std::string, std::string> formats;
+    std::function<void()> ended;
   };
 
   Impl(foundation::MainLoop& mainLoop, Display::Options given);
@@ -198,6 +237,7 @@ struct Display::Impl {
   Surface::Impl* keyboardSurface = nullptr;
   Surface::Impl* textSurface = nullptr;
   std::optional<SkPoint> pressed;  // where the pointer's button is down
+  std::uint32_t pressSerial = 0;   // of that press
   SkPoint pointerAt = {0, 0};
   std::uint32_t serial = 0;
 
@@ -211,13 +251,33 @@ struct Display::Impl {
 
   graphics::TextInputUpdate textUpdate;
   std::map<std::string, std::string> clipboard;  // what this client offers
-  // The MIME types of each offer not yet chosen, and of the selection.
-  std::map<wl_data_offer*, std::vector<std::string>> offers;
+  // Each offer not yet chosen as the selection, and those of drags.
+  std::map<wl_data_offer*, Offer> offers;
   std::vector<std::string> selectionTypes;
   std::function<void()> selectionChanged;
   void offer(std::map<std::string, std::string> formats);
   void read(const std::string& type, std::function<void(std::string)> done);
+  // Calls done with what the offer has in this type; empty if it cannot be read.
+  std::unique_ptr<Transfer> receive(wl_data_offer* from, const std::string& type,
+                                    std::function<void(std::string)> done);
   std::unique_ptr<Transfer> transfer;
+
+  // Drags onto the surfaces.
+  void dragEntered(std::uint32_t serial, wl_surface* surface, SkPoint at, wl_data_offer* offered);
+  void dragMoved(SkPoint at);
+  void dragLeft();
+  void dragDropped();
+  // Tells the source what the view under the drag would do.
+  void reply(DragAction answer);
+  void deliver();
+  void destroyOffer(wl_data_offer* offered);
+  std::unique_ptr<Incoming> incoming;
+  std::unique_ptr<Incoming> dropping;
+
+  // Drags from the surfaces.
+  void startDrag(Surface::Impl& origin, int touch, DragContent content);
+  void endDrag();
+  std::unique_ptr<Outgoing> outgoing;
 };
 
 }  // namespace veyrune::toolkit

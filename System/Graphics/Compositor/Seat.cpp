@@ -21,14 +21,15 @@ namespace veyrune::graphics {
 
 namespace {
 
-// The pointer drives gestures as this touch point.
-constexpr int kPointerTouch = -1;
 // The width of the edges where the back gesture starts.
 constexpr int kEdgeWidth = 20;
 // A finger that moved less than this tapped, rather than dragged.
 constexpr float kTapSlop = 8;
 // A longer press is not a tap.
 constexpr std::uint32_t kTapTime = 500;  // milliseconds
+// A finger that rests this long at an edge holds what is there, as for a drag,
+// and no longer goes back.
+constexpr std::uint32_t kHoldTime = 400;  // milliseconds
 // An upward release of a card faster than this dismisses it.
 constexpr float kDismissSpeed = 1000;
 // Past this share of its height a dragged card is likely to go, and the cards
@@ -134,6 +135,9 @@ void Compositor::Impl::initializeSeat() {
       touchDown(kPointerTouch, cursor->x, cursor->y, event->time_msec);
     }
     const auto found = touches.find(kPointerTouch);
+    if (!pressed && drag && drag->touch == kPointerTouch) {
+      dragRelease();
+    }
     if (found != touches.end() && found->second.owner == TouchPoint::Owner::Client) {
       wlr_seat_pointer_notify_button(seat, event->time_msec, event->button, event->state);
     }
@@ -228,6 +232,11 @@ void Compositor::Impl::keyboardKey(KeyboardDevice& keyboard, const wlr_keyboard_
     }
     return;
   }
+  if (drag && pressed && key.keysym == XKB_KEY_Escape) {
+    cancelDrag();
+    keyboard.consumed.insert(event.keycode);
+    return;
+  }
   // Only the focused surface receives keys: while locked, the lock screen.
   wlr_seat_set_keyboard(seat, keyboard.keyboard);
   wlr_seat_keyboard_notify_key(seat, event.time_msec, event.keycode, event.state);
@@ -238,8 +247,8 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
   TouchPoint touch;
   const SkISize screen = logicalSize();
   const bool gestures = !locked && options.mode == SessionMode::Session;
-  if (navigationTouch) {
-    // A second finger takes no part while the first one navigates.
+  if (navigationTouch || drag) {
+    // A second finger takes no part while the first one navigates or drags.
     touches[id] = touch;
     return;
   }
@@ -291,6 +300,7 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
   touch.originX = x - sx;
   touch.originY = y - sy;
   touch.start = point;
+  touch.last = point;
   touch.startTime = time;
   touch.client = wl_resource_get_client(surface->resource);
   touch.surface = surface;
@@ -318,6 +328,15 @@ void Compositor::Impl::touchMotion(int id, double x, double y, std::uint32_t tim
   }
   TouchPoint& touch = found->second;
   const SkPoint point = {static_cast<float>(x), static_cast<float>(y)};
+  touch.last = point;
+  if (drag && drag->touch == id) {
+    dragMotion(x, y, time);
+    return;
+  }
+  if (backTouch == id && backGesture.state() == BackGesture::State::Pending && !touch.moved &&
+      touch.owner == TouchPoint::Owner::Client && time - touch.startTime >= kHoldTime) {
+    backTouch.reset();
+  }
   if (backTouch == id && backGesture.state() != BackGesture::State::Rejected) {
     if (backGesture.move(point) == BackGesture::State::Claimed) {
       if (touch.owner == TouchPoint::Owner::Client) {
@@ -354,6 +373,14 @@ void Compositor::Impl::touchMotion(int id, double x, double y, std::uint32_t tim
 }
 
 void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
+  if (drag && drag->touch == id && id != kPointerTouch) {
+    // Before the finger leaves the seat, which would drop it where it was.
+    if (cancelled) {
+      cancelDrag();
+    } else {
+      dragRelease();
+    }
+  }
   const auto found = touches.find(id);
   if (found == touches.end()) {
     return;
@@ -428,6 +455,7 @@ void Compositor::Impl::cancelClientTouch(int id) {
 }
 
 void Compositor::Impl::cancelTouches() {
+  cancelDrag();
   std::vector<int> ids;
   for (const auto& [id, point] : touches) {
     ids.push_back(id);

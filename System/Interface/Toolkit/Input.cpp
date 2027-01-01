@@ -54,6 +54,39 @@ bool LongPressRecognizer::advance(Millis now) {
   return true;
 }
 
+void HoldRecognizer::press(const TouchEvent& event) {
+  if (state_ == State::Idle) {
+    state_ = State::Pressed;
+    id_ = event.id;
+    start_ = event.position;
+  }
+}
+
+bool HoldRecognizer::hold() {
+  // A mouse that rests with its button down is still clicking.
+  if (state_ != State::Pressed || id_ == graphics::kPointerId) {
+    return false;
+  }
+  state_ = State::Held;
+  return true;
+}
+
+HoldRecognizer::Outcome HoldRecognizer::handle(const TouchEvent& event) {
+  if (!follows(event.id) || event.phase == TouchPhase::Down) {
+    return Outcome::None;
+  }
+  const State state = state_;
+  if (event.phase == TouchPhase::Motion) {
+    if (SkPoint::Distance(start_, event.position) <= kSlop) {
+      return Outcome::None;
+    }
+    state_ = State::Idle;
+    return state == State::Held || id_ == graphics::kPointerId ? Outcome::Drag : Outcome::None;
+  }
+  state_ = State::Idle;
+  return event.phase == TouchPhase::Up && state == State::Held ? Outcome::Menu : Outcome::None;
+}
+
 void DragRecognizer::reset() {
   state_ = State::Idle;
   translation_ = 0;

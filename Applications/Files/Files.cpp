@@ -73,6 +73,7 @@ void FilesApp::layoutChildren(const toolkit::Appearance& appearance) {
 Screen* FilesApp::current() const { return history_.empty() ? nullptr : history_.back().screen; }
 
 void FilesApp::descend(std::unique_ptr<Screen> screen, toolkit::Transition transition) {
+  environment_.names.cancel();
   if (auto* target = host()) {
     target->focus(nullptr);
   }
@@ -87,6 +88,7 @@ void FilesApp::back(std::size_t depth, toolkit::Transition transition) {
   if (depth == 0 || depth >= history_.size()) {
     return;
   }
+  environment_.names.cancel();
   if (auto* target = host()) {
     target->focus(nullptr);
   }
@@ -154,6 +156,17 @@ void FilesApp::showProperties(const std::string& uri) {
   descend(std::make_unique<PropertiesScreen>(*this, uri), toolkit::Transition::Forward);
 }
 
+void FilesApp::reveal(const std::string& uri) {
+  const std::optional<std::string> path = services::pathFromUri(uri);
+  if (!path) {
+    return;
+  }
+  auto screen = std::make_unique<FolderScreen>(*this, services::Folder::Kind::Directory,
+                                               services::uriFromPath(services::parentOf(*path)));
+  screen->reveal(uri);
+  descend(std::move(screen), toolkit::Transition::Forward);
+}
+
 std::unique_ptr<Screen> FilesApp::screenFor(const std::string& destination) {
   using Kind = services::Folder::Kind;
   if (destination.starts_with("trash:")) {
@@ -164,6 +177,18 @@ std::unique_ptr<Screen> FilesApp::screenFor(const std::string& destination) {
   }
   if (destination == "transfers:") {
     return std::make_unique<TransfersScreen>(*this);
+  }
+  constexpr std::string_view kReveal = "reveal:";
+  if (destination.starts_with(kReveal)) {
+    const std::string uri = destination.substr(kReveal.size());
+    const std::optional<std::string> path = services::pathFromUri(uri);
+    if (!path) {
+      return nullptr;
+    }
+    auto screen = std::make_unique<FolderScreen>(*this, Kind::Directory,
+                                                 services::uriFromPath(services::parentOf(*path)));
+    screen->reveal(uri);
+    return screen;
   }
   constexpr std::string_view kProperties = "properties:";
   if (destination.starts_with(kProperties)) {
@@ -190,6 +215,7 @@ void FilesApp::open(const std::string& destination) {
     return;
   }
   // Nothing of what was shown stays over what is asked for.
+  environment_.names.cancel();
   environment_.menus.close(false);
   environment_.dialogs.reject(false);
   picking_.reset();
@@ -198,7 +224,8 @@ void FilesApp::open(const std::string& destination) {
     return;
   }
   // Not stacked on itself when asked again.
-  if (current() && current()->destination() == screen->destination()) {
+  if (current() && current()->destination() == screen->destination() &&
+      !destination.starts_with("reveal:")) {
     updateScreens();
     return;
   }
@@ -272,7 +299,8 @@ void FilesApp::setView(const ViewChoice& view) {
 void FilesApp::ask(std::uint64_t operation) { conflicts_->ask(operation); }
 
 bool FilesApp::handleKey(const toolkit::KeyEvent& event) {
-  if (!event.pressed) {
+  // A name being edited takes the keys.
+  if (!event.pressed || environment_.names.editing()) {
     return false;
   }
   Screen* screen = current();

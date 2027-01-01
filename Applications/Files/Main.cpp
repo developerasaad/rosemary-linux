@@ -100,6 +100,8 @@ int run(const std::string& argument) {
   auto root = std::make_unique<apps::Root>(loop);
   apps::Root* view = root.get();
   view->menus().setImages(images);
+  // Its screens reach behind the system bars and keep clear of them themselves.
+  view->setEdgeToEdge();
   std::unique_ptr<toolkit::Window> window;
   const auto message = [view](const std::string& text) { view->showMessage(text); };
   files::Environment environment{
@@ -111,6 +113,7 @@ int run(const std::string& argument) {
       .images = images,
       .dialogs = view->dialogs(),
       .menus = view->menus(),
+      .names = view->names(),
       .message = message,
       .setClipboard =
           [&window](const foundation::FileSelection& selection) {

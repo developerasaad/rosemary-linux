@@ -18,6 +18,9 @@ namespace veyrune::graphics {
 
 enum class TouchPhase { Down, Motion, Up, Cancel };
 
+// The id of the touch point that a mouse drives, apart from any finger's.
+inline constexpr int kPointerId = -1;
+
 struct TouchEvent {
   TouchPhase phase = TouchPhase::Down;
   int id = 0;

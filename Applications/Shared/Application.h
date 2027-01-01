@@ -30,7 +30,8 @@
 
 namespace veyrune::apps {
 
-// The content of an application's window, with its overlays and messages above it.
+// The content of an application's window, with its overlays and messages above
+// it. What is not edge to edge is placed clear of what the system covers.
 class Root final : public toolkit::View {
  public:
   explicit Root(foundation::MainLoop& loop);
@@ -41,6 +42,13 @@ class Root final : public toolkit::View {
   }
   toolkit::Dialogs& dialogs() { return overlays_->dialogs(); }
   toolkit::Menus& menus() { return overlays_->menus(); }
+  toolkit::NameEditor& names() { return overlays_->names(); }
+  // For content whose screens keep clear of the system themselves, so that their
+  // backgrounds reach behind the system bars and move with them.
+  void setEdgeToEdge() {
+    edgeToEdge_ = true;
+    requestLayout();
+  }
   // What of the window the system covers. The content keeps clear of it; the
   // background reaches behind it.
   void setInsets(const toolkit::Insets& insets);
@@ -63,6 +71,7 @@ class Root final : public toolkit::View {
   toolkit::Label* messageText_ = nullptr;
   toolkit::Overlays* overlays_ = nullptr;
   toolkit::Insets insets_;
+  bool edgeToEdge_ = false;
   std::optional<SkColor> background_;
   foundation::Source timer_;
 };

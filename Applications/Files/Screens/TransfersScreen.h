@@ -31,9 +31,6 @@ class TransfersScreen final : public Screen {
   std::string destination() const override { return "transfers:"; }
   void update() override { refresh(); }
 
- protected:
-  void layoutChildren(const toolkit::Appearance& appearance) override;
-
  private:
   void refresh();
 

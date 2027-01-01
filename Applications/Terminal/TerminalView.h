@@ -4,6 +4,7 @@
 // The terminal screen: libvterm emulates the terminal, this draws its cells with
 // scrollback and selection. Keys, the on-screen keyboard's included, reach it as
 // ordinary key events; Ctrl+Shift+C copies the selection and Ctrl+Shift+V pastes.
+// Text dropped on it is pasted, and files as their quoted paths.
 #pragma once
 
 #include <vterm.h>
@@ -42,6 +43,8 @@ class TerminalView final : public toolkit::View {
   bool handleKey(const toolkit::KeyEvent& event) override;
   void handleTextInput(const toolkit::TextInputEvent& event) override;
   std::optional<toolkit::TextInputState> textInput() const override;
+  std::optional<toolkit::DragAction> dragOver(const toolkit::Drag& drag, SkPoint point) override;
+  void dropped(const toolkit::Drag& drag, SkPoint point) override;
 
  protected:
   void layoutChildren(const toolkit::Appearance& appearance) override;
@@ -61,6 +64,8 @@ class TerminalView final : public toolkit::View {
   std::string selectedText() const;
   void copy();
   void paste();
+  // As pasted, bracketed where the program asks for that.
+  void insert(const std::string& text);
   void send(const std::string& bytes);
   void flushOutput();
   void pushLine(int columns, const VTermScreenCell* cells);

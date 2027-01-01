@@ -38,6 +38,9 @@ struct Pose {
   float splash = 0;  // how much of the launch splash covers the window
   float chip = 0;    // the icon above a recents card
   float window = 1;  // how much of the window shows; none once only its icon is left
+  // How much of the splash's icon shows however large the item is, as while a
+  // launch keeps waiting for its window.
+  float wait = 0;
 };
 
 class Stage final : public Content {
@@ -75,6 +78,16 @@ class Stage final : public Content {
   // logical pixels a second.
   void animate(std::uint64_t id, const Pose& pose, const foundation::Curve& curve,
                std::function<void()> done = {}, std::optional<SkPoint> release = std::nullopt);
+  // Takes the splash off an item whose window is there, whatever the item itself
+  // is doing.
+  void uncover(std::uint64_t id, const foundation::Curve& curve);
+  // Brings the splash's icon back, for a launch whose window takes longer than
+  // the item took to grow.
+  void awaitWindow(std::uint64_t id, const foundation::Curve& curve);
+  // How strongly the launcher's icon shows in the splash of an item whose shorter
+  // side is this long on a display this wide: whole at the size of a tile, and
+  // dissolved into the surface as it grows, unless waiting.
+  static float iconOpacity(float shorter, float display, float splash, float wait);
   // Fades an item out where it is heading, and then calls done.
   void fade(std::uint64_t id, const foundation::Curve& curve, std::function<void()> done);
   // Home does not draw the icon of this name while the item travels from or to its
@@ -130,7 +143,7 @@ class Stage final : public Content {
   void paint(SkCanvas& canvas) override;
 
  private:
-  enum Value { Left, Top, Right, Bottom, Radius, Alpha, Splash, Chip, Window, kValues };
+  enum Value { Left, Top, Right, Bottom, Radius, Alpha, Splash, Chip, Window, Wait, kValues };
   struct Item {
     std::string appId;
     std::array<foundation::Animator, kValues> values;

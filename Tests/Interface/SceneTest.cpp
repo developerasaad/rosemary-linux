@@ -309,5 +309,77 @@ TEST_F(Interaction, StopsWatchingATouchThatAControlTookForItself) {
   EXPECT_EQ(asked, 0);
 }
 
+TEST_F(Interaction, DragsAHeldControlInsteadOfOpeningItsMenu) {
+  using std::chrono::milliseconds;
+  int menus = 0;
+  int clicks = 0;
+  auto root = std::make_unique<Overlay>(Insets::all(20));
+  Button& button = root->emplace<Button>("Item");
+  button.setAlign(Align::Start, Align::Start);
+  button.setOnClick([&clicks] { ++clicks; });
+  button.setOnMenu([&menus](SkPoint) { ++menus; });
+  button.setOnDrag([this, &button](int touch) {
+    DragContent content;
+    content.formats = {{kTextDragType, "item"}};
+    button.host()->startDrag(button, touch, std::move(content));
+  });
+  show(std::move(root));
+
+  // Held and let go where it was: the menu, once, and not a click.
+  touch(TouchPhase::Down, 30, 30);
+  runFor(milliseconds(600));
+  EXPECT_EQ(menus, 0);
+  touch(TouchPhase::Up, 30, 30);
+  EXPECT_EQ(menus, 1);
+  EXPECT_EQ(clicks, 0);
+  EXPECT_FALSE(output.dragTouch);
+
+  // Held and moved: a drag, and no menu.
+  touch(TouchPhase::Down, 30, 30);
+  runFor(milliseconds(600));
+  touch(TouchPhase::Motion, 30, 90);
+  touch(TouchPhase::Up, 30, 90);
+  EXPECT_EQ(output.dragTouch, 0);
+  EXPECT_EQ(menus, 1);
+  EXPECT_EQ(clicks, 0);
+
+  tap(30, 30);
+  EXPECT_EQ(clicks, 1);
+}
+
+// Takes text drops, and records where the drag went.
+class DropZone : public View {
+ public:
+  std::optional<DragAction> dragOver(const Drag& drag, SkPoint) override {
+    return carriesText(drag) ? std::optional(DragAction::Copy) : std::nullopt;
+  }
+  void dragLeft() override { ++left; }
+  void dropped(const Drag& drag, SkPoint) override { taken = drag.data; }
+  int left = 0;
+  std::string taken;
+};
+
+TEST_F(Interaction, RoutesADragToTheViewUnderItAndDropsThere) {
+  auto root = std::make_unique<Linear>(Axis::Vertical, 0.0F);
+  DropZone& above = root->emplace<DropZone>();
+  above.setPreferredSize({0, 100});
+  DropZone& below = root->emplace<DropZone>();
+  below.setPreferredSize({0, 100});
+  show(std::move(root));
+  const Drag text{.types = {kTextDragType}, .type = kTextDragType, .data = "words"};
+  EXPECT_EQ(scene->dragMoved({10, 50}, text), DragAction::Copy);
+  EXPECT_EQ(scene->dragMoved({10, 150}, text), DragAction::Copy);
+  EXPECT_EQ(above.left, 1);
+  EXPECT_TRUE(scene->drop({10, 150}, text));
+  EXPECT_EQ(below.taken, "words");
+  EXPECT_TRUE(above.taken.empty());
+
+  // A drag of something that nothing there takes is refused.
+  const Drag other{.types = {"image/png"}, .type = "image/png", .data = "x"};
+  EXPECT_EQ(scene->dragMoved({10, 50}, other), DragAction::None);
+  EXPECT_FALSE(scene->drop({10, 50}, other));
+  EXPECT_TRUE(above.taken.empty());
+}
+
 }  // namespace
 }  // namespace veyrune::toolkit

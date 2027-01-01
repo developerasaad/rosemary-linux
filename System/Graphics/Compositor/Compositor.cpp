@@ -192,7 +192,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   wlr_xdg_output_manager_v1_create(display, outputLayout);
   for (wlr_scene_tree** tree :
        {&backgroundTree, &bottomTree, &applications_, &stageTree, &topTree, &backdropTree,
-        &overlayTree, &keyboardTree, &navigationTree, &lockTree}) {
+        &overlayTree, &keyboardTree, &navigationTree, &dragTree, &lockTree}) {
     *tree = wlr_scene_tree_create(&scene->tree);
   }
   constexpr float kBlack[4] = {0, 0, 0, 1};
@@ -207,6 +207,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   initializeWindows();
   initializeSystemBars();
   initializeSeat();
+  initializeDragAndDrop();
   clipboard = std::make_unique<ClipboardKeeper>(
       loop, display, seat, [this](std::uint32_t generation, const std::string& files) {
         channel->sendClipboard(generation, files);
@@ -509,6 +510,7 @@ void Compositor::Impl::renderFrame() {
   if (!wlr_scene_output_commit(output->sceneOutput, nullptr)) {
     g_warning("compositor: cannot show a frame");
   }
+  refocusDrag();
   timespec done{};
   clock_gettime(CLOCK_MONOTONIC, &done);
   wlr_scene_output_send_frame_done(output->sceneOutput, &done);
@@ -698,15 +700,17 @@ Compositor::Impl::~Impl() {
   sessionLock.reset();
   inputMethod.reset();
   for (Listener* listener :
-       {&listeners.newOutput,    &listeners.rendererLost,  &listeners.newInput,
-        &listeners.newToplevel,  &listeners.newPopup,      &listeners.newLayerSurface,
-        &listeners.newLock,      &listeners.newDecoration, &listeners.activate,
-        &listeners.newInhibitor, &listeners.cursorMotion,  &listeners.cursorMotionAbsolute,
-        &listeners.cursorButton, &listeners.cursorAxis,    &listeners.cursorFrame,
-        &listeners.touchDown,    &listeners.touchUp,       &listeners.touchMotion,
-        &listeners.touchCancel,  &listeners.touchFrame,    &listeners.setSelection}) {
+       {&listeners.newOutput,        &listeners.rendererLost,  &listeners.newInput,
+        &listeners.newToplevel,      &listeners.newPopup,      &listeners.newLayerSurface,
+        &listeners.newLock,          &listeners.newDecoration, &listeners.activate,
+        &listeners.newInhibitor,     &listeners.cursorMotion,  &listeners.cursorMotionAbsolute,
+        &listeners.cursorButton,     &listeners.cursorAxis,    &listeners.cursorFrame,
+        &listeners.touchDown,        &listeners.touchUp,       &listeners.touchMotion,
+        &listeners.touchCancel,      &listeners.touchFrame,    &listeners.setSelection,
+        &listeners.requestStartDrag, &listeners.startDrag}) {
     listener->disconnect();
   }
+  drag.reset();
   keyboards.clear();
   systemKeyboard.reset();
   // The stage's layer before the stage, and both before the renderer.
@@ -898,6 +902,33 @@ void Compositor::control(const std::string& line) {
       return;
     }
     server.touchUp(kFinger, time, false);
+  } else if (command == "carry") {
+    // Held until it counts as held, then moved, as to drag what is there; the
+    // finger stays down until "lift".
+    if (!server.delegate_.userInput()) {
+      return;
+    }
+    double x = 0;
+    double y = 0;
+    double endX = 0;
+    double endY = 0;
+    words >> x >> y >> endX >> endY;
+    server.touchDown(kFinger, x, y, static_cast<std::uint32_t>(now().count()));
+    server.testTimer =
+        server.loop.after(std::chrono::milliseconds(600), [&server, x, y, endX, endY] {
+          server.testTimer.reset();
+          constexpr int kSteps = 8;
+          for (int step = 1; step <= kSteps; ++step) {
+            const double part = static_cast<double>(step) / kSteps;
+            server.touchMotion(kFinger, x + (endX - x) * part, y + (endY - y) * part,
+                               static_cast<std::uint32_t>(now().count()));
+          }
+          // Once the client has started its drag, the finger moves once more.
+          server.testTimer =
+              server.loop.after(std::chrono::milliseconds(300), [&server, endX, endY] {
+                server.touchMotion(kFinger, endX, endY, static_cast<std::uint32_t>(now().count()));
+              });
+        });
   } else if (command == "home") {
     server.goHome(true);
   } else if (command == "recents") {

@@ -135,11 +135,6 @@ void PropertiesScreen::showIcon() {
       [this](sk_sp<SkImage> image) { icon_->setImage(std::move(image)); });
 }
 
-void PropertiesScreen::layoutChildren(const toolkit::Appearance& appearance) {
-  column_->measure({size().width(), size().height()}, appearance);
-  column_->arrange(localBounds(), appearance);
-}
-
 toolkit::ListRow& PropertiesScreen::field(toolkit::GroupedList& group, const std::string& name,
                                           const std::string& value) {
   auto& row = group.emplace<toolkit::ListRow>(name);

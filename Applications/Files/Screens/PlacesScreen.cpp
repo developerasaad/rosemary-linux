@@ -16,7 +16,9 @@
 #include "Interface/Components/Label.h"
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/Scrolling.h"
+#include "Interface/Components/Transfers/FileActions.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
+#include "Services/Storage/Actions.h"
 #include "Services/Storage/Entry.h"
 #include "Services/Storage/Places.h"
 
@@ -26,6 +28,8 @@ namespace {
 constexpr float kHeaderHeight = 56;
 constexpr float kRowHeight = 60;
 constexpr float kIcon = 40;
+// A drag that rests on a place for this long opens it.
+constexpr std::chrono::milliseconds kSpringWait{700};
 
 // What the transfers row says; empty without one.
 std::string transfersNote(const std::vector<services::OperationInfo>& operations) {
@@ -63,11 +67,6 @@ PlacesScreen::PlacesScreen(FilesApp& app)
   });
   measureSpace();
   refresh();
-}
-
-void PlacesScreen::layoutChildren(const toolkit::Appearance& appearance) {
-  column_->measure({size().width(), size().height()}, appearance);
-  column_->arrange(localBounds(), appearance);
 }
 
 void PlacesScreen::appearanceChanged() { refresh(); }
@@ -125,22 +124,23 @@ void PlacesScreen::refresh() {
 
   transfers_ = transfersNote(app_.environment().operations.list());
   icons_.clear();
+  spots_.clear();
   auto& content = scroll_->setContent(std::make_unique<toolkit::Linear>(
       toolkit::Axis::Vertical, 12.0F, toolkit::Insets{16, 4, 16, 32}));
   auto& places = content.emplace<toolkit::GroupedList>(true);
   for (const services::Place& place : services::userPlaces()) {
-    row(places, place.name, {}, place.icon).setOnClick([this, uri = place.uri] {
-      app_.showFolder(uri);
-    });
+    toolkit::ListRow& added = row(places, place.name, {}, place.icon);
+    added.setOnClick([this, uri = place.uri] { app_.showFolder(uri); });
+    spots_.push_back({.row = &added, .uri = place.uri, .writable = true});
   }
 
   if (!picking) {
     auto& used = content.emplace<toolkit::GroupedList>(true);
     row(used, "Recent", {}, "folder-recent").setOnClick([this] { app_.showRecent(); });
     const bool full = trash_.contents() && !trash_.contents()->entries.empty();
-    row(used, "Trash", {}, full ? "user-trash-full" : "user-trash").setOnClick([this] {
-      app_.showTrash();
-    });
+    toolkit::ListRow& trash = row(used, "Trash", {}, full ? "user-trash-full" : "user-trash");
+    trash.setOnClick([this] { app_.showTrash(); });
+    spots_.push_back({.row = &trash, .uri = "trash:", .trash = true});
     if (!transfers_.empty()) {
       row(used, "Transfers", transfers_, "folder-downloads").setOnClick([this] {
         app_.showTransfers();
@@ -149,9 +149,9 @@ void PlacesScreen::refresh() {
   }
 
   auto& storage = content.emplace<toolkit::GroupedList>(true);
-  row(storage, "Internal storage", space_, "drive-harddisk").setOnClick([this] {
-    app_.showFolder("file:///");
-  });
+  toolkit::ListRow& internal = row(storage, "Internal storage", space_, "drive-harddisk");
+  internal.setOnClick([this] { app_.showFolder("file:///"); });
+  spots_.push_back({.row = &internal, .uri = "file:///"});
   for (const services::Volume& volume : app_.environment().volumes.list()) {
     const bool mounted = !volume.mountUri.empty();
     const std::string detail = mounted ? services::formattedSize(volume.size) +
@@ -164,6 +164,9 @@ void PlacesScreen::refresh() {
     auto& added =
         row(*group, volume.name, detail, volume.card ? "media-flash" : "drive-removable-media");
     added.setFlex(mounted ? 1.0F : 0.0F);
+    if (mounted) {
+      spots_.push_back({.row = &added, .uri = volume.mountUri, .writable = !volume.readOnly});
+    }
     added.setOnClick([this, volume] {
       if (!volume.mountUri.empty()) {
         app_.showFolder(volume.mountUri);
@@ -194,6 +197,91 @@ void PlacesScreen::refresh() {
     }
   }
   requestLayout();
+}
+
+const PlacesScreen::Spot* PlacesScreen::spotAt(SkPoint surface) const {
+  if (!scroll_->boundsInSurface().contains(surface.x(), surface.y())) {
+    return nullptr;
+  }
+  for (const Spot& spot : spots_) {
+    if (spot.row->boundsInSurface().contains(surface.x(), surface.y())) {
+      return &spot;
+    }
+  }
+  return nullptr;
+}
+
+void PlacesScreen::springTo(const Spot* spot) {
+  const std::string key = spot ? spot->uri : std::string();
+  if (key == springKey_) {
+    return;
+  }
+  springKey_ = key;
+  springTimer_.reset();
+  if (!spot) {
+    return;
+  }
+  springTimer_ =
+      app_.environment().loop.after(kSpringWait, [this, uri = spot->uri, trash = spot->trash] {
+        springTimer_.reset();
+        // Last: each replaces this screen.
+        if (trash) {
+          app_.showTrash();
+        } else {
+          app_.showFolder(uri);
+        }
+      });
+}
+
+std::optional<toolkit::DragAction> PlacesScreen::dragOver(const toolkit::Drag& drag,
+                                                          SkPoint point) {
+  if (!drag.offers(toolkit::kFileDragType) && !drag.offers(toolkit::kUriDragType)) {
+    return std::nullopt;
+  }
+  const Spot* spot = spotAt(originInSurface() + point);
+  springTo(spot);
+  toolkit::DragAction action = toolkit::DragAction::None;
+  if (spot && !app_.picking()) {
+    if (spot->trash) {
+      action = drag.moveAllowed ? toolkit::DragAction::Move : toolkit::DragAction::None;
+    } else if (spot->writable) {
+      action = drag.offers(toolkit::kFileDragType) && drag.moveAllowed ? toolkit::DragAction::Move
+                                                                       : toolkit::DragAction::Copy;
+      const std::vector<std::string> uris = interface::droppedFiles(drag);
+      if (!uris.empty() &&
+          (!services::canPutInto(uris, spot->uri) ||
+           (action == toolkit::DragAction::Move && services::alreadyIn(uris, spot->uri)))) {
+        action = toolkit::DragAction::None;
+      }
+    }
+  }
+  for (const Spot& each : spots_) {
+    each.row->setDropTarget(&each == spot && action != toolkit::DragAction::None);
+  }
+  return action;
+}
+
+void PlacesScreen::dragLeft() {
+  springKey_.clear();
+  springTimer_.reset();
+  for (const Spot& each : spots_) {
+    each.row->setDropTarget(false);
+  }
+}
+
+void PlacesScreen::dropped(const toolkit::Drag& drag, SkPoint point) {
+  const Spot* spot = spotAt(originInSurface() + point);
+  const std::vector<std::string> uris = interface::droppedFiles(drag);
+  if (!spot || uris.empty()) {
+    dragLeft();
+    return;
+  }
+  if (spot->trash) {
+    app_.commands().trash(uris);
+  } else {
+    app_.commands().drop(uris, spot->uri, drag.offers(toolkit::kFileDragType) && drag.moveAllowed);
+  }
+  dragLeft();
 }
 
 }  // namespace veyrune::files

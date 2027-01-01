@@ -6,11 +6,13 @@ add_library(veyrune_components STATIC
   Button.cpp
   ContextArea.cpp
   Dialog.cpp
+  DragPreview.cpp
   GroupedList.cpp
   Icon.cpp
   Label.cpp
   ListRow.cpp
   Menu.cpp
+  NameEditor.cpp
   Overlays.cpp
   Panel.cpp
   Pressable.cpp

@@ -3,15 +3,7 @@
 
 #include "Interface/Components/Pressable.h"
 
-#include <chrono>
-
 namespace veyrune::toolkit {
-namespace {
-
-// As Android's long press.
-constexpr auto kLongPress = std::chrono::milliseconds(450);
-
-}  // namespace
 
 void Pressable::setPressed(bool pressed) {
   if (pressed == pressed_) {
@@ -36,10 +28,10 @@ void Pressable::click() {
 }
 
 bool Pressable::contextRequested(SkPoint point) {
-  if (!held_ || !enabled()) {
+  if (!menu_ || !enabled()) {
     return false;
   }
-  const auto callback = held_;
+  const auto callback = menu_;
   callback(originInSurface() + point);
   return true;
 }
@@ -48,23 +40,57 @@ EventResult Pressable::handle(const TouchEvent& event) {
   const bool tap = tap_.handle(event);
   if (event.phase == TouchPhase::Down) {
     setPressed(true);
-    if (held_ && enabled()) {
-      longPress_ = after(kLongPress, [this, at = originInSurface() + event.position] {
-        longPress_.reset();
-        if (!tap_.pressed()) {
-          return;
-        }
-        // The release that follows is not a tap.
-        tap_.cancel();
-        setPressed(false);
-        // Last, because the callback may destroy the view.
-        const auto callback = held_;
-        callback(at);
-      });
+    if ((menu_ || drag_) && enabled()) {
+      hold_.press(event);
+      if (event.id != kPointerId) {
+        holdTimer_ = after(HoldRecognizer::kHold, [this] {
+          holdTimer_.reset();
+          if (!hold_.hold()) {
+            return;
+          }
+          // The release that follows is not a tap, and nothing above scrolls
+          // what is held.
+          tap_.cancel();
+          invalidate();
+          if (ViewHost* target = host()) {
+            target->claimTouches(*this);
+          }
+        });
+      }
     }
-  } else if (event.phase != TouchPhase::Motion || !tap_.pressed()) {
+    // A mouse drags at once, so what scrolls must not take it first.
+    return drag_ && event.id == kPointerId ? EventResult::Captured : EventResult::Handled;
+  }
+
+  if (hold_.follows(event.id)) {
+    const bool held = hold_.held();
+    const HoldRecognizer::Outcome outcome = hold_.handle(event);
+    if (!hold_.follows(event.id)) {
+      holdTimer_.reset();
+    }
+    if (outcome == HoldRecognizer::Outcome::Drag && drag_ && enabled()) {
+      tap_.cancel();
+      setPressed(false);
+      // Last, as the callback may change the tree.
+      const auto callback = drag_;
+      callback(event.id);
+      return EventResult::Captured;
+    }
+    if (outcome == HoldRecognizer::Outcome::Menu) {
+      setPressed(false);
+      if (const auto callback = menu_; callback && enabled()) {
+        // Last, because the callback may destroy the view.
+        callback(originInSurface() + hold_.start());
+      }
+      return EventResult::Handled;
+    }
+    if (held && event.phase == TouchPhase::Motion) {
+      return EventResult::Captured;
+    }
+  }
+
+  if (event.phase != TouchPhase::Motion || (!tap_.pressed() && !hold_.held())) {
     setPressed(false);
-    longPress_.reset();
   }
   if (tap && enabled() && localBounds().contains(event.position.x(), event.position.y())) {
     // Last, because the callback may destroy the view.

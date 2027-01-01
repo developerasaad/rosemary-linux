@@ -16,8 +16,11 @@
 
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
+#include "include/core/SkRefCnt.h"
 
+class SkImage;
 struct ext_session_lock_manager_v1;
+struct wl_buffer;
 struct wl_display;
 struct wl_output;
 struct wl_registry;
@@ -56,6 +59,9 @@ class Display {
   wl_output* output() const;
   // Waits until the compositor has handled every request.
   void roundtrip();
+
+  // The image in a shared memory buffer, or null. The caller destroys it.
+  wl_buffer* buffer(const sk_sp<SkImage>& image) const;
 
   void copy(std::string text);
   // Calls done with the clipboard's text; not called when it holds none.

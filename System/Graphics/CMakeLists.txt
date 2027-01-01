@@ -46,6 +46,7 @@ add_library(veyrune_compositor STATIC
   Compositor/BackdropBlur.cpp
   Compositor/Clipboard.cpp
   Compositor/Compositor.cpp
+  Compositor/DragAndDrop.cpp
   Compositor/Gestures.cpp
   Compositor/InputMethod.cpp
   Compositor/InterfaceChannel.cpp

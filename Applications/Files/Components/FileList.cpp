@@ -6,8 +6,6 @@
 #include <glib.h>
 
 #include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <utility>
 
 #include "Foundation/Handle.h"
@@ -26,10 +24,10 @@ constexpr float kGridIcon = 56;
 constexpr float kMark = 22;
 constexpr float kEmblem = 18;
 constexpr float kRadius = 16;
-constexpr float kSlop = 12;
-constexpr auto kLongPress = std::chrono::milliseconds(450);
 constexpr float kSelectedAlpha = 0.18F;
 constexpr float kPressedAlpha = 0.08F;
+constexpr float kHeldAlpha = 0.16F;
+constexpr float kTargetAlpha = 0.28F;
 constexpr float kPendingCut = 0.45F;
 constexpr std::size_t kShaped = 256;
 
@@ -98,17 +96,73 @@ void FileList::setPreviews(bool previews) {
   }
 }
 
-std::optional<SkRect> FileList::itemRect(const std::string& uri) const {
+std::optional<std::size_t> FileList::indexOf(const std::string& uri) const {
   for (std::size_t i = 0; i < entries_.size(); ++i) {
     if (entries_[i].uri == uri) {
-      return bounds(i).makeOffset(originInSurface().x(), originInSurface().y());
+      return i;
     }
   }
   return std::nullopt;
 }
 
-bool FileList::occupied(SkPoint surface) const {
-  return at(surface - originInSurface()).has_value();
+std::optional<SkRect> FileList::itemRect(const std::string& uri) const {
+  const std::optional<std::size_t> index = indexOf(uri);
+  if (!index) {
+    return std::nullopt;
+  }
+  return bounds(*index).makeOffset(originInSurface().x(), originInSurface().y());
+}
+
+std::optional<std::size_t> FileList::itemAt(SkPoint surface) const {
+  return at(surface - originInSurface());
+}
+
+SkRect FileList::label(std::size_t index) const {
+  const SkRect box = bounds(index);
+  if (grid_) {
+    const float top = box.top() + 10 + kGridIcon + 4;
+    return SkRect::MakeXYWH(box.left() + 6, top, std::max(box.width() - 12, 0.0F), 40);
+  }
+  const float left = box.left() + 2 * kSide + kListIcon;
+  const float right = box.right() - kSide - (selecting_ ? kMark + 8 : 0);
+  return SkRect::MakeLTRB(left, box.top() + 8, right, box.top() + 32);
+}
+
+std::optional<SkRect> FileList::nameRect(const std::string& uri) const {
+  const std::optional<std::size_t> index = indexOf(uri);
+  if (!index) {
+    return std::nullopt;
+  }
+  return label(*index).makeOffset(originInSurface().x(), originInSurface().y());
+}
+
+sk_sp<SkImage> FileList::iconOf(std::size_t index) const {
+  if (index >= entries_.size()) {
+    return nullptr;
+  }
+  const auto found = icons_.find(iconKey(entries_[index]));
+  return found == icons_.end() ? nullptr : found->second;
+}
+
+void FileList::setDropTarget(std::string uri) {
+  if (uri != dropTarget_) {
+    dropTarget_ = std::move(uri);
+    invalidate();
+  }
+}
+
+void FileList::setDragged(std::set<std::string> dragged) {
+  if (dragged != dragged_) {
+    dragged_ = std::move(dragged);
+    invalidate();
+  }
+}
+
+void FileList::setEditing(std::string uri) {
+  if (uri != editing_) {
+    editing_ = std::move(uri);
+    invalidate();
+  }
 }
 
 std::string FileList::iconKey(const services::FileEntry& entry) {
@@ -187,7 +241,8 @@ std::optional<std::size_t> FileList::at(SkPoint point) const {
 
 void FileList::release() {
   touch_.reset();
-  longPress_.reset();
+  holdTimer_.reset();
+  hold_.reset();
   if (highlight_.target() != 0) {
     highlight_.to(0, appearance().motion.snappy);
     animate();
@@ -196,6 +251,8 @@ void FileList::release() {
 
 toolkit::EventResult FileList::handle(const toolkit::TouchEvent& event) {
   using Phase = toolkit::TouchPhase;
+  using Outcome = toolkit::HoldRecognizer::Outcome;
+  const bool mouse = event.id == toolkit::kPointerId;
   if (event.phase == Phase::Down) {
     const std::optional<std::size_t> index = at(event.position);
     if (!index || touch_) {
@@ -203,31 +260,62 @@ toolkit::EventResult FileList::handle(const toolkit::TouchEvent& event) {
     }
     touch_ = event.id;
     pressed_ = *index;
-    start_ = event.position;
     highlight_.set(0);
     highlight_.to(1, appearance().motion.snappy);
     animate();
-    longPress_ = after(kLongPress, [this, point = originInSurface() + event.position] {
-      const std::size_t held = pressed_;
-      release();
-      if (const auto hold = callbacks_.hold; hold && held < entries_.size()) {
-        hold(held, point);
-      }
-    });
-    return toolkit::EventResult::Handled;
+    hold_.press(event);
+    if (!mouse) {
+      holdTimer_ = after(toolkit::HoldRecognizer::kHold, [this] {
+        holdTimer_.reset();
+        if (hold_.hold()) {
+          // Nothing above scrolls what is held.
+          if (toolkit::ViewHost* target = host()) {
+            target->claimTouches(*this);
+          }
+          invalidate();
+        }
+      });
+    }
+    // A mouse drags at once, so the list is not scrolled instead.
+    return mouse ? toolkit::EventResult::Captured : toolkit::EventResult::Handled;
   }
   if (touch_ != event.id) {
     return toolkit::EventResult::Handled;
   }
+  const bool held = hold_.held();
+  const SkPoint start = hold_.start();
+  if (hold_.follows(event.id)) {
+    const Outcome outcome = hold_.handle(event);
+    if (!hold_.follows(event.id)) {
+      holdTimer_.reset();
+    }
+    if (outcome == Outcome::Drag) {
+      const std::size_t dragged = pressed_;
+      release();
+      // Last, as it may change the tree.
+      if (const auto drag = callbacks_.drag; drag && dragged < entries_.size()) {
+        drag(dragged, event.id);
+      }
+      return toolkit::EventResult::Captured;
+    }
+    if (outcome == Outcome::Menu) {
+      const std::size_t chosen = pressed_;
+      const SkPoint point = originInSurface() + start;
+      release();
+      if (const auto menu = callbacks_.menu; menu && chosen < entries_.size()) {
+        menu(chosen, point);
+      }
+      return toolkit::EventResult::Handled;
+    }
+  }
   if (event.phase == Phase::Motion) {
-    const SkPoint moved = event.position - start_;
-    if (std::hypot(moved.x(), moved.y()) > kSlop) {
+    if (!held && SkPoint::Distance(start, event.position) > toolkit::HoldRecognizer::kSlop) {
       release();
     }
-    return toolkit::EventResult::Handled;
+    return held ? toolkit::EventResult::Captured : toolkit::EventResult::Handled;
   }
   const std::size_t tapped = pressed_;
-  const bool tap = event.phase == Phase::Up && at(event.position) == tapped;
+  const bool tap = event.phase == Phase::Up && !held && at(event.position) == tapped;
   release();
   if (tap) {
     // Last, because it may replace the list.
@@ -243,8 +331,8 @@ bool FileList::contextRequested(SkPoint point) {
   if (!index) {
     return false;
   }
-  if (const auto hold = callbacks_.hold) {
-    hold(*index, originInSurface() + point);
+  if (const auto menu = callbacks_.menu) {
+    menu(*index, originInSurface() + point);
   }
   return true;
 }
@@ -278,12 +366,20 @@ void FileList::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) co
           toolkit::withAlpha(appearance.color(toolkit::ColorRole::Accent), kSelectedAlpha));
     }
     if (i == pressed_ && highlight_.value() > 0) {
+      const float alpha = hold_.held() ? kHeldAlpha : kPressedAlpha;
       toolkit::fillRect(canvas, box.makeInset(4, 2), kRadius,
                         toolkit::withAlpha(appearance.color(toolkit::ColorRole::TextPrimary),
-                                           kPressedAlpha * highlight_.value()));
+                                           alpha * highlight_.value()));
     }
+    if (entry.uri == dropTarget_) {
+      const SkColor accent = appearance.color(toolkit::ColorRole::Accent);
+      toolkit::fillRect(canvas, box.makeInset(4, 2), kRadius,
+                        toolkit::withAlpha(accent, kTargetAlpha));
+      toolkit::strokeRect(canvas, box.makeInset(4, 2), kRadius, accent, 2);
+    }
+    const bool edited = entry.uri == editing_;
     const int saved = canvas.save();
-    if (cut_.contains(entry.uri)) {
+    if (cut_.contains(entry.uri) || dragged_.contains(entry.uri)) {
       canvas.saveLayerAlphaf(&box, kPendingCut);
     }
     sk_sp<SkImage> image;
@@ -312,9 +408,10 @@ void FileList::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) co
       }
       title.alignment = toolkit::TextAlignment::Center;
       title.maxLines = 2;
-      name.set(entry.name, title);
-      name.paint(canvas, SkRect::MakeXYWH(box.left() + 6, icon.bottom() + 4,
-                                          std::max(box.width() - 12, 0.0F), 40));
+      if (!edited) {
+        name.set(entry.name, title);
+        name.paint(canvas, label(i));
+      }
     } else {
       const SkRect icon =
           SkRect::MakeXYWH(box.left() + kSide, box.centerY() - kListIcon / 2, kListIcon, kListIcon);
@@ -328,11 +425,13 @@ void FileList::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) co
       }
       const float left = icon.right() + kSide;
       const float right = box.right() - kSide - (selecting_ ? kMark + 8 : 0);
-      name.set(entry.name, title);
-      name.paint(canvas, SkRect::MakeLTRB(left, box.top() + 8, right, box.top() + 32));
-      detail.set(subtitle_(entry), toolkit::textStyle(appearance, toolkit::TextRole::Label,
-                                                      toolkit::ColorRole::TextSecondary));
-      detail.paint(canvas, SkRect::MakeLTRB(left, box.top() + 32, right, box.bottom() - 6));
+      if (!edited) {
+        name.set(entry.name, title);
+        name.paint(canvas, label(i));
+        detail.set(subtitle_(entry), toolkit::textStyle(appearance, toolkit::TextRole::Label,
+                                                        toolkit::ColorRole::TextSecondary));
+        detail.paint(canvas, SkRect::MakeLTRB(left, box.top() + 32, right, box.bottom() - 6));
+      }
     }
     if (selecting_) {
       const SkRect mark =

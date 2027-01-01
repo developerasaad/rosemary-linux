@@ -44,6 +44,8 @@ class ListRow : public Pressable {
   void setSelected(bool selected);
   // A row that does something, rather than showing a setting.
   void setAction(bool action);
+  // Marks the row that a drag would drop into.
+  void setDropTarget(bool target);
 
   void paint(SkCanvas& canvas, const Appearance& appearance) const override;
   bool onFrame(Time now) override;
@@ -57,6 +59,7 @@ class ListRow : public Pressable {
   std::string subtitle_;
   bool selected_ = false;
   bool action_ = false;
+  bool dropTarget_ = false;
   bool tile_ = false;
   Trailing trailing_ = Trailing::None;
   Animator knob_{0, 0.002F};  // of a switch at the end

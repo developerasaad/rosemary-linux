@@ -27,7 +27,7 @@ namespace veyrune::interface {
 
 class Settings;
 
-class SettingsScreen : public toolkit::Panel {
+class SettingsScreen : public toolkit::ScreenPanel {
  public:
   // The root screen has a large title in its list; the others a bar with Back.
   SettingsScreen(Settings& settings, const std::string& title, bool root = false);

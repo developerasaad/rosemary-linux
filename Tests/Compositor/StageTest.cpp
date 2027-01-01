@@ -30,6 +30,15 @@ struct Messages {
 
 using Sent = std::vector<std::pair<std::string, bool>>;
 
+TEST(StageSplash, TheIconGivesWayToTheSurfaceAsItGrowsUnlessItWaits) {
+  // At the size of a tile the icon is whole; long before the display it is gone.
+  EXPECT_EQ(Stage::iconOpacity(48, 392, 1, 0), 1);
+  EXPECT_EQ(Stage::iconOpacity(392, 392, 1, 0), 0);
+  EXPECT_EQ(Stage::iconOpacity(300, 392, 1, 0), 0);
+  EXPECT_EQ(Stage::iconOpacity(392, 392, 1, 1), 1);
+  EXPECT_EQ(Stage::iconOpacity(48, 392, 0, 1), 0);
+}
+
 TEST(StageIcons, AnIconIsHiddenOnceAndShownWhenNothingStandsForIt) {
   Messages messages;
   Stage stage(messages.source());

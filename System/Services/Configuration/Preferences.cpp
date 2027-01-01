@@ -76,6 +76,12 @@ PreferenceState Preferences::read() const {
   readBool(keys.get(), "hour24", state.hour24);
   readBool(keys.get(), "lock-notifications", state.lockNotifications);
   readBool(keys.get(), "show-hidden", state.showHidden);
+  gsize count = 0;
+  gchar** order = g_key_file_get_string_list(keys.get(), kGroup, "home-order", &count, nullptr);
+  for (gsize i = 0; i < count && i < PreferenceState::kHomeOrder; ++i) {
+    state.homeOrder.emplace_back(order[i]);
+  }
+  g_strfreev(order);
   return state;
 }
 
@@ -117,6 +123,14 @@ void Preferences::update(const std::function<void(PreferenceState&)>& change) {
   g_key_file_set_boolean(keys.get(), kGroup, "hour24", next.hour24);
   g_key_file_set_boolean(keys.get(), kGroup, "lock-notifications", next.lockNotifications);
   g_key_file_set_boolean(keys.get(), kGroup, "show-hidden", next.showHidden);
+  if (next.homeOrder.size() > PreferenceState::kHomeOrder) {
+    next.homeOrder.resize(PreferenceState::kHomeOrder);
+  }
+  std::vector<const gchar*> order;
+  for (const std::string& each : next.homeOrder) {
+    order.push_back(each.c_str());
+  }
+  g_key_file_set_string_list(keys.get(), kGroup, "home-order", order.data(), order.size());
   GError* error = nullptr;
   if (!g_key_file_save_to_file(keys.get(), file_.c_str(), &error)) {
     g_warning("preferences: %s", error->message);

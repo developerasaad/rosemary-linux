@@ -1,46 +1,41 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
+
 #include "Interface/Components/ContextArea.h"
 
-#include <chrono>
-#include <cmath>
-
 namespace veyrune::toolkit {
-namespace {
-
-// As Pressable's.
-constexpr auto kLongPress = std::chrono::milliseconds(450);
-constexpr float kSlop = 12;
-
-}  // namespace
 
 void ContextArea::track(const TouchEvent& event) {
   if (event.phase == TouchPhase::Down) {
-    const SkPoint at = originInSurface() + event.position;
-    if (!finger_ && emptyAt(at)) {
-      finger_ = event.id;
-      start_ = event.position;
-      timer_ = after(kLongPress, [this, at] {
-        timer_.reset();
-        finger_.reset();
-        // The release that follows is neither a tap nor a swipe.
-        if (ViewHost* target = host()) {
-          target->cancelTouches(*this);
-        }
-        // Last, because the request may destroy the view.
-        const Request request = request_;
-        request(at);
-      });
+    if (event.id == kPointerId || !emptyAt(originInSurface() + event.position)) {
+      return;  // a mouse asks with its other button
     }
+    hold_.press(event);
+    if (!hold_.follows(event.id)) {
+      return;
+    }
+    timer_ = after(HoldRecognizer::kHold, [this] {
+      timer_.reset();
+      if (!hold_.hold()) {
+        return;
+      }
+      if (ViewHost* target = host()) {
+        target->claimTouches(*this);
+      }
+    });
     return;
   }
-  if (finger_ != event.id) {
+  if (!hold_.follows(event.id)) {
     return;
   }
-  const SkPoint moved = event.position - start_;
-  if (event.phase != TouchPhase::Motion || std::hypot(moved.x(), moved.y()) > kSlop) {
-    finger_.reset();
+  const HoldRecognizer::Outcome outcome = hold_.handle(event);
+  if (!hold_.follows(event.id)) {
     timer_.reset();
+  }
+  if (outcome == HoldRecognizer::Outcome::Menu) {
+    // Last, because the request may destroy the view.
+    const Request request = request_;
+    request(originInSurface() + hold_.start());
   }
 }
 
@@ -50,7 +45,8 @@ bool ContextArea::intercept(const TouchEvent& event) {
 }
 
 EventResult ContextArea::handle(const TouchEvent& event) {
-  // Only touches that no child takes: empty space.
+  // Only touches that no child takes, which is empty space, and those claimed
+  // once held.
   track(event);
   return EventResult::Handled;
 }

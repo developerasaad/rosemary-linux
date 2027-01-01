@@ -6,6 +6,7 @@
 #include <glib.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstdlib>
 
@@ -104,6 +105,83 @@ std::string shownName(std::string_view name) {
 bool isValidName(std::string_view name) {
   return !name.empty() && name != "." && name != ".." && name.size() <= NAME_MAX &&
          name.find('/') == std::string_view::npos && name.find('\0') == std::string_view::npos;
+}
+
+std::string nameProblem(std::string_view name, const std::vector<std::string>& taken,
+                        bool windowsNames) {
+  if (name.empty()) {
+    return "Enter a name";
+  }
+  if (name == "." || name == "..") {
+    return "This name is reserved";
+  }
+  if (name.find('/') != std::string_view::npos) {
+    return "A name can't contain /";
+  }
+  if (name.size() > NAME_MAX) {
+    return "This name is too long";
+  }
+  if (!isValidName(name)) {
+    return "This name isn't allowed";
+  }
+  if (windowsNames) {
+    constexpr std::string_view kRefused = "\\:*?\"<>|";
+    const bool control = std::any_of(name.begin(), name.end(), [](char each) {
+      return static_cast<unsigned char>(each) < 0x20;
+    });
+    if (control || name.find_first_of(kRefused) != std::string_view::npos) {
+      return "This storage doesn't allow \\ : * ? \" < > |";
+    }
+    if (name.back() == '.' || name.back() == ' ') {
+      return "This storage doesn't allow a period or space at the end";
+    }
+  }
+  const auto same = [name, windowsNames](const std::string& other) {
+    if (!windowsNames) {
+      return other == name;
+    }
+    const foundation::GCharPtr left(
+        g_utf8_casefold(other.c_str(), static_cast<gssize>(other.size())));
+    const foundation::GCharPtr right(
+        g_utf8_casefold(name.data(), static_cast<gssize>(name.size())));
+    return g_strcmp0(left.get(), right.get()) == 0;
+  };
+  if (std::any_of(taken.begin(), taken.end(), same)) {
+    return "\u201C" + shownName(name) + "\u201D already exists";
+  }
+  return {};
+}
+
+std::size_t stemLength(std::string_view name, bool folder) {
+  if (folder) {
+    return name.size();
+  }
+  std::size_t dot = name.rfind('.');
+  if (dot == std::string_view::npos || dot == 0) {
+    return name.size();
+  }
+  if (const std::size_t inner = name.rfind('.', dot - 1);
+      inner != std::string_view::npos && inner > 0 && name.substr(inner, dot - inner) == ".tar") {
+    dot = inner;
+  }
+  return dot;
+}
+
+std::string unusedName(const std::string& name, const std::vector<std::string>& taken) {
+  const auto used = [&taken](const std::string& candidate) {
+    return std::find(taken.begin(), taken.end(), candidate) != taken.end();
+  };
+  if (!used(name)) {
+    return name;
+  }
+  const std::size_t stem = stemLength(name, false);
+  for (int copy = 2;; ++copy) {
+    const std::string candidate =
+        name.substr(0, stem) + " (" + std::to_string(copy) + ")" + name.substr(stem);
+    if (!used(candidate)) {
+      return candidate;
+    }
+  }
 }
 
 std::string availableName(const std::string& folder, const std::string& name, bool isFolder) {

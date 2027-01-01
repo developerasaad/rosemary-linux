@@ -67,5 +67,34 @@ TEST(LongPress, FiresOnceAtItsDeadline) {
   EXPECT_FALSE(press.deadline());
 }
 
+TEST(Hold, AsksForTheMenuOnlyWhenLiftedWhereItWasHeld) {
+  HoldRecognizer hold;
+  hold.press(at(TouchPhase::Down, 10, 10, 0));
+  ASSERT_TRUE(hold.hold());
+  EXPECT_EQ(hold.handle(at(TouchPhase::Motion, 14, 10, 500)), HoldRecognizer::Outcome::None);
+  EXPECT_EQ(hold.handle(at(TouchPhase::Up, 14, 10, 600)), HoldRecognizer::Outcome::Menu);
+
+  // Lifted before it counts as held: a tap, which is not this recognizer's.
+  hold.press(at(TouchPhase::Down, 10, 10, 1000));
+  EXPECT_EQ(hold.handle(at(TouchPhase::Up, 10, 10, 1100)), HoldRecognizer::Outcome::None);
+  EXPECT_FALSE(hold.hold());
+}
+
+TEST(Hold, DragsOnceHeldAndMovedAndOtherwiseLetsTheListScroll) {
+  HoldRecognizer hold;
+  hold.press(at(TouchPhase::Down, 10, 10, 0));
+  EXPECT_EQ(hold.handle(at(TouchPhase::Motion, 10, 40, 100)), HoldRecognizer::Outcome::None);
+  EXPECT_FALSE(hold.hold());
+
+  hold.press(at(TouchPhase::Down, 10, 10, 1000));
+  ASSERT_TRUE(hold.hold());
+  EXPECT_EQ(hold.handle(at(TouchPhase::Motion, 10, 40, 1600)), HoldRecognizer::Outcome::Drag);
+  EXPECT_EQ(hold.handle(at(TouchPhase::Up, 10, 40, 1700)), HoldRecognizer::Outcome::None);
+
+  hold.press(at(TouchPhase::Down, 10, 10, 2000));
+  ASSERT_TRUE(hold.hold());
+  EXPECT_EQ(hold.handle(at(TouchPhase::Cancel, 10, 10, 2100)), HoldRecognizer::Outcome::None);
+}
+
 }  // namespace
 }  // namespace veyrune::toolkit

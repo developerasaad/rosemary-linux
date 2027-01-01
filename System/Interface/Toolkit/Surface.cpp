@@ -39,6 +39,7 @@ const xdg_surface_listener kShellSurface = {
           if (next.left != impl->insets.left || next.top != impl->insets.top ||
               next.right != impl->insets.right || next.bottom != impl->insets.bottom) {
             impl->insets = next;
+            impl->scene->setSafeInsets(next);
             if (impl->insetsChanged) {
               impl->insetsChanged(impl->insets);
             }
@@ -681,6 +682,16 @@ void Surface::requestToken(std::function<void(const std::string&)> done) {
 
 void Surface::Impl::copy(const std::string& text) {
   display.offer({{"text/plain;charset=utf-8", text}});
+}
+
+void Surface::Impl::startDrag(int touch, DragContent content) {
+  display.startDrag(*this, touch, std::move(content));
+}
+
+void Surface::Impl::dragAnswerChanged(DragAction answer) {
+  if (display.incoming && display.incoming->surface == this) {
+    display.reply(answer);
+  }
 }
 
 void Surface::Impl::paste(std::function<void(std::string)> done) {

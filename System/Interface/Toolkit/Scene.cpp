@@ -23,6 +23,20 @@ TouchEvent cancelled(TouchEvent event) {
   return event;
 }
 
+// Whether view is other or holds it.
+bool holds(const View& view, const View* other) {
+  for (; other; other = other->parent()) {
+    if (other == &view) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool contains(const std::vector<View*>& views, const View* view) {
+  return std::find(views.begin(), views.end(), view) != views.end();
+}
+
 }  // namespace
 
 Scene::Scene(foundation::MainLoop& loop, const Appearance& appearance, std::unique_ptr<View> root)
@@ -66,6 +80,15 @@ void Scene::frame(Time now) {
     requestFrame();
   }
   layout();
+  // What lies under a drag that stayed still may have scrolled or changed.
+  if (drag_) {
+    if (const DragAction answer = route(); answer != dragAnswer_) {
+      dragAnswer_ = answer;
+      if (output_) {
+        output_->dragAnswerChanged(answer);
+      }
+    }
+  }
 }
 
 void Scene::paint(SkCanvas& canvas) {
@@ -259,26 +282,145 @@ void Scene::traverse(bool backwards) {
   found[next]->invalidate();
 }
 
-void Scene::context(SkPoint point) {
-  View* found = root_.get();
+std::vector<View*> Scene::pathTo(SkPoint point) const {
+  std::vector<View*> path = {root_.get()};
   // The topmost child that takes the point, as far down as there is one.
   for (bool deeper = true; deeper;) {
     deeper = false;
-    const auto& children = found->children();
+    const auto& children = path.back()->children();
     for (std::size_t i = children.size(); i-- > 0;) {
       View& child = *children[i];
       if (child.visible() && child.enabled() && child.hits(child.toLocal(point))) {
-        found = &child;
+        path.push_back(&child);
         deeper = true;
         break;
       }
     }
   }
-  for (View* view = found; view; view = view->parent()) {
+  return path;
+}
+
+void Scene::context(SkPoint point) {
+  const std::vector<View*> path = pathTo(point);
+  for (View* view = path.back(); view; view = view->parent()) {
     if (view->contextRequested(view->toLocal(point))) {
       return;
     }
   }
+}
+
+void Scene::scroll(SkPoint point, float dx, float dy) {
+  const std::vector<View*> path = pathTo(point);
+  for (View* view = path.back(); view; view = view->parent()) {
+    if (view->scrolled(dx, dy)) {
+      return;
+    }
+  }
+}
+
+DragAction Scene::route() {
+  std::vector<View*> path = pathTo(dragPoint_);
+  for (View* view : dragPath_) {
+    if (!contains(path, view)) {
+      view->dragLeft();
+    }
+  }
+  dragPath_ = std::move(path);
+  for (View* view : dragPath_) {
+    view->dragWithin(*drag_, view->toLocal(dragPoint_));
+  }
+  View* target = nullptr;
+  DragAction answer = DragAction::None;
+  for (auto it = dragPath_.rbegin(); it != dragPath_.rend(); ++it) {
+    if (const std::optional<DragAction> taken =
+            (*it)->dragOver(*drag_, (*it)->toLocal(dragPoint_))) {
+      target = *it;
+      answer = *taken;
+      break;
+    }
+  }
+  if (dragTarget_ && dragTarget_ != target && contains(dragPath_, dragTarget_)) {
+    dragTarget_->dragLeft();
+  }
+  dragTarget_ = target;
+  return answer;
+}
+
+DragAction Scene::dragMoved(SkPoint point, const Drag& drag) {
+  layout();
+  drag_ = drag;
+  dragPoint_ = point;
+  dragAnswer_ = route();
+  return dragAnswer_;
+}
+
+void Scene::dragEnded() {
+  for (View* view : std::exchange(dragPath_, {})) {
+    view->dragLeft();
+  }
+  dragTarget_ = nullptr;
+  drag_.reset();
+  dragAnswer_ = DragAction::None;
+}
+
+bool Scene::drop(SkPoint point, const Drag& drag) {
+  const bool taken = dragMoved(point, drag) != DragAction::None && dragTarget_;
+  if (taken) {
+    // It may change the tree, which forget() keeps this up with.
+    dragTarget_->dropped(drag, dragTarget_->toLocal(point));
+  }
+  dragEnded();
+  return taken;
+}
+
+void Scene::setSafeInsets(const Insets& insets) {
+  if (insets.left != insets_.left || insets.top != insets_.top || insets.right != insets_.right ||
+      insets.bottom != insets_.bottom) {
+    insets_ = insets;
+    requestLayout();
+  }
+}
+
+void Scene::claimTouches(View& view) {
+  std::vector<int> held;
+  for (const Touch& entry : touches_) {
+    if (holds(view, entry.target)) {
+      held.push_back(entry.id);
+    }
+  }
+  for (const int id : held) {
+    Touch* current = find(id);
+    if (!current) {
+      continue;
+    }
+    const TouchEvent cancel{TouchPhase::Cancel, id, {0, 0}, {}};
+    if (View* const target = current->target; target != &view) {
+      // The view within that had the touch lets it go, as do those between.
+      target->handle(local(*target, cancel));
+      for (View* between = target->parent(); between && between != &view;
+           between = between->parent()) {
+        between->intercept(local(*between, cancel));
+      }
+    }
+    if (Touch* after = find(id)) {
+      after->target = &view;
+      after->captured = true;
+      taken(view, cancel);
+    }
+  }
+}
+
+void Scene::startDrag(View& view, int touch, DragContent content) {
+  const Touch* current = find(touch);
+  if (!current || !holds(view, current->target) || !output_) {
+    if (content.ended) {
+      content.ended();
+    }
+    return;
+  }
+  std::erase_if(touches_, [touch](const Touch& entry) { return entry.id == touch; });
+  taken(view, {TouchPhase::Cancel, touch, {0, 0}, {}});
+  output_->startDrag(touch, std::move(content));
 }
 
 void Scene::copy(const std::string& text) {
@@ -329,6 +471,10 @@ void Scene::cancelTouches(const View& view) {
 
 void Scene::forget(View& view) {
   std::erase_if(touches_, [&view](const Touch& entry) { return entry.target == &view; });
+  std::erase(dragPath_, &view);
+  if (dragTarget_ == &view) {
+    dragTarget_ = nullptr;
+  }
   if (focus_ == &view) {
     focus_ = nullptr;
     sendTextInput();

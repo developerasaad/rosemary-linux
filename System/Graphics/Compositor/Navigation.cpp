@@ -29,6 +29,11 @@ constexpr float kResumeSeconds = 0.34F;
 const Curve kHomeSpring = Curve::spring(0.44F, 0.8F);
 const Curve kRecentsSpring = Curve::spring(0.38F, 0.86F);
 const Curve kSettleSpring = Curve::spring(0.3F, 1.0F);
+// The icon of a launch gives way to its window, which is there: quickly, as on
+// Android. Where the window is still awaited once the splash has grown, the icon
+// comes back gently, so that a window just after that shows no flicker of it.
+const Curve kUncover = Curve::timed(0.15F);
+const Curve kAwait = Curve::eased(0.5F, 0.6F, 0.0F, 1.0F, 1.0F);
 // The corners of a window in a transition are the display's, so that it lifts off
 // the screen in its shape; at least this, where the display's are square.
 constexpr float kLeastWindowRadius = 24;
@@ -305,6 +310,8 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate, const std::st
     if (from == Front::Home) {
       const std::string origin = launcher.empty() ? window.appId() : launcher;
       stage->set(window.id, origin, tilePose(origin));
+      // The window is there: it takes the icon's place as the item grows.
+      stage->uncover(window.id, kUncover);
     } else if (previous != window.id && !window.isChild()) {
       Pose start = fullPose();
       start.rect = start.rect.makeInset(start.rect.width() * 0.04F, start.rect.height() * 0.04F);
@@ -495,7 +502,8 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId, const std::s
     stage->linkIcon(Stage::kSplash, iconOf(launchedFrom));
     Pose full = fullPose();
     full.splash = 1;
-    stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds));
+    stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds),
+                   [this] { stage->awaitWindow(Stage::kSplash, kAwait); });
     if (front == Front::Home) {
       recedeHome(true);
     }
@@ -520,7 +528,9 @@ void Compositor::Impl::finishLaunch(Toplevel& window) {
   launch.reset();
   // The splash becomes the window where it is. Launched from a window, without a
   // splash, it comes to the front as any other window does.
-  stage->adopt(dialogOf(window).id);
+  const std::uint32_t shown = dialogOf(window).id;
+  stage->adopt(shown);
+  stage->uncover(shown, kUncover);
   activate(window, true);
 }
 

@@ -24,6 +24,10 @@ constexpr float kChipGap = 10;
 constexpr float kChipSpace = 8;  // between the icon and the name
 // The largest size of the icon in the launch splash.
 constexpr float kSplashIcon = 72;
+// As an item grows from the size of the icon towards the display, the icon gives
+// way to the surface over this part of the way.
+constexpr float kIconLeaves = 0.15F;
+constexpr float kIconGone = 0.65F;
 
 void drawIcon(SkCanvas& canvas, const sk_sp<SkImage>& icon, float centreX, float centreY,
               float side, float alpha) {
@@ -40,7 +44,7 @@ void drawIcon(SkCanvas& canvas, const sk_sp<SkImage>& icon, float centreX, float
 
 std::array<float, Stage::kValues> Stage::write(const Pose& pose) {
   return {pose.rect.left(), pose.rect.top(), pose.rect.right(), pose.rect.bottom(), pose.radius,
-          pose.alpha,       pose.splash,     pose.chip,         pose.window};
+          pose.alpha,       pose.splash,     pose.chip,         pose.window,        pose.wait};
 }
 
 Pose Stage::read(const Item& item) {
@@ -50,7 +54,8 @@ Pose Stage::read(const Item& item) {
           .alpha = std::clamp(at(Alpha), 0.0F, 1.0F),
           .splash = std::clamp(at(Splash), 0.0F, 1.0F),
           .chip = std::clamp(at(Chip), 0.0F, 1.0F),
-          .window = std::clamp(at(Window), 0.0F, 1.0F)};
+          .window = std::clamp(at(Window), 0.0F, 1.0F),
+          .wait = std::clamp(at(Wait), 0.0F, 1.0F)};
 }
 
 Stage::Item& Stage::item(std::uint64_t id, const std::string& appId, const Pose& pose) {
@@ -103,6 +108,38 @@ void Stage::animate(std::uint64_t id, const Pose& pose, const foundation::Curve&
   if (layer_) {
     layer_->requestFrame();
   }
+}
+
+void Stage::uncover(std::uint64_t id, const foundation::Curve& curve) {
+  const auto found = items_.find(id);
+  if (found == items_.end()) {
+    return;
+  }
+  found->second.values[Splash].to(0, curve);
+  found->second.values[Wait].to(0, curve);
+  if (layer_) {
+    layer_->requestFrame();
+  }
+}
+
+void Stage::awaitWindow(std::uint64_t id, const foundation::Curve& curve) {
+  const auto found = items_.find(id);
+  if (found == items_.end()) {
+    return;
+  }
+  found->second.values[Wait].to(1, curve);
+  if (layer_) {
+    layer_->requestFrame();
+  }
+}
+
+float Stage::iconOpacity(float shorter, float display, float splash, float wait) {
+  const float side = std::min(shorter, kSplashIcon);
+  const float grown = std::clamp((shorter - side) / std::max(display - side, 1.0F), 0.0F, 1.0F);
+  const float leaving = std::clamp((grown - kIconLeaves) / (kIconGone - kIconLeaves), 0.0F, 1.0F);
+  // Smoothly in and out, so that the icon neither pops nor lingers.
+  const float there = 1 - leaving * leaving * (3 - 2 * leaving);
+  return splash * std::max(there, wait);
 }
 
 void Stage::fade(std::uint64_t id, const foundation::Curve& curve, std::function<void()> done) {
@@ -389,9 +426,10 @@ void Stage::paintItem(SkCanvas& canvas, std::uint64_t id, const Item& shown) con
   canvas.restore();
   // Outside the clip: at the size of its tile the icon is drawn as home draws it,
   // with its own shape.
-  if (pose.splash > 0) {
-    drawIcon(canvas, icon, pose.rect.centerX(), pose.rect.centerY(), side,
-             pose.alpha * pose.splash);
+  if (const float shown =
+          iconOpacity(shorter, static_cast<float>(size_.width()), pose.splash, pose.wait);
+      shown > 0) {
+    drawIcon(canvas, icon, pose.rect.centerX(), pose.rect.centerY(), side, pose.alpha * shown);
   }
   if (pose.chip > 0) {
     paintChip(canvas, shown.appId, icon, pose);

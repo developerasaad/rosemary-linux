@@ -3,6 +3,8 @@
 
 #include "Interface/Components/Transfers/FileCommands.h"
 
+#include <sys/stat.h>
+
 #include <utility>
 
 #include "Services/Storage/Paths.h"
@@ -44,9 +46,17 @@ void FileCommands::ask(toolkit::DialogRequest request) {
   }
 }
 
+bool FileCommands::canOpen(const services::FileEntry& entry) const {
+  return entry.folder || (!entry.broken && !applications_.handlersFor(entry.mime).empty());
+}
+
 void FileCommands::open(const services::FileEntry& entry) {
   if (entry.folder) {
     hooks_.openWith(kFiles, {entry.uri});
+    return;
+  }
+  if (entry.broken) {
+    say("\u201C" + entry.name + "\u201D points to something that is no longer there");
     return;
   }
   // The default comes first.
@@ -71,7 +81,11 @@ void FileCommands::record(const services::FileEntry& entry, const std::string& a
 
 std::vector<toolkit::MenuItem> FileCommands::openWithItems(const services::FileEntry& entry) {
   std::vector<toolkit::MenuItem> items;
-  for (const services::FileHandler& handler : applications_.handlersFor(entry.mime)) {
+  const std::vector<services::FileHandler> handlers = applications_.handlersFor(entry.mime);
+  if (entry.broken || handlers.size() < 2) {
+    return items;
+  }
+  for (const services::FileHandler& handler : handlers) {
     items.push_back({.label = handler.name, .activate = [this, handler, entry] {
                        record(entry, handler.name);
                        hooks_.openWith(handler.id, {entry.uri});
@@ -175,6 +189,52 @@ void FileCommands::moveTo(const std::vector<std::string>& uris, const std::strin
   });
 }
 
+void FileCommands::drop(const std::vector<std::string>& uris, const std::string& folder,
+                        bool movable) {
+  if (!services::canPutInto(uris, folder) || services::alreadyIn(uris, folder)) {
+    return;
+  }
+  struct Dropped {
+    std::vector<std::string> present;
+    bool move = false;
+  };
+  services::runInThread<Dropped>(
+      cancellable_.get(),
+      [uris, folder, movable] {
+        Dropped dropped;
+        struct stat into{};
+        const std::optional<std::string> target = services::pathFromUri(folder);
+        dropped.move = movable && target && stat(target->c_str(), &into) == 0;
+        for (const std::string& uri : uris) {
+          const std::optional<services::FileEntry> entry = services::queryEntry(uri);
+          if (!entry) {
+            continue;
+          }
+          dropped.present.push_back(uri);
+          // A move within a storage renames; across storage a drop copies, and
+          // what may not be removed is copied too.
+          const std::optional<std::string> path = services::pathFromUri(uri);
+          struct stat info{};
+          if (!entry->canDelete || !path || lstat(path->c_str(), &info) != 0 ||
+              info.st_dev != into.st_dev) {
+            dropped.move = false;
+          }
+        }
+        return dropped;
+      },
+      [this, folder](Dropped& dropped) {
+        if (dropped.present.empty()) {
+          say("It is no longer there");
+          return;
+        }
+        start({.type = dropped.move ? services::OperationType::Move : services::OperationType::Copy,
+               .sources = std::move(dropped.present),
+               .destination = folder,
+               .name = {},
+               .fromClipboard = false});
+      });
+}
+
 void FileCommands::duplicate(const std::vector<std::string>& uris) {
   checked(services::FileAction::Duplicate, uris, [this](std::vector<std::string> present) {
     start({.type = services::OperationType::Duplicate,
@@ -267,54 +327,25 @@ void FileCommands::emptyTrash() {
        }});
 }
 
-void FileCommands::rename(const services::FileEntry& entry) {
-  const std::optional<std::string> path = services::pathFromUri(entry.uri);
-  if (!path) {
-    return;
-  }
-  const std::string current = services::nameOf(*path);
-  ask({.title = "Rename",
-       .fields = {{.placeholder = "Name", .initial = entry.name}},
-       .accept = "Rename",
-       .accepted = [this, uri = entry.uri, current](const std::vector<std::string>& values) {
-         const std::string name = values.empty() ? std::string() : values.front();
-         if (name == current || name.empty()) {
-           return;
-         }
-         if (!services::isValidName(name)) {
-           say("That name isn't allowed");
-           return;
-         }
-         checked(services::FileAction::Rename, {uri},
-                 [this, name](std::vector<std::string> present) {
-                   run({.type = services::OperationType::Rename,
-                        .sources = std::move(present),
-                        .destination = {},
-                        .name = name,
-                        .fromClipboard = false},
-                       "Could not rename");
-                 });
-       }});
+void FileCommands::rename(const std::string& uri, const std::string& name) {
+  checked(services::FileAction::Rename, {uri}, [this, name](std::vector<std::string> present) {
+    run({.type = services::OperationType::Rename,
+         .sources = std::move(present),
+         .destination = {},
+         .name = name,
+         .fromClipboard = false},
+        "Could not rename");
+  });
 }
 
-void FileCommands::create(const std::string& folder, bool isFolder) {
-  ask({.title = isFolder ? "New folder" : "New file",
-       .fields = {{.placeholder = "Name", .initial = isFolder ? "New folder" : "New file.txt"}},
-       .accept = "Create",
-       .accepted = [this, folder, isFolder](const std::vector<std::string>& values) {
-         const std::string name = values.empty() ? std::string() : values.front();
-         if (!services::isValidName(name)) {
-           say("That name isn't allowed");
-           return;
-         }
-         run({.type = isFolder ? services::OperationType::CreateFolder
-                               : services::OperationType::CreateFile,
-              .sources = {},
-              .destination = folder,
-              .name = name,
-              .fromClipboard = false},
-             "Could not create it");
-       }});
+void FileCommands::create(const std::string& folder, bool isFolder, const std::string& name) {
+  run({.type =
+           isFolder ? services::OperationType::CreateFolder : services::OperationType::CreateFile,
+       .sources = {},
+       .destination = folder,
+       .name = name,
+       .fromClipboard = false},
+      "Could not create it");
 }
 
 }  // namespace veyrune::interface

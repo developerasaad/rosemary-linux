@@ -249,6 +249,11 @@ SkPoint View::originInSurface() const {
   return origin;
 }
 
+Insets View::safeInsets() const {
+  const ViewHost* target = host();
+  return target ? target->safeInsets() : Insets{};
+}
+
 ViewHost* View::host() const {
   const View* root = this;
   while (root->parent_) {

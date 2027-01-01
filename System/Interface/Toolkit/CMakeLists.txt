@@ -5,6 +5,7 @@
 # depends on Components, Screens or the system's presentation.
 add_library(veyrune_toolkit STATIC
   Backdrop.cpp
+  Drag.cpp
   Input.cpp
   Layout/Layouts.cpp
   Scene.cpp

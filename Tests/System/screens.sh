@@ -106,6 +106,7 @@ as_user mkdir -p "/home/$user/Desktop/Projects"
 as_user sh -c "echo 'Notes' >'/home/$user/Desktop/notes.txt'"
 # The same name in the folder, so that pasting it there has to be asked about.
 as_user sh -c "echo 'Other notes' >'/home/$user/Desktop/Projects/notes.txt'"
+as_user sh -c "echo 'Todo' >'/home/$user/Desktop/todo.txt'"
 start
 shot home
 # A long press on the Trash launcher, and a tap outside that only closes it.
@@ -136,6 +137,15 @@ shot files-trash
 # menu and pasted where the same name is.
 tell "open files file:///home/$user/Desktop"
 sleep 2
+# A file held and carried onto a folder is moved into it.
+tell carry 60 284 60 164
+sleep 1
+shot files-dragging
+tell lift
+sleep 3
+[ -f "/home/$user/Desktop/Projects/todo.txt" ] && [ ! -e "/home/$user/Desktop/todo.txt" ] ||
+  fail "dragging onto a folder did not move the file"
+shot files-dragged
 tell tap 367 66
 shot files-overflow
 tell tap 100 700
@@ -257,6 +267,17 @@ sleep 2
 shot recents-empty
 kill "$client" 2>/dev/null || true
 tell open home
+# A folder made from home is named in place, on its tile.
+tell hold 150 700 150 700
+shot home-menu
+tell tap 200 508
+sleep 1
+shot home-naming
+tell "type Reports"
+tell return
+sleep 3
+shot home-named
+[ -d "/home/$user/Desktop/Reports" ] || fail "naming a new folder on home did not make it"
 # The light theme, as the device keeps it, on every surface at once.
 mkdir -p /var/lib/veyrune
 echo light >/var/lib/veyrune/theme

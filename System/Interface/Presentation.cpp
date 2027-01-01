@@ -75,6 +75,17 @@ toolkit::LayerOptions overlayOptions(bool modal) {
           .name = "overlay"};
 }
 
+// The wallpaper, home and recents. Only a name being edited on home takes the
+// keys from whatever is over it.
+toolkit::LayerOptions screenOptions(bool naming) {
+  return {.layer = kLayerBottom,
+          .anchor = kAnchorAll,
+          .exclusive = -1,
+          .keyboard = naming,
+          .onDemand = true,
+          .name = "screen"};
+}
+
 // The keyboard reaches the bottom edge, behind the navigation indicator.
 // reserve is false while it slides, over what stays as it is.
 toolkit::LayerOptions keyboardOptions(bool reserve, int navigation) {
@@ -234,13 +245,7 @@ foundation::Result<void> Presentation::createSurfaces() {
     link_.setRecentsArea(
         Recents::cardArea(size, statusHeight_, static_cast<float>(kNavigationHeight)));
   });
-  if (auto made = make({.layer = kLayerBottom,
-                        .anchor = kAnchorAll,
-                        .exclusive = -1,
-                        .onDemand = true,
-                        .name = "screen"},
-                       std::move(screenRoot), screen_);
-      !made) {
+  if (auto made = make(screenOptions(false), std::move(screenRoot), screen_); !made) {
     return made.error();
   }
   screen_->setOnTextChanged([this] { updateKeyboard(); });
@@ -497,12 +502,16 @@ void Presentation::applyMode() {
                   activation_->present("org.veyrune.Files.desktop", destination);
                 }});
     home_ = home.get();
+    home_->setOnNaming([this](bool naming) { screen_->update(screenOptions(naming)); });
     home_->setOnTiles([this] {
       applicationsTimer_ = loop_.after(kApplicationsDelay, [this] { sendApplications(); });
     });
     assistant_ = nullptr;
     screenRoot_->stack().show(std::move(home), toolkit::Transition::None);
   } else if (setup && !assistant_) {
+    if (home_) {
+      home_->endNaming();
+    }
     auto assistant = std::make_unique<SetupAssistant>(
         *context_, statusHeight_, [this](const std::string& user, const auth::Secret& password) {
           link_.completeSetup(user, password);
@@ -511,6 +520,9 @@ void Presentation::applyMode() {
     home_ = nullptr;
     screenRoot_->stack().show(std::move(assistant), toolkit::Transition::None);
   } else if (!session && !setup && (home_ || assistant_)) {
+    if (home_) {
+      home_->endNaming();
+    }
     home_ = nullptr;
     assistant_ = nullptr;
     screenRoot_->stack().show(std::make_unique<toolkit::View>(), toolkit::Transition::None);
@@ -535,6 +547,9 @@ void Presentation::setFront(Front front) {
   }
   front_ = front;
   if (front != Front::Home) {
+    if (home_) {
+      home_->endNaming();
+    }
     screen_->scene().focus(nullptr);
     session_.root->banner().hide();
     // What it belonged to on home is behind the window now.
@@ -786,6 +801,9 @@ void Presentation::closeShade(bool restricted) {
 }
 
 void Presentation::dismissSessionOverlays() {
+  if (home_) {
+    home_->endNaming();
+  }
   OverlayRoot& root = *session_.root;
   // A password request stays open with its service and is asked again later.
   if (!promptKey_.empty()) {
