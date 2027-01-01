@@ -318,7 +318,7 @@ TEST_F(Interaction, DragsAHeldControlInsteadOfOpeningItsMenu) {
   button.setAlign(Align::Start, Align::Start);
   button.setOnClick([&clicks] { ++clicks; });
   button.setOnMenu([&menus](SkPoint) { ++menus; });
-  button.setOnDrag([this, &button](int touch) {
+  button.setOnDrag([&button](int touch) {
     DragContent content;
     content.formats = {{kTextDragType, "item"}};
     button.host()->startDrag(button, touch, std::move(content));
