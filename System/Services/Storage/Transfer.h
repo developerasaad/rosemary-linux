@@ -138,16 +138,6 @@ class Transfer {
   void refuse(const std::string& path, const std::string& reason);
   // Whether what is at a root's source is still what was asked about.
   bool unchanged(const Root& root) const;
-  void breakRoot(std::size_t root, const std::string& reason);
-  // A source that may not be acted on; it fails however often it is tried.
-  void refuse(const std::string& path, const std::string& reason);
-  // Whether what is at a root's source is still what was asked about.
-  bool unchanged(const Root& root) const;
-  void breakRoot(std::size_t root, const std::string& reason);
-  // A source that may not be acted on; it fails however often it is tried.
-  void refuse(const std::string& path, const std::string& reason);
-  // Whether what is at a root's source is still what was asked about.
-  bool unchanged(const Root& root) const;
 
   void setState(std::size_t item, ItemState state);
   void failItem(std::size_t root, std::size_t item, const std::string& reason);
