@@ -107,12 +107,13 @@ void Compositor::Impl::initializeWindows() {
   listeners.activate.connect(activation->events.request_activate, [this](void* data) {
     const auto* event = static_cast<wlr_xdg_activation_v1_request_activate_event*>(data);
     const char* name = wlr_xdg_activation_token_v1_get_name(event->token);
-    const bool issued = name && tokens.contains(name);
+    const auto issued = name ? tokens.find(name) : tokens.end();
     // A token that the compositor issued, or one from the user's own input; any
     // other would let a window take the screen by itself.
-    if (locked || (!issued && !event->token->seat)) {
+    if (locked || (issued == tokens.end() && !event->token->seat)) {
       return;
     }
+    const std::string launcher = issued != tokens.end() ? issued->second : std::string();
     if (launch && name && launch->token == name) {
       launch->surface = event->surface;
     }
@@ -122,7 +123,11 @@ void Compositor::Impl::initializeWindows() {
         if (launch && name && launch->token == name) {
           finishLaunch(*window);
         } else {
-          activate(*window, true);
+          activate(*window, true, launcher);
+        }
+        // A token brings a window up once.
+        if (issued != tokens.end()) {
+          tokens.erase(issued);
         }
         return;
       }

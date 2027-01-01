@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+# The Trash launcher: Files, shown at Trash. It is not an application of its own.
+[Desktop Entry]
+Type=Application
+Name=Trash
+Icon=user-trash
+Exec=/usr/libexec/veyrune/veyrune-files trash:
+Categories=System;Utility;
+OnlyShowIn=Veyrune;
+X-Veyrune-Application=org.veyrune.Files.desktop
+X-Veyrune-Destination=trash:

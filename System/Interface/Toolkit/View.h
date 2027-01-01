@@ -164,7 +164,9 @@ class View {
 
   // A touch that this view or a descendant of it was offered first.
   virtual EventResult handle(const TouchEvent&) { return EventResult::Ignored; }
-  // Sees the touches of its descendants, and takes one over by returning true.
+  // Sees the touches of its descendants, and takes one over by returning true. A
+  // touch that a descendant takes for itself ends for its ancestors with a
+  // Cancel.
   virtual bool intercept(const TouchEvent&) { return false; }
   // Keys and input method changes of the focused view; false passes a key up.
   virtual bool handleKey(const KeyEvent&) { return false; }
@@ -194,6 +196,11 @@ class View {
 
   // The position of the view in the surface.
   SkPoint originInSurface() const;
+  // Its bounds in the surface, without any scale.
+  SkRect boundsInSurface() const {
+    const SkPoint origin = originInSurface();
+    return SkRect::MakeXYWH(origin.x(), origin.y(), size().width(), size().height());
+  }
   // A point of the surface in the view's coordinates, through any scale.
   SkPoint toLocal(SkPoint point) const;
   ViewHost* host() const;

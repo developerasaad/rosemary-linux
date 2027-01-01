@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// Which file shows an icon. An application is shown with its own icon, else with
-// the one Vetrio maps its icon name to, else with Vetrio's generic executable.
-// The symbols of the shell are Vetrio's. It reads the file system, so it is for a
-// worker thread; see Loader.
+// Which file shows an icon. Vetrio is the source of the system's icons: an
+// application whose icon name Vetrio maps is shown with Vetrio's, another with
+// its own, and one with neither with Vetrio's generic executable. Files and
+// folders, and the symbols of the interface, are always Vetrio's. It reads the
+// file system, so it is for a worker thread; see Loader.
 #pragma once
 
 #include <filesystem>
@@ -35,7 +36,7 @@ struct ApplicationIcon {
 };
 
 // The icon of a file or folder: the first of the theme names, such as
-// image-png and image-x-generic, that Vetrio has.
+// image-png and image-x-generic, that Vetrio has, else its generic document.
 struct FileIcon {
   std::vector<std::string> names = {};
   float size = 40;  // logical pixels
@@ -52,10 +53,8 @@ struct PackagedIcon {
   bool dark = false;
 };
 
-// A symbol of the shell, drawn in one colour. The packaged ones are
-// status/{wifi,battery,bluetooth,volume,brightness} with their Vetrio states,
-// status/flashlight and
-// action/{power,restart,lock}. Warning parts keep Vetrio's colours.
+// A symbol of Vetrio, drawn in one colour: any of its action/ and status/
+// identifiers. Warning parts keep Vetrio's colours.
 struct SymbolIcon {
   std::string id = {};     // such as status/wifi
   std::string state = {};  // such as medium; "" for the default
@@ -67,7 +66,7 @@ struct SymbolIcon {
 enum class Origin {
   Application,  // the application's own file, never recoloured or masked
   Vetrio,       // what was asked for, from Vetrio
-  Generic,      // Vetrio's generic executable instead
+  Generic,      // Vetrio's generic icon instead
 };
 
 struct Candidate {
@@ -102,7 +101,9 @@ class Resolver {
   // Appends the Vetrio file of the icon, if there is one.
   void append(std::vector<Candidate>& candidates, const VetrioIcon& icon, Origin origin, bool dark,
               float size, int pixels) const;
-  void appendGeneric(std::vector<Candidate>& candidates, bool dark, float size, int pixels) const;
+  // The generic icon that name maps to.
+  void appendGeneric(std::vector<Candidate>& candidates, const char* name, bool dark, float size,
+                     int pixels) const;
 
   IconPaths paths_;
   Vetrio vetrio_;

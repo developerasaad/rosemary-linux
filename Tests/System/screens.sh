@@ -44,7 +44,7 @@ as_user() {
 }
 start() { # [veyrune arguments...]
   rm -f -- "$run"/wayland-* "$run/control"
-  as_user env WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 VEYRUNE_CORNER_RADIUS=100 LIBGL_ALWAYS_SOFTWARE=1 \
+  as_user env XDG_CURRENT_DESKTOP=Veyrune WLR_BACKENDS=headless WLR_RENDERER=pixman VEYRUNE_SCALE=2.75 VEYRUNE_CUTOUT=503,0,74,93 VEYRUNE_CORNER_RADIUS=100 LIBGL_ALWAYS_SOFTWARE=1 \
     VEYRUNE_CONTROL="$run/control" GREETD_SOCK="$run/no-greetd" \
     dbus-run-session /usr/libexec/veyrune/veyrune "$@" >>"$log" 2>&1 &
   pid=$!
@@ -111,12 +111,20 @@ sleep 3
 window veyrune-files
 front application
 shot files
-# Its first place, the home folder, and a folder selected with a long press.
+# Its first place, the home folder; a long press on a folder opens its menu, and
+# Select there starts a selection.
 tell tap 196 124
 sleep 2
 shot files-folder
 tell hold 60 164 60 164
+shot files-menu
+tell tap 150 251
 shot files-selection
+# Asked for Trash while it runs, the same instance shows it.
+tell open files trash:
+sleep 1
+front application
+shot files-trash
 pkill -u "$user" -f /veyrune-files || true
 sleep 1
 tell open home

@@ -59,6 +59,9 @@ Scan scan() {
     entry.name = displayText(g_app_info_get_display_name(info.get()), kNameBytes);
     entry.iconName = value(desktop, "Icon");
     entry.startupClass = value(desktop, "StartupWMClass");
+    entry.presents = g_desktop_app_info_get_boolean(desktop, "X-Veyrune-Present") != FALSE;
+    entry.application = value(desktop, "X-Veyrune-Application");
+    entry.destination = value(desktop, "X-Veyrune-Destination");
     const foundation::GCharPtr key(g_utf8_collate_key(entry.name.c_str(), -1));
     sorted.emplace_back(key.get(), std::move(entry));
   }

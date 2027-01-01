@@ -12,9 +12,11 @@
 #include <optional>
 #include <utility>
 
+#include "Applications/Files/Components/Thumbnails.h"
 #include "Applications/Files/Files.h"
 #include "Foundation/Handle.h"
 #include "Interface/Components/GroupedList.h"
+#include "Interface/Components/Icon.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/ScreenHeader.h"
@@ -25,6 +27,8 @@
 
 namespace veyrune::files {
 namespace {
+
+constexpr float kIcon = 72;
 
 std::string moment(std::int64_t seconds) {
   const foundation::Handle<GDateTime, g_date_time_unref> when(
@@ -81,9 +85,10 @@ std::string counted(const std::string& path) {
 
 }  // namespace
 
-PropertiesScreen::PropertiesScreen(FilesApp& app, const std::string& uri) : app_(app) {
+PropertiesScreen::PropertiesScreen(FilesApp& app, const std::string& uri) : app_(app), uri_(uri) {
   column_ = &emplace<toolkit::Linear>(toolkit::Axis::Vertical);
-  column_->emplace<toolkit::ScreenHeader>("Properties", [this] { app_.pop(); });
+  column_->emplace<toolkit::ScreenHeader>(app_.environment().images, "Properties",
+                                          [this] { app_.pop(); });
   auto& scroll = column_->emplace<toolkit::ScrollView>();
   scroll.setFlex(1);
   content_ = &scroll.setContent(std::make_unique<toolkit::Linear>(toolkit::Axis::Vertical, 12.0F,
@@ -96,8 +101,38 @@ PropertiesScreen::PropertiesScreen(FilesApp& app, const std::string& uri) : app_
         } else {
           content_->emplace<toolkit::Label>("It no longer exists.", toolkit::TextRole::Label,
                                             toolkit::ColorRole::TextSecondary);
+          requestLayout();
+        }
+        if (const auto ready = std::exchange(ready_, nullptr)) {
+          ready();
         }
       });
+}
+
+PropertiesScreen::~PropertiesScreen() { app_.thumbnails().forget(this); }
+
+void PropertiesScreen::whenReady(std::function<void()> done) {
+  if (entry_) {
+    done();
+  } else {
+    ready_ = std::move(done);
+  }
+}
+
+void PropertiesScreen::showIcon() {
+  if (!entry_ || !icon_) {
+    return;
+  }
+  if (app_.view().previews && !entry_->folder && Thumbnails::supports(entry_->mime)) {
+    app_.thumbnails().setOnReady(this, [this] { showIcon(); });
+    if (sk_sp<SkImage> preview = app_.thumbnails().get(entry_->uri, entry_->modified)) {
+      icon_->setImage(std::move(preview));
+      return;
+    }
+  }
+  app_.environment().images.file(
+      slot_, entry_->icons, kIcon, appearance().dark,
+      [this](sk_sp<SkImage> image) { icon_->setImage(std::move(image)); });
 }
 
 void PropertiesScreen::layoutChildren(const toolkit::Appearance& appearance) {
@@ -114,6 +149,10 @@ toolkit::ListRow& PropertiesScreen::field(toolkit::GroupedList& group, const std
 }
 
 void PropertiesScreen::show(const services::FileDetails& details) {
+  entry_ = details.entry;
+  icon_ = &content_->emplace<toolkit::Icon>(kIcon);
+  icon_->setAlign(toolkit::Align::Center, toolkit::Align::Start);
+  showIcon();
   auto& general = content_->emplace<toolkit::GroupedList>(true);
   field(general, "Name", details.entry.name);
   field(general, "Location", services::parentOf(details.path));

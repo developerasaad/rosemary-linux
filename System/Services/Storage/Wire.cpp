@@ -91,14 +91,17 @@ GVariant* pack(const OperationInfo& operation) {
   if (operation.conflict) {
     const Conflict& conflict = *operation.conflict;
     add(&builder, "conflict",
-        g_variant_new("(usssbbttxx)", conflict.serial, conflict.source.c_str(),
+        g_variant_new("(usssbbttxxbbb)", conflict.serial, conflict.source.c_str(),
                       conflict.destination.c_str(), safe(conflict.name).c_str(),
                       static_cast<gboolean>(conflict.sourceIsFolder),
                       static_cast<gboolean>(conflict.destinationIsFolder),
                       static_cast<guint64>(conflict.sourceBytes),
                       static_cast<guint64>(conflict.destinationBytes),
                       static_cast<gint64>(conflict.sourceModified),
-                      static_cast<gint64>(conflict.destinationModified)));
+                      static_cast<gint64>(conflict.destinationModified),
+                      static_cast<gboolean>(conflict.replaceable),
+                      static_cast<gboolean>(conflict.others),
+                      static_cast<gboolean>(conflict.more)));
   }
   return g_variant_builder_end(&builder);
 }
@@ -146,9 +149,12 @@ std::optional<OperationInfo> unpack(GVariant* dictionary) {
   guint64 destinationBytes = 0;
   gint64 sourceModified = 0;
   gint64 destinationModified = 0;
-  if (g_variant_lookup(dictionary, "conflict", "(u&s&s&sbbttxx)", &serial, &source, &destination,
+  gboolean replaceable = FALSE;
+  gboolean others = FALSE;
+  gboolean more = FALSE;
+  if (g_variant_lookup(dictionary, "conflict", "(u&s&s&sbbttxxbbb)", &serial, &source, &destination,
                        &name, &sourceFolder, &destinationFolder, &sourceBytes, &destinationBytes,
-                       &sourceModified, &destinationModified)) {
+                       &sourceModified, &destinationModified, &replaceable, &others, &more)) {
     operation.conflict = Conflict{.serial = serial,
                                   .source = source,
                                   .destination = destination,
@@ -158,7 +164,10 @@ std::optional<OperationInfo> unpack(GVariant* dictionary) {
                                   .sourceBytes = sourceBytes,
                                   .destinationBytes = destinationBytes,
                                   .sourceModified = sourceModified,
-                                  .destinationModified = destinationModified};
+                                  .destinationModified = destinationModified,
+                                  .replaceable = replaceable != FALSE,
+                                  .others = others != FALSE,
+                                  .more = more != FALSE};
   }
   return operation;
 }

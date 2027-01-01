@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// The small marks of controls, drawn as strokes so that they take any colour and
-// size. Pictorial icons come from the Icon_Resolver instead.
+// The marks that are part of a control, such as the chevron of a row that leads
+// on and the tick of a chosen one, drawn as strokes. Icons of actions and of
+// things come from Vetrio instead.
 #pragma once
 
 #include "Interface/Toolkit/Theme/Appearance.h"
@@ -13,7 +14,7 @@ class SkCanvas;
 
 namespace veyrune::toolkit {
 
-enum class Glyph { Close, Back, Chevron, Check, Lock, Keyboard, Plus, Refresh, Power, Settings };
+enum class Glyph { Chevron, Check };
 
 inline constexpr float kSwitchWidth = 48;
 inline constexpr float kSwitchHeight = 28;

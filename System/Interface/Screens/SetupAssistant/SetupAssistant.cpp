@@ -75,7 +75,7 @@ bool SetupAssistant::back() {
 
 std::unique_ptr<toolkit::ListScreen> SetupAssistant::frame(const std::string& title,
                                                            std::function<void()> back) {
-  return std::make_unique<toolkit::ListScreen>(title, std::move(back), topInset_);
+  return std::make_unique<toolkit::ListScreen>(context_.images, title, std::move(back), topInset_);
 }
 
 std::unique_ptr<toolkit::View> SetupAssistant::make(Step step) {

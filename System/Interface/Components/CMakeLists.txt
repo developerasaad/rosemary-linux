@@ -4,11 +4,14 @@
 # application may use them without the operating system's interface.
 add_library(veyrune_components STATIC
   Button.cpp
+  ContextArea.cpp
   Dialog.cpp
   GroupedList.cpp
   Icon.cpp
   Label.cpp
   ListRow.cpp
+  Menu.cpp
+  Overlays.cpp
   Panel.cpp
   Pressable.cpp
   Progress.cpp
@@ -19,6 +22,7 @@ add_library(veyrune_components STATIC
   Skeleton.cpp
   Slider.cpp
   Switch.cpp
+  SymbolButton.cpp
   TextField.cpp)
 add_library(Veyrune::Components ALIAS veyrune_components)
 target_compile_features(veyrune_components PUBLIC cxx_std_20)

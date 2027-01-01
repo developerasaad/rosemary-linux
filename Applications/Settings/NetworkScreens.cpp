@@ -178,21 +178,21 @@ class DetailScreen final : public SettingsScreen {
     });
     const auto metered = static_cast<std::size_t>(profile.metered);
     link("Metered connection", kMeteredNames.at(metered), [this, profile, metered] {
-      choose("Metered connection", {kMeteredNames.begin(), kMeteredNames.end()}, metered,
-             [this, profile](std::size_t chosen) {
-               ProfileSettings next = profile;
-               next.metered = static_cast<Metered>(chosen);
-               apply(next);
-             });
+      dropdown("Metered connection", {kMeteredNames.begin(), kMeteredNames.end()}, metered,
+               [this, profile](std::size_t chosen) {
+                 ProfileSettings next = profile;
+                 next.metered = static_cast<Metered>(chosen);
+                 apply(next);
+               });
     });
     const auto mac = static_cast<std::size_t>(profile.mac);
     link("MAC address privacy", kMacNames.at(mac), [this, profile, mac] {
-      choose("MAC address", {kMacNames.begin(), kMacNames.end()}, mac,
-             [this, profile](std::size_t chosen) {
-               ProfileSettings next = profile;
-               next.mac = static_cast<MacPrivacy>(chosen);
-               apply(next);
-             });
+      dropdown("MAC address privacy", {kMacNames.begin(), kMacNames.end()}, mac,
+               [this, profile](std::size_t chosen) {
+                 ProfileSettings next = profile;
+                 next.mac = static_cast<MacPrivacy>(chosen);
+                 apply(next);
+               });
     });
     link("IP settings", profile.ip.automatic ? "Automatic" : "Static",
          [this] { settings_.push(ipScreen(ssid_)); });
@@ -267,20 +267,21 @@ class AddScreen final : public SettingsScreen {
 
     const auto security = static_cast<std::size_t>(network_.security);
     link("Security", kSecurityNames.at(security), [this, security] {
-      choose("Security", {kSecurityNames.begin(), kSecurityNames.end()}, security,
-             [this](std::size_t chosen) {
-               network_.security = static_cast<WifiSecurity>(chosen);
-               repopulate();
-             });
+      dropdown("Security", {kSecurityNames.begin(), kSecurityNames.end()}, security,
+               [this](std::size_t chosen) {
+                 network_.security = static_cast<WifiSecurity>(chosen);
+                 repopulate();
+               });
     });
     if (network_.security == WifiSecurity::Enterprise) {
       const bool ttls = network_.eap == services::EapMethod::Ttls;
       link("EAP method", ttls ? "TTLS / MSCHAPv2" : "PEAP / MSCHAPv2", [this, ttls] {
-        choose("EAP method", {"PEAP / MSCHAPv2", "TTLS / MSCHAPv2"}, ttls ? 1 : 0,
-               [this](std::size_t chosen) {
-                 network_.eap = chosen == 1 ? services::EapMethod::Ttls : services::EapMethod::Peap;
-                 repopulate();
-               });
+        dropdown("EAP method", {"PEAP / MSCHAPv2", "TTLS / MSCHAPv2"}, ttls ? 1 : 0,
+                 [this](std::size_t chosen) {
+                   network_.eap =
+                       chosen == 1 ? services::EapMethod::Ttls : services::EapMethod::Peap;
+                   repopulate();
+                 });
       });
       auto& identity = inset<toolkit::TextField>("Identity");
       identity.setText(network_.identity);

@@ -1,12 +1,11 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// veyrune-files [URI]: the Files application, a client of the system's file
-// services. Closing it leaves the operations it started running.
+// veyrune-files [DESTINATION]: the Files application, a client of the system's
+// file services. Closing it leaves the operations it started running.
 
 #include <glib.h>
 
-#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,9 +25,6 @@ namespace {
 using namespace veyrune;
 
 constexpr const char* kId = "org.veyrune.Files";
-// A new theme shows by then, whether or not all of its images are decoded.
-constexpr std::chrono::milliseconds kThemeDeadline{200};
-
 // The files on the clipboard as the window last saw them, read in the format
 // that says whether they were cut.
 void readClipboard(toolkit::Window& window, files::FilesApp& app) {
@@ -62,18 +58,19 @@ void readClipboard(toolkit::Window& window, files::FilesApp& app) {
 
 int run(const std::string& argument) {
   files::FilesApp* shownApp = nullptr;
-  toolkit::Window* shownWindow = nullptr;
+  apps::WindowPresenter* presenter = nullptr;
   apps::Instance instance(
-      kId,
-      [&shownApp](const std::string& asked) {
-        if (shownApp && !asked.empty()) {
-          shownApp->open(asked);
+      kId, [&shownApp, &presenter](const std::string& destination, const std::string& token) {
+        // Requests are taken in only once the window is there.
+        if (!shownApp || !presenter) {
+          return;
         }
-      },
-      [&shownWindow](const std::string& token) {
-        if (shownWindow) {
-          shownWindow->activate(token);
-        }
+        presenter->present(
+            [&shownApp, destination](std::function<void()> done) {
+              shownApp->open(destination);
+              shownApp->whenReady(std::move(done));
+            },
+            token);
       });
   const auto forwarded = instance.forward(argument);
   if (!forwarded) {
@@ -102,6 +99,7 @@ int run(const std::string& argument) {
 
   auto root = std::make_unique<apps::Root>(loop);
   apps::Root* view = root.get();
+  view->menus().setImages(images);
   std::unique_ptr<toolkit::Window> window;
   const auto message = [view](const std::string& text) { view->showMessage(text); };
   files::Environment environment{
@@ -112,6 +110,7 @@ int run(const std::string& argument) {
       .preferences = preferences,
       .images = images,
       .dialogs = view->dialogs(),
+      .menus = view->menus(),
       .message = message,
       .setClipboard =
           [&window](const foundation::FileSelection& selection) {
@@ -159,29 +158,16 @@ int run(const std::string& argument) {
     return 1;
   }
   window = std::move(opened).value();
-  shownWindow = window.get();
   window->setOnClose([&loop] { loop.quit(); });
   window->setOnInsets([view](const toolkit::Insets& insets) { view->setInsets(insets); });
-  window->setOnScale([&images](float scale) { images.setScale(scale); });
   window->setOnSelection([&window, &app] { readClipboard(*window, app); });
-  // Shown in one go once its icons are there, or by a deadline.
-  foundation::Source themeTimer;
-  const auto showTheme = [&window, &themeTimer] {
-    themeTimer.reset();
-    window->hold(false);
-  };
-  const services::Subscription themed =
-      theme.changed().connect([&window, &theme, &images, &loop, &themeTimer, showTheme] {
-        window->hold(true);
-        window->scene().setAppearance(apps::appearanceFor(theme.dark()));
-        window->scene().layout();
-        themeTimer = loop.after(kThemeDeadline, showTheme);
-        images.whenSettled(showTheme);
-      });
+  apps::WindowPresenter shown(loop, *window, images, theme);
+  presenter = &shown;
+
   app.open(argument);
   loop.run();
   shownApp = nullptr;
-  shownWindow = nullptr;
+  presenter = nullptr;
   return 0;
 }
 

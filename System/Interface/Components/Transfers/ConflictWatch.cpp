@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Foundation/Handle.h"
+#include "Interface/Components/ListRow.h"
 #include "Services/Storage/Entry.h"
 
 namespace veyrune::interface {
@@ -35,26 +36,37 @@ std::string described(bool folder, std::uint64_t bytes, std::int64_t modified) {
 struct Choice {
   std::string label;
   services::ConflictChoice choice;
-  bool all;
   bool cancel;
 };
 
+// Only what has an effect of its own: skipping needs other work to go on with,
+// or else it is cancelling.
 std::vector<Choice> choicesFor(const services::Conflict& conflict) {
   using services::ConflictChoice;
   std::vector<Choice> choices;
   if (conflict.canReplace()) {
-    choices.push_back({conflict.sourceIsFolder ? "Merge folders" : "Replace",
-                       ConflictChoice::Replace, false, false});
+    choices.push_back(
+        {conflict.sourceIsFolder ? "Merge folders" : "Replace", ConflictChoice::Replace, false});
   }
-  choices.push_back({"Keep both", ConflictChoice::KeepBoth, false, false});
-  choices.push_back({"Skip", ConflictChoice::Skip, false, false});
-  if (conflict.canReplace()) {
-    choices.push_back({"Replace all", ConflictChoice::Replace, true, false});
+  choices.push_back({"Keep both", ConflictChoice::KeepBoth, false});
+  const bool rest = conflict.others || conflict.more;
+  if (rest) {
+    choices.push_back({"Skip", ConflictChoice::Skip, false});
   }
-  choices.push_back({"Keep both for all", ConflictChoice::KeepBoth, true, false});
-  choices.push_back({"Skip all", ConflictChoice::Skip, true, false});
-  choices.push_back({"Cancel the operation", ConflictChoice::Skip, false, true});
+  choices.push_back({rest ? "Cancel transfer" : "Cancel", ConflictChoice::Skip, true});
   return choices;
+}
+
+// A row that says whether the choice answers the conflicts that follow too.
+std::unique_ptr<toolkit::View> applyToAll(const std::shared_ptr<bool>& all) {
+  auto row = std::make_unique<toolkit::ListRow>("Apply to all conflicts");
+  row->setTrailing(*all ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
+  toolkit::ListRow* shown = row.get();
+  row->setOnClick([all, shown] {
+    *all = !*all;
+    shown->setTrailing(*all ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
+  });
+  return row;
 }
 
 }  // namespace
@@ -105,6 +117,11 @@ void ConflictWatch::show(const services::OperationInfo& operation) {
   const std::uint64_t id = operation.id;
   shownOperation_ = id;
   shownSerial_ = conflict.serial;
+  const auto all = std::make_shared<bool>(false);
+  std::function<std::unique_ptr<toolkit::View>()> content;
+  if (conflict.more) {
+    content = [all] { return applyToAll(all); };
+  }
   dialog_ = dialogs_.show(
       {.title = "\u201C" + conflict.name + "\u201D already exists",
        .message = "There: " +
@@ -113,10 +130,13 @@ void ConflictWatch::show(const services::OperationInfo& operation) {
                   "\nNew: " +
                   described(conflict.sourceIsFolder, conflict.sourceBytes, conflict.sourceModified),
        .choices = labels,
+       .content = std::move(content),
        .accept = {},
-       .reject = "Later",
+       // A tap outside, or Back, leaves the question for later.
+       .reject = {},
        .accepted =
-           [this, id, serial = conflict.serial, choices](const std::vector<std::string>& values) {
+           [this, id, serial = conflict.serial, choices,
+            all](const std::vector<std::string>& values) {
              shownOperation_ = 0;
              if (values.empty()) {
                return;
@@ -128,14 +148,12 @@ void ConflictWatch::show(const services::OperationInfo& operation) {
              if (choices[index].cancel) {
                operations_.act(id, services::OperationAction::Cancel);
              } else {
-               operations_.resolve(id, serial, choices[index].choice, choices[index].all);
+               operations_.resolve(id, serial, choices[index].choice, *all);
              }
            },
        .rejected = [this] { shownOperation_ = 0; },
        .owner = std::weak_ptr<const void>(alive_),
-       .key = "conflict " + std::to_string(id) + " " + std::to_string(conflict.serial),
-       .dismissible = true,
-       .fill = true});
+       .key = "conflict " + std::to_string(id) + " " + std::to_string(conflict.serial)});
   if (const auto asking = asking_) {
     asking();
   }

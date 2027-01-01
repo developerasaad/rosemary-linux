@@ -40,8 +40,10 @@ void ToggleTile::setSubtitle(std::string subtitle) {
 }
 
 void ToggleTile::setIcon(sk_sp<SkImage> icon) {
-  icon_ = std::move(icon);
-  invalidate();
+  if (icon != icon_) {
+    icon_ = std::move(icon);
+    invalidate();
+  }
 }
 
 void ToggleTile::click() {

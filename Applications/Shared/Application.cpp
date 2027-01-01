@@ -9,7 +9,7 @@
 #include <chrono>
 #include <utility>
 
-#include "Interface/Components/Dialog.h"
+#include "Foundation/Activation.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
@@ -20,8 +20,10 @@ namespace {
 
 constexpr auto kMessageTime = std::chrono::seconds(4);
 constexpr float kMessageMargin = 24;
-constexpr const char* kOpen = "open";
-constexpr const char* kRaise = "raise";
+// A new theme shows by then, whether or not all of its images are decoded.
+constexpr std::chrono::milliseconds kThemeDeadline{200};
+// A requested destination comes to the front by then, ready or not.
+constexpr std::chrono::milliseconds kPresentDeadline{300};
 
 }  // namespace
 
@@ -34,7 +36,7 @@ Root::Root(foundation::MainLoop& loop) : loop_(loop) {
   messageText_->setMaxLines(3);
   messageText_->setAlignment(toolkit::TextAlignment::Center);
   message_->set(std::move(panel));
-  dialogs_ = &emplace<toolkit::Dialogs>();
+  overlays_ = &emplace<toolkit::Overlays>();
 }
 
 void Root::showMessage(const std::string& message) {
@@ -50,8 +52,7 @@ void Root::showMessage(const std::string& message) {
 
 bool Root::handleKey(const toolkit::KeyEvent& event) {
   if (event.pressed && (event.keysym == XKB_KEY_Escape || event.keysym == XKB_KEY_XF86Back) &&
-      dialogs_->shown()) {
-    dialogs_->reject();
+      overlays_->back()) {
     return true;
   }
   // Without a focused view the key arrives here first.
@@ -65,8 +66,7 @@ bool Root::handleKey(const toolkit::KeyEvent& event) {
 
 void Root::setInsets(const toolkit::Insets& insets) {
   insets_ = insets;
-  dialogs_->setTopInset(insets.top);
-  dialogs_->setBottomInset(insets.bottom);
+  overlays_->setInsets(insets.top, insets.bottom);
   requestLayout();
 }
 
@@ -79,8 +79,8 @@ void Root::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const 
 void Root::layoutChildren(const toolkit::Appearance& appearance) {
   const SkRect safe = insets_.inside(size());
   content_->arrange(safe, appearance);
-  // Its scrim covers the whole window.
-  dialogs_->arrange(localBounds(), appearance);
+  // The dialogs' scrim covers the whole window.
+  overlays_->arrange(localBounds(), appearance);
   const float width = std::max(safe.width() - 2 * kMessageMargin, 0.0F);
   const SkSize wanted = message_->measure({width, 120}, appearance);
   message_->arrange(
@@ -89,26 +89,23 @@ void Root::layoutChildren(const toolkit::Appearance& appearance) {
       appearance);
 }
 
-Instance::Instance(const std::string& id, std::function<void(const std::string&)> open,
-                   std::function<void(const std::string&)> raise)
-    : open_(std::move(open)),
-      raise_(std::move(raise)),
+Instance::Instance(const std::string& id, Present present)
+    : present_(std::move(present)),
       application_(g_application_new(id.c_str(), G_APPLICATION_DEFAULT_FLAGS)) {
-  const auto add = [this](const char* name, GCallback callback) {
-    const foundation::GObjectPtr<GSimpleAction> action(
-        g_simple_action_new(name, G_VARIANT_TYPE_STRING));
-    g_signal_connect(action.get(), "activate", callback, this);
-    g_action_map_add_action(G_ACTION_MAP(application_.get()), G_ACTION(action.get()));
-  };
-  add(kOpen, G_CALLBACK(+[](GSimpleAction*, GVariant* argument, gpointer self) {
-        static_cast<Instance*>(self)->open_(g_variant_get_string(argument, nullptr));
-      }));
-  add(kRaise, G_CALLBACK(+[](GSimpleAction*, GVariant* token, gpointer self) {
-        static_cast<Instance*>(self)->raise_(g_variant_get_string(token, nullptr));
-      }));
+  const foundation::GObjectPtr<GSimpleAction> action(
+      g_simple_action_new(foundation::kPresentAction, G_VARIANT_TYPE(foundation::kPresentType)));
+  g_signal_connect(action.get(), "activate",
+                   G_CALLBACK(+[](GSimpleAction*, GVariant* parameter, gpointer self) {
+                     const char* destination = nullptr;
+                     const char* token = nullptr;
+                     g_variant_get(parameter, "(&s&s)", &destination, &token);
+                     static_cast<Instance*>(self)->present_(destination, token);
+                   }),
+                   this);
+  g_action_map_add_action(G_ACTION_MAP(application_.get()), G_ACTION(action.get()));
 }
 
-foundation::Result<bool> Instance::forward(const std::string& argument) {
+foundation::Result<bool> Instance::forward(const std::string& destination) {
   // Taken, so that programs started from here do not use it.
   const char* given = g_getenv("XDG_ACTIVATION_TOKEN");
   const std::string token = given ? given : "";
@@ -127,13 +124,77 @@ foundation::Result<bool> Instance::forward(const std::string& argument) {
   if (!g_application_get_is_remote(application_.get())) {
     return false;
   }
-  g_action_group_activate_action(G_ACTION_GROUP(application_.get()), kRaise,
-                                 g_variant_new_string(token.c_str()));
-  g_action_group_activate_action(G_ACTION_GROUP(application_.get()), kOpen,
-                                 g_variant_new_string(argument.c_str()));
+  g_action_group_activate_action(
+      G_ACTION_GROUP(application_.get()), foundation::kPresentAction,
+      g_variant_new(foundation::kPresentType, destination.c_str(), token.c_str()));
   g_dbus_connection_flush_sync(g_application_get_dbus_connection(application_.get()), nullptr,
                                nullptr);
   return true;
+}
+
+WindowPresenter::WindowPresenter(foundation::MainLoop& loop, toolkit::Window& window,
+                                 interface::Images& images, services::SystemTheme& theme)
+    : loop_(loop), window_(window), images_(images), theme_(theme) {
+  // Images are made for the scale, now and as it changes.
+  window_.setOnScale([this](float scale) {
+    images_.setScale(scale);
+    window_.scene().root().announceAppearance();
+  });
+  themed_ = theme_.changed().connect([this] {
+    window_.hold(true);
+    window_.scene().setAppearance(appearanceFor(theme_.dark()));
+    window_.scene().layout();
+    themeDeadline_ = loop_.after(kThemeDeadline, [this] { showTheme(); });
+    images_.whenSettled([this, alive = std::weak_ptr<const bool>(alive_)] {
+      if (!alive.expired()) {
+        showTheme();
+      }
+    });
+  });
+}
+
+void WindowPresenter::showTheme() {
+  themeDeadline_.reset();
+  if (!presenting_) {
+    window_.hold(false);
+  }
+}
+
+void WindowPresenter::present(const Ready& ready, std::string token) {
+  token_ = std::move(token);
+  presenting_ = true;
+  window_.hold(true);
+  const unsigned request = ++request_;
+  presentDeadline_ = loop_.after(kPresentDeadline, [this, request] { finish(request); });
+  const auto settled = [this, request, alive = std::weak_ptr<const bool>(alive_)] {
+    if (alive.expired() || request != request_) {
+      return;
+    }
+    // Laid out first, so that the images that it asks for are waited for.
+    window_.scene().layout();
+    images_.whenSettled([this, request, alive] {
+      if (!alive.expired()) {
+        finish(request);
+      }
+    });
+  };
+  if (ready) {
+    ready(settled);
+  } else {
+    settled();
+  }
+}
+
+void WindowPresenter::finish(unsigned request) {
+  if (!presenting_ || request != request_) {
+    return;
+  }
+  presenting_ = false;
+  presentDeadline_.reset();
+  themeDeadline_.reset();
+  // Committed before the request to come to the front, which follows it.
+  window_.flush();
+  window_.activate(token_);
 }
 
 toolkit::Appearance appearanceFor(bool dark) {

@@ -15,7 +15,9 @@
 #include "Foundation/FileSelection.h"
 #include "Foundation/Gio.h"
 #include "Interface/Components/Dialog.h"
+#include "Interface/Components/Menu.h"
 #include "Services/Applications/Applications.h"
+#include "Services/Storage/Actions.h"
 #include "Services/Storage/Entry.h"
 #include "Services/Storage/FileOperations.h"
 
@@ -42,6 +44,8 @@ class FileCommands {
   void open(const services::FileEntry& entry);
   // Asks which application to open the file with.
   void openWith(const services::FileEntry& entry);
+  // The applications that can open the file, as items of a submenu.
+  std::vector<toolkit::MenuItem> openWithItems(const services::FileEntry& entry);
   // Pastes the clipboard's files into a folder: a copy, or the move of a cut.
   void paste(const foundation::FileSelection& selection, const std::string& folder);
   void copyTo(const std::vector<std::string>& uris, const std::string& folder);
@@ -57,9 +61,14 @@ class FileCommands {
   void create(const std::string& folder, bool isFolder);
 
  private:
+  // Reads the files again and calls then with those that the action still
+  // applies to, as the filesystem may have changed since it was offered.
+  void checked(services::FileAction action, const std::vector<std::string>& uris,
+               std::function<void(std::vector<std::string>)> then);
   void start(services::OperationRequest request);
   // Starts a short operation and says why if it fails.
   void run(services::OperationRequest request, const std::string& failure);
+  void moveToTrash(std::vector<std::string> uris);
   void ask(toolkit::DialogRequest request);
   void say(const std::string& message) const;
   // Records the use of a file, on a worker thread.

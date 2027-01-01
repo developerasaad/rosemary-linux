@@ -47,6 +47,8 @@ class Window {
   }
   // As Surface::hold.
   void hold(bool held) { surface_->hold(held); }
+  // As Surface::flush.
+  void flush() { surface_->flush(); }
   void copy(std::string text) { display_->copy(std::move(text)); }
   // Calls done with the clipboard's text; not called when it holds none.
   void paste(std::function<void(std::string)> done) { display_->paste(std::move(done)); }

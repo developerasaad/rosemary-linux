@@ -9,7 +9,6 @@
 
 #include "Interface/Components/Icon.h"
 #include "Interface/Components/PressEffect.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Shapes.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkCanvas.h"
@@ -26,6 +25,9 @@ void Button::setTitle(std::string title) {
 }
 
 void Button::setIcon(sk_sp<SkImage> icon) {
+  if (icon == icon_) {
+    return;
+  }
   icon_ = std::move(icon);
   invalidate();
   requestLayout();
@@ -112,15 +114,6 @@ void Button::paint(SkCanvas& canvas, const Appearance& appearance) const {
 
 Semantics Button::semantics() const {
   return {.role = Role::Button, .label = name_.empty() ? title_ : name_};
-}
-
-void GlyphButton::paint(SkCanvas& canvas, const Appearance& appearance) const {
-  if (pressDepth() > 0) {
-    fillRect(canvas, localBounds(), size().height() / 2,
-             withAlpha(appearance.color(ColorRole::TextPrimary), 0.12F * pressDepth()));
-  }
-  drawGlyph(canvas, glyph_, localBounds().makeInset(11, 11),
-            appearance.color(ColorRole::TextPrimary));
 }
 
 }  // namespace veyrune::toolkit

@@ -1,10 +1,14 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// The images that the shell hands to its views, from the Icon_Resolver at the
-// scale of the output.
+// The images that the interface hands to its views, from the Icon_Resolver at
+// the scale of the output.
+//
+// A view asks through a slot: one place for one image. The slot's latest request
+// decides what the place shows. Every request calls its set, at once when the
+// image is known, so that a view made anew for the same icon gets it too; a
+// request replaced before its image arrived is never called.
 #pragma once
-
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -18,14 +22,18 @@
 
 namespace veyrune::interface {
 
-// The place of one image in a view. Only the image asked for last is set, and
-// none after the slot is destroyed. Asking for the same image again does
-// nothing, so that views are not redrawn for nothing.
+// The place of one image in a view. Nothing is set after the slot is destroyed.
 class ImageSlot {
  private:
   friend class Images;
-  std::shared_ptr<std::uint64_t> latest_ = std::make_shared<std::uint64_t>(0);
-  std::string asked_;  // what the last request was for
+  struct State {
+    std::string asked;  // what the last request was for
+    std::uint64_t request = 0;
+    bool known = false;  // image holds the answer, which may be none
+    sk_sp<SkImage> image;
+    std::function<void(sk_sp<SkImage>)> set;  // of the last request, until known
+  };
+  std::shared_ptr<State> state_ = std::make_shared<State>();
 };
 
 class Images {
@@ -43,8 +51,8 @@ class Images {
   float scale() const { return scale_; }
   void setScale(float scale) { scale_ = scale; }
 
-  // Unless the slot has this image already, set is called at once if it is
-  // cached, otherwise once it is decoded, with null if it cannot be.
+  // set is called at once if the image is known, otherwise once it is decoded,
+  // with null if it cannot be.
   void application(ImageSlot& slot, const std::string& iconName, float size, bool dark, Set set);
   // The icon of a file or folder, by its theme names.
   void file(ImageSlot& slot, const std::vector<std::string>& names, float size, bool dark, Set set);

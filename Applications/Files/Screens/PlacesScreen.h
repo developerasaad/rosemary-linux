@@ -16,6 +16,7 @@
 #include "Foundation/Gio.h"
 #include "Foundation/Signal.h"
 #include "Interface/Toolkit/Icons/Images.h"
+#include "Services/Storage/Folder.h"
 
 namespace veyrune::toolkit {
 class Linear;
@@ -31,6 +32,7 @@ class PlacesScreen final : public Screen {
  public:
   explicit PlacesScreen(FilesApp& app);
 
+  std::string destination() const override { return "places:"; }
   void update() override { refresh(); }
   void appearanceChanged() override;
 
@@ -47,6 +49,8 @@ class PlacesScreen final : public Screen {
   toolkit::Linear* column_ = nullptr;
   toolkit::Linear* header_ = nullptr;
   toolkit::ScrollView* scroll_ = nullptr;
+  services::Folder trash_;  // whether it holds anything shows on its row
+  services::Subscription trashChanged_;
   std::string space_;      // what the internal storage has left
   std::string transfers_;  // what the transfers row says
   std::map<std::string, interface::ImageSlot> slots_;

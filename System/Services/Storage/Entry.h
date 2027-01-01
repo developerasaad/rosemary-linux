@@ -54,6 +54,8 @@ struct FolderContents {
   bool canWrite = false;
 };
 
+// The icon theme names of a file of a content type, the best first.
+std::vector<std::string> fileIconNames(const std::string& mime);
 std::optional<FileEntry> queryEntry(const std::string& uri);
 FolderContents listFolder(const std::string& uri);
 std::optional<FileDetails> queryDetails(const std::string& uri);

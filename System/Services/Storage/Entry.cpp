@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <initializer_list>
 #include <utility>
 
 #include "Foundation/Handle.h"
@@ -33,6 +34,92 @@ bool flag(GFileInfo* info, const char* attribute) {
   return g_file_info_get_attribute_boolean(info, attribute) != FALSE;
 }
 
+// A kind of file that the freedesktop.org names of its type do not say, as the
+// name that icon themes use for it.
+const char* category(const std::string& mime) {
+  struct Category {
+    const char* name;
+    std::initializer_list<const char*> types;
+  };
+  static const Category kCategories[] = {
+      {"application-x-archive",
+       {"application/zip",
+        "application/x-tar",
+        "application/x-compressed-tar",
+        "application/x-bzip-compressed-tar",
+        "application/x-bzip2-compressed-tar",
+        "application/x-xz-compressed-tar",
+        "application/x-zstd-compressed-tar",
+        "application/x-lzma-compressed-tar",
+        "application/x-lz4-compressed-tar",
+        "application/x-7z-compressed",
+        "application/vnd.rar",
+        "application/x-rar",
+        "application/gzip",
+        "application/x-gzip",
+        "application/x-bzip",
+        "application/x-bzip2",
+        "application/x-xz",
+        "application/zstd",
+        "application/x-lzip",
+        "application/x-cpio",
+        "application/vnd.ms-cab-compressed",
+        "application/java-archive"}},
+      {"package-x-generic",
+       {"application/vnd.android.package-archive", "application/vnd.flatpak",
+        "application/vnd.appimage", "application/x-iso9660-appimage", "application/vnd.snap"}},
+      {"application-x-cd-image",
+       {"application/x-iso9660-image", "application/x-raw-disk-image",
+        "application/x-raw-floppy-disk-image"}},
+      {"text-x-script", {"text/x-python",     "text/x-python3",
+                         "text/x-csrc",       "text/x-chdr",
+                         "text/x-c++src",     "text/x-c++hdr",
+                         "text/x-java",       "text/rust",
+                         "text/x-go",         "application/javascript",
+                         "text/javascript",   "application/x-typescript",
+                         "text/x-typescript", "application/x-ruby",
+                         "text/x-ruby",       "application/x-perl",
+                         "application/x-php", "text/x-lua",
+                         "text/x-kotlin",     "text/x-swift",
+                         "text/x-csharp",     "text/x-makefile",
+                         "text/x-cmake",      "text/x-meson",
+                         "text/x-scala",      "text/x-haskell",
+                         "text/x-sql",        "application/sql",
+                         "text/x-vala",       "text/x-objcsrc",
+                         "text/x-fortran",    "text/x-pascal",
+                         "text/css"}},
+      {"application-yaml", {"application/x-yaml", "text/x-yaml"}},
+      {"application-x-executable", {"application/x-pie-executable"}},
+      {"application-epub+zip", {"application/x-mobipocket-ebook", "application/x-fictionbook+xml"}},
+      {"application-certificate", {"application/x-x509-ca-cert", "application/pkix-cert"}},
+      {"application-vnd.sqlite3", {"application/x-sqlite3"}},
+  };
+  for (const Category& each : kCategories) {
+    for (const char* type : each.types) {
+      if (mime == type) {
+        return each.name;
+      }
+    }
+  }
+  return nullptr;
+}
+
+// The names of a themed icon, without the symbolic forms.
+std::vector<std::string> namesOf(GIcon* icon) {
+  std::vector<std::string> names;
+  if (!icon || !G_IS_THEMED_ICON(icon)) {
+    return names;
+  }
+  for (const char* const* each = g_themed_icon_get_names(G_THEMED_ICON(icon));
+       each != nullptr && *each != nullptr; ++each) {
+    const std::string name = *each;
+    if (!name.ends_with("-symbolic")) {
+      names.push_back(name);
+    }
+  }
+  return names;
+}
+
 FileEntry entryOf(GFile* file, GFileInfo* info) {
   FileEntry entry;
   const foundation::GCharPtr uri(g_file_get_uri(file));
@@ -43,24 +130,26 @@ FileEntry entryOf(GFile* file, GFileInfo* info) {
   entry.link = g_file_info_get_is_symlink(info) != FALSE;
   entry.folder = type == G_FILE_TYPE_DIRECTORY;
   entry.mime = entry.folder ? std::string("inode/directory") : contentType(info);
+  // The icon that GIO gives a folder names the user's special folders.
+  std::vector<std::string> own = namesOf(g_file_info_get_icon(info));
   // Without following links a link says nothing of what it points to.
   if (entry.link && type == G_FILE_TYPE_SYMBOLIC_LINK) {
     const foundation::GObjectPtr<GFileInfo> target(
-        g_file_query_info(file, "standard::type,standard::fast-content-type",
+        g_file_query_info(file, "standard::type,standard::fast-content-type,standard::icon",
                           G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
     if (target) {
       entry.folder = g_file_info_get_file_type(target.get()) == G_FILE_TYPE_DIRECTORY;
       entry.mime = entry.folder ? std::string("inode/directory") : contentType(target.get());
+      own = namesOf(g_file_info_get_icon(target.get()));
+    } else {
+      own.clear();
     }
   }
-  const foundation::GObjectPtr<GIcon> icon(g_content_type_get_icon(entry.mime.c_str()));
   if (entry.folder) {
-    entry.icons = {"folder"};
-  } else if (icon && G_IS_THEMED_ICON(icon.get())) {
-    for (const char* const* each = g_themed_icon_get_names(G_THEMED_ICON(icon.get()));
-         each != nullptr && *each != nullptr && entry.icons.size() < 4; ++each) {
-      entry.icons.emplace_back(*each);
-    }
+    entry.icons = std::move(own);
+    entry.icons.emplace_back("folder");
+  } else {
+    entry.icons = fileIconNames(entry.mime);
   }
   entry.hidden = flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN) ||
                  flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_BACKUP);
@@ -82,6 +171,17 @@ std::string collationKey(const std::string& name) {
 }
 
 }  // namespace
+
+std::vector<std::string> fileIconNames(const std::string& mime) {
+  const foundation::GObjectPtr<GIcon> icon(g_content_type_get_icon(mime.c_str()));
+  std::vector<std::string> names = namesOf(icon.get());
+  // The type's own name first, then what kind of file it is, then the broader
+  // names.
+  if (const char* kind = category(mime)) {
+    names.insert(names.begin() + (names.empty() ? 0 : 1), kind);
+  }
+  return names;
+}
 
 std::optional<FileEntry> queryEntry(const std::string& uri) {
   const foundation::GObjectPtr<GFile> file(g_file_new_for_uri(uri.c_str()));

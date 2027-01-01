@@ -57,9 +57,15 @@ struct Conflict {
   std::uint64_t destinationBytes = 0;
   std::int64_t sourceModified = 0;  // seconds since the epoch
   std::int64_t destinationModified = 0;
-  // A folder replaces a folder by merging into it; a folder and a file never
-  // replace each other.
-  bool canReplace() const { return sourceIsFolder == destinationIsFolder; }
+  // Whether Replace is safe: a folder replaces a folder by merging into it, a
+  // folder and a file never replace each other, and nothing replaces what holds
+  // it or what it holds.
+  bool replaceable = false;
+  // Whether the operation has other work, which skipping this item goes on with.
+  bool others = false;
+  // Whether more conflicts are foreseen, which a choice for all would answer.
+  bool more = false;
+  bool canReplace() const { return replaceable; }
   bool operator==(const Conflict&) const = default;
 };
 

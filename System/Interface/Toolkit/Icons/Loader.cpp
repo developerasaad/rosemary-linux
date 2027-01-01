@@ -192,6 +192,7 @@ void Loader::clear() {
   ++impl_->generation;
 }
 
+unsigned Loader::generation() const { return impl_->generation; }
 const toolkit::ImageCache& Loader::cache() const { return impl_->cache; }
 
 }  // namespace veyrune::icons

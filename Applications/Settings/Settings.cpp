@@ -9,10 +9,9 @@
 #include <chrono>
 #include <utility>
 
-#include "Interface/Components/Button.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Scrolling.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
+#include "Interface/Components/SymbolButton.h"
 
 namespace veyrune::interface {
 namespace {
@@ -30,10 +29,10 @@ constexpr float kIconSize = 36;
 // middle.
 class Bar final : public toolkit::View {
  public:
-  Bar(const std::string& title, std::function<void()> back) {
+  Bar(Images& images, const std::string& title, std::function<void()> back) {
     title_ = &emplace<toolkit::Label>(title, toolkit::TextRole::Headline);
     title_->setAlignment(toolkit::TextAlignment::Center);
-    back_ = &emplace<toolkit::GlyphButton>(toolkit::Glyph::Back, "Back");
+    back_ = &emplace<toolkit::SymbolButton>(images, "action/back", "Back");
     back_->setOnClick(std::move(back));
   }
 
@@ -52,7 +51,7 @@ class Bar final : public toolkit::View {
 
  private:
   toolkit::Label* title_ = nullptr;
-  toolkit::GlyphButton* back_ = nullptr;
+  toolkit::SymbolButton* back_ = nullptr;
 };
 
 class RootScreen final : public SettingsScreen {
@@ -120,7 +119,7 @@ SettingsScreen::SettingsScreen(Settings& settings, const std::string& title, boo
       context_(settings.context()) {
   auto& column = emplace<toolkit::Linear>(toolkit::Axis::Vertical);
   if (!root) {
-    column.emplace<Bar>(title, [&settings] { settings.pop(); });
+    column.emplace<Bar>(context_.images, title, [&settings] { settings.pop(); });
   }
   top_ = &column.emplace<toolkit::Linear>(toolkit::Axis::Vertical);
   auto& scroll = column.emplace<toolkit::ScrollView>();
@@ -281,14 +280,30 @@ void SettingsScreen::ask(toolkit::DialogRequest request) {
   context_.dialogs.show(std::move(request));
 }
 
-void SettingsScreen::choose(const std::string& title, std::vector<std::string> options,
-                            std::size_t selected, std::function<void(std::size_t)> chosen) {
-  ask({.title = title,
-       .choices = std::move(options),
-       .selected = selected,
-       .accepted = [chosen = std::move(chosen)](const auto& values) {
-         chosen(static_cast<std::size_t>(std::stoul(values.front())));
-       }});
+std::optional<SkRect> SettingsScreen::rowRect(const std::string& title) const {
+  for (std::size_t i = 0; i < made_.size() && i < list_->children().size(); ++i) {
+    if (made_[i] == std::pair(Kind::Row, title)) {
+      return list_->children()[i]->boundsInSurface();
+    }
+  }
+  return std::nullopt;
+}
+
+void SettingsScreen::dropdown(const std::string& row, const std::vector<std::string>& options,
+                              std::size_t selected,
+                              const std::function<void(std::size_t)>& chosen) {
+  std::vector<toolkit::MenuItem> items;
+  for (std::size_t i = 0; i < options.size(); ++i) {
+    items.push_back({.kind = toolkit::MenuItem::Kind::Radio,
+                     .label = options[i],
+                     .activate = [chosen, i] { chosen(i); },
+                     .checked = i == selected});
+  }
+  context_.menus.show({.items = std::move(items),
+                       .placement = toolkit::MenuPlacement::Dropdown,
+                       .anchor = [this, row] { return rowRect(row); },
+                       .owner = std::weak_ptr<const void>(alive_),
+                       .key = row});
 }
 
 Settings::Settings(Context& context) : context_(context) {
@@ -319,15 +334,17 @@ void Settings::open(const std::string& name) {
   if (area == kAreas.end() || history_.back().name == name) {
     return;
   }
-  // A dialog of the screen being left does not stay over the next one.
-  context_.dialogs.reject();
-  // An area that is open below goes back to it, with what was done there.
+  // Nothing of the screen being left stays over the one asked for.
+  context_.menus.close(false);
+  context_.dialogs.reject(false);
+  // An area that is open below is shown again, with what was done there.
   for (std::size_t i = 0; i < history_.size(); ++i) {
     if (history_[i].name == name) {
-      back(i + 1);
+      back(i + 1, toolkit::Transition::None);
       return;
     }
   }
+  back(1, toolkit::Transition::None);
   descend(name, area->second(), toolkit::Transition::None);
 }
 
@@ -362,7 +379,10 @@ void Settings::descend(std::string name, const Factory& factory, toolkit::Transi
   shown.repopulate();
 }
 
-void Settings::back(std::size_t depth) {
+void Settings::back(std::size_t depth, toolkit::Transition transition) {
+  if (depth == 0 || depth >= history_.size()) {
+    return;
+  }
   if (auto* target = host()) {
     target->focus(nullptr);
   }
@@ -371,7 +391,7 @@ void Settings::back(std::size_t depth) {
   history_.resize(depth);
   std::unique_ptr<toolkit::View> below = std::move(history_.back().held);
   if (below) {
-    stack_->show(std::move(below), toolkit::Transition::Back);
+    stack_->show(std::move(below), transition);
     // Its service may have changed while it was out of sight. Updated once it is
     // shown, with the appearance it is shown with.
     history_.back().screen->update();

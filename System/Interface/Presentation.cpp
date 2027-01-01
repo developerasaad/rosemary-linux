@@ -164,6 +164,7 @@ foundation::Result<void> Presentation::initialize() {
               .theme = theme_,
               .password = password_,
               .dialogs = overlay->dialogs(),
+              .menus = overlay->menus(),
               .images = *images_,
               .message = [this](const std::string& message) { showMessage(message); },
               .operations = operations_.get(),
@@ -322,6 +323,9 @@ void Presentation::fill(Panels& panels, bool restricted) {
   for (toolkit::Dialogs* each : {&root.dialogs(), &root.power()}) {
     each->setOnChanged([this] { updateOverlay(); });
   }
+  root.menus().setImages(*images_);
+  root.menus().setOnChanged([this] { updateOverlay(); });
+  root.setTopInset(statusHeight_);
   root.setOnEscape([this] { closeTop(); });
   if (!restricted) {
     root.setOnArranged([this] {
@@ -467,7 +471,7 @@ void Presentation::connectServices() {
   }));
   // The notification server raises the sender's window with a token of ours.
   notifications_.setActivationTokens([this](const std::function<void(const std::string&)>& done) {
-    link_.getToken({}, {}, [done](const std::string& token) { done(token); });
+    link_.getToken({}, {}, {}, [done](const std::string& token) { done(token); });
   });
 }
 
@@ -487,7 +491,11 @@ void Presentation::applyMode() {
               return clipboard_;
             },
             .setClipboard =
-                [this](const foundation::FileSelection& selection) { putOnClipboard(selection); }});
+                [this](const foundation::FileSelection& selection) { putOnClipboard(selection); },
+            .show =
+                [this](const std::string& destination) {
+                  activation_->present("org.veyrune.Files.desktop", destination);
+                }});
     home_ = home.get();
     home_->setOnTiles([this] {
       applicationsTimer_ = loop_.after(kApplicationsDelay, [this] { sendApplications(); });
@@ -529,6 +537,8 @@ void Presentation::setFront(Front front) {
   if (front != Front::Home) {
     screen_->scene().focus(nullptr);
     session_.root->banner().hide();
+    // What it belonged to on home is behind the window now.
+    session_.root->menus().close(false);
   }
   updateKeyboard();
 }
@@ -553,7 +563,7 @@ void Presentation::showLock() {
     g_critical("the compositor offers no session lock");
     return;
   }
-  auto screen = std::make_unique<LockScreen>();
+  auto screen = std::make_unique<LockScreen>(*images_);
   LockScreen& shown = *screen;
   auto root = std::make_unique<LockRoot>(std::move(screen));
   lockRoot_ = root.get();
@@ -781,6 +791,7 @@ void Presentation::dismissSessionOverlays() {
     root.dialogs().close(prompt_, false);
     promptKey_.clear();
   }
+  root.menus().close(false);
   root.dialogs().reject(false);
   root.power().reject(false);
   root.banner().hide(false);
@@ -796,10 +807,8 @@ void Presentation::closeTop() {
     return;
   }
   OverlayRoot& root = *front().root;
-  if (root.power().shown()) {
-    root.power().reject();
-  } else if (root.dialogs().shown()) {
-    root.dialogs().reject();
+  if (root.closeFront()) {
+    // A menu or a dialog was in front.
   } else if (root.shade()->open()) {
     root.shade()->close();
   } else if (!locked_ && front_ == Front::Home && home_ && home_->back()) {
@@ -835,7 +844,7 @@ void Presentation::showTransfers() {
   }
   session_.root->banner().hide();
   closeShade(false);
-  activation_->openFiles("org.veyrune.Files.desktop", {"transfers:"});
+  activation_->present("org.veyrune.Files.desktop", "transfers:");
 }
 
 void Presentation::putOnClipboard(const foundation::FileSelection& selection) {
@@ -1047,6 +1056,8 @@ void Presentation::refreshPrompts() {
   }
   std::string key;
   toolkit::DialogRequest dialog;
+  // Answered, not dismissed by a stray tap.
+  dialog.dismissible = false;
   const auto& authorization =
       authorization_ ? authorization_->state() : std::optional<services::AuthorizationState>();
   const auto& network = network_.state();
@@ -1307,6 +1318,8 @@ void Presentation::control(const std::string& line) {
         activation_->openSettings(detail);
       } else if (name == "terminal") {
         activation_->open("org.veyrune.Terminal.desktop");
+      } else if (name == "files" && !detail.empty()) {
+        activation_->present("org.veyrune.Files.desktop", detail);
       } else if (name == "files") {
         activation_->open("org.veyrune.Files.desktop");
       }

@@ -40,6 +40,8 @@ class Loader {
 
   // Forgets the cached images, as when applications were installed or removed.
   void clear();
+  // Changes with each clear(), after which an image may differ.
+  unsigned generation() const;
 
   const toolkit::ImageCache& cache() const;
 

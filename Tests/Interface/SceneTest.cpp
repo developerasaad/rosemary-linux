@@ -4,11 +4,13 @@
 // Damage, paging, scrolling and the controls, driven by touch events.
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <memory>
 #include <string>
 
 #include "Harness.h"
 #include "Interface/Components/Button.h"
+#include "Interface/Components/ContextArea.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/QuickSettings/Tile.h"
@@ -266,6 +268,45 @@ TEST_F(Interaction, AnimatesAPressAndThenStops) {
   settle(5);
   EXPECT_EQ(output.frames, 0);
   EXPECT_TRUE(output.damaged.isEmpty());
+}
+
+TEST_F(Interaction, AsksForTheMenuOfAPlaceOnlyOnALongPressOnEmptySpace) {
+  using std::chrono::milliseconds;
+  int asked = 0;
+  ContextArea& area = show(std::make_unique<ContextArea>(
+      [&asked](SkPoint) { ++asked; }, [](SkPoint point) { return point.y() > 100; }));
+  area.setContent(std::make_unique<Linear>(Axis::Vertical, 0.0F));
+  scene->resize({kWidth, kHeight});
+  // Where an item is, and a finger that moves or lifts early.
+  touch(TouchPhase::Down, 100, 50);
+  runFor(milliseconds(600));
+  touch(TouchPhase::Up, 100, 50);
+  swipe({100, 300}, {100, 500});
+  tap(100, 300);
+  runFor(milliseconds(600));
+  EXPECT_EQ(asked, 0);
+  touch(TouchPhase::Down, 100, 300);
+  runFor(milliseconds(600));
+  touch(TouchPhase::Up, 100, 300);
+  EXPECT_EQ(asked, 1);
+}
+
+TEST_F(Interaction, StopsWatchingATouchThatAControlTookForItself) {
+  using std::chrono::milliseconds;
+  int asked = 0;
+  ContextArea& area = show(std::make_unique<ContextArea>([&asked](SkPoint) { ++asked; }));
+  Linear& column = area.setContent(std::make_unique<Linear>(Axis::Vertical, 0.0F));
+  Slider& slider = column.emplace<Slider>("Volume");
+  scene->resize({kWidth, kHeight});
+  const SkPoint at =
+      slider.originInSurface() + SkPoint{slider.size().width() / 2, slider.size().height() / 2};
+  touch(TouchPhase::Down, at.x(), at.y());
+  // Far enough to drag, then back to where it began and held there.
+  touch(TouchPhase::Motion, at.x() + 8, at.y());
+  touch(TouchPhase::Motion, at.x(), at.y());
+  runFor(milliseconds(600));
+  touch(TouchPhase::Up, at.x(), at.y());
+  EXPECT_EQ(asked, 0);
 }
 
 }  // namespace

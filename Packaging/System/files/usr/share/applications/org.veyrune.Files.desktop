@@ -7,3 +7,4 @@ Icon=system-file-manager
 Exec=/usr/libexec/veyrune/veyrune-files %U
 MimeType=inode/directory;
 Categories=System;Utility;FileManager;
+X-Veyrune-Present=true

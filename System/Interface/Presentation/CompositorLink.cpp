@@ -239,7 +239,7 @@ toolkit::Display::Binder CompositorLink::binder() {
                 std::uint32_t version) {
     if (interface == veyrune_interface_v1_interface.name && !link_) {
       link_ = static_cast<veyrune_interface_v1*>(
-          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 7U)));
+          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 8U)));
       veyrune_interface_v1_add_listener(link_, &Listener::kListener, this);
     }
   };
@@ -262,10 +262,17 @@ void CompositorLink::closeAll() { veyrune_interface_v1_close_all(link_); }
 void CompositorLink::home() { veyrune_interface_v1_home(link_); }
 
 void CompositorLink::getToken(const std::string& appId, const std::string& startupClass,
-                              std::function<void(std::string)> token) {
+                              const std::string& launcher, std::function<void(std::string)> token) {
   const std::uint32_t serial = ++serial_;
   tokens_[serial] = std::move(token);
-  veyrune_interface_v1_get_token(link_, serial, appId.c_str(), startupClass.c_str());
+  // A compositor that is still the older one treats the launcher as its app.
+  if (!launcher.empty() && veyrune_interface_v1_get_version(link_) >=
+                               VEYRUNE_INTERFACE_V1_GET_LAUNCH_TOKEN_SINCE_VERSION) {
+    veyrune_interface_v1_get_launch_token(link_, serial, appId.c_str(), startupClass.c_str(),
+                                          launcher.c_str());
+  } else {
+    veyrune_interface_v1_get_token(link_, serial, appId.c_str(), startupClass.c_str());
+  }
 }
 
 void CompositorLink::launchFailed(const std::string& appId) {

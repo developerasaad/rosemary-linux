@@ -92,6 +92,54 @@ void FileCommands::openWith(const services::FileEntry& entry) {
        .dismissible = true});
 }
 
+std::vector<toolkit::MenuItem> FileCommands::openWithItems(const services::FileEntry& entry) {
+  std::vector<toolkit::MenuItem> items;
+  for (const services::FileHandler& handler : applications_.handlersFor(entry.mime)) {
+    items.push_back({.label = handler.name, .activate = [this, handler, entry] {
+                       record(entry, handler.name);
+                       hooks_.openWith(handler.id, {entry.uri});
+                     }});
+  }
+  return items;
+}
+
+void FileCommands::checked(services::FileAction action, const std::vector<std::string>& uris,
+                           std::function<void(std::vector<std::string>)> then) {
+  services::runInThread<std::vector<services::FileEntry>>(
+      cancellable_.get(),
+      [uris] {
+        std::vector<services::FileEntry> found;
+        for (const std::string& uri : uris) {
+          if (std::optional<services::FileEntry> entry = services::queryEntry(uri)) {
+            found.push_back(std::move(*entry));
+          }
+        }
+        return found;
+      },
+      [this, action, asked = uris.size(),
+       then = std::move(then)](std::vector<services::FileEntry>& found) {
+        if (found.size() < asked) {
+          say(found.empty() ? "It is no longer there" : "Some items are no longer there");
+        }
+        if (found.empty()) {
+          return;
+        }
+        std::vector<std::string> present;
+        for (const services::FileEntry& entry : found) {
+          present.push_back(entry.uri);
+        }
+        const bool trash = action == services::FileAction::Restore;
+        if (!services::applies(
+                action, {.location = trash ? services::Location::Trash : services::Location::Folder,
+                         .items = std::move(found),
+                         .writable = true})) {
+          say("That can no longer be done");
+          return;
+        }
+        then(std::move(present));
+      });
+}
+
 void FileCommands::start(services::OperationRequest request) {
   operations_.start(std::move(request), [this, alive = std::weak_ptr<const bool>(alive_)](
                                             const foundation::Result<std::uint64_t>& id) {
@@ -131,30 +179,41 @@ void FileCommands::paste(const foundation::FileSelection& selection, const std::
 }
 
 void FileCommands::copyTo(const std::vector<std::string>& uris, const std::string& folder) {
-  start({.type = services::OperationType::Copy,
-         .sources = uris,
-         .destination = folder,
-         .name = {},
-         .fromClipboard = false});
+  checked(services::FileAction::CopyTo, uris, [this, folder](std::vector<std::string> present) {
+    start({.type = services::OperationType::Copy,
+           .sources = std::move(present),
+           .destination = folder,
+           .name = {},
+           .fromClipboard = false});
+  });
 }
 
 void FileCommands::moveTo(const std::vector<std::string>& uris, const std::string& folder) {
-  start({.type = services::OperationType::Move,
-         .sources = uris,
-         .destination = folder,
-         .name = {},
-         .fromClipboard = false});
+  checked(services::FileAction::MoveTo, uris, [this, folder](std::vector<std::string> present) {
+    start({.type = services::OperationType::Move,
+           .sources = std::move(present),
+           .destination = folder,
+           .name = {},
+           .fromClipboard = false});
+  });
 }
 
 void FileCommands::duplicate(const std::vector<std::string>& uris) {
-  start({.type = services::OperationType::Duplicate,
-         .sources = uris,
-         .destination = {},
-         .name = {},
-         .fromClipboard = false});
+  checked(services::FileAction::Duplicate, uris, [this](std::vector<std::string> present) {
+    start({.type = services::OperationType::Duplicate,
+           .sources = std::move(present),
+           .destination = {},
+           .name = {},
+           .fromClipboard = false});
+  });
 }
 
 void FileCommands::trash(const std::vector<std::string>& uris) {
+  checked(services::FileAction::Trash, uris,
+          [this](std::vector<std::string> present) { moveToTrash(std::move(present)); });
+}
+
+void FileCommands::moveToTrash(std::vector<std::string> uris) {
   const std::weak_ptr<const bool> alive = alive_;
   operations_.run(
       {.type = services::OperationType::Trash,
@@ -198,20 +257,24 @@ void FileCommands::remove(const std::vector<std::string>& uris, const std::strin
        .message = "This can't be undone.",
        .accept = "Delete",
        .accepted = [this, uris](const std::vector<std::string>&) {
-         start({.type = services::OperationType::Delete,
-                .sources = uris,
-                .destination = {},
-                .name = {},
-                .fromClipboard = false});
+         checked(services::FileAction::Delete, uris, [this](std::vector<std::string> present) {
+           start({.type = services::OperationType::Delete,
+                  .sources = std::move(present),
+                  .destination = {},
+                  .name = {},
+                  .fromClipboard = false});
+         });
        }});
 }
 
 void FileCommands::restore(const std::vector<std::string>& uris) {
-  start({.type = services::OperationType::Restore,
-         .sources = uris,
-         .destination = {},
-         .name = {},
-         .fromClipboard = false});
+  checked(services::FileAction::Restore, uris, [this](std::vector<std::string> present) {
+    start({.type = services::OperationType::Restore,
+           .sources = std::move(present),
+           .destination = {},
+           .name = {},
+           .fromClipboard = false});
+  });
 }
 
 void FileCommands::emptyTrash() {
@@ -245,12 +308,15 @@ void FileCommands::rename(const services::FileEntry& entry) {
            say("That name isn't allowed");
            return;
          }
-         run({.type = services::OperationType::Rename,
-              .sources = {uri},
-              .destination = {},
-              .name = name,
-              .fromClipboard = false},
-             "Could not rename");
+         checked(services::FileAction::Rename, {uri},
+                 [this, name](std::vector<std::string> present) {
+                   run({.type = services::OperationType::Rename,
+                        .sources = std::move(present),
+                        .destination = {},
+                        .name = name,
+                        .fromClipboard = false},
+                       "Could not rename");
+                 });
        }});
 }
 

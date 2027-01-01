@@ -131,9 +131,16 @@ bool Scene::intercept(const TouchEvent& event) {
       touch->captured = true;
       target->handle(local(*target, cancelled(event)));
     }
+    taken(**it, event);
     return true;
   }
   return false;
+}
+
+void Scene::taken(View& taker, const TouchEvent& event) {
+  for (View* view = taker.parent(); view; view = view->parent()) {
+    view->intercept(local(*view, cancelled(event)));
+  }
 }
 
 void Scene::down(const TouchEvent& event) {
@@ -143,8 +150,10 @@ void Scene::down(const TouchEvent& event) {
   }
   std::erase_if(touches_, [&event](const Touch& entry) { return entry.id == event.id; });
   View* const target = dispatchDown(*root_, event);
-  if (target) {
-    intercept(event);
+  if (target && !intercept(event)) {
+    if (const Touch* touch = find(event.id); touch && touch->captured) {
+      taken(*target, event);
+    }
   }
 }
 
@@ -163,7 +172,9 @@ void Scene::touch(const TouchEvent& event) {
     // The handler may have removed views, so the touch is looked up again.
     if (Touch* after = find(event.id); after && after->target == target) {
       if (result == EventResult::Captured) {
-        after->captured = true;
+        if (!std::exchange(after->captured, true)) {
+          taken(*target, event);
+        }
       } else {
         intercept(event);
       }

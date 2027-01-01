@@ -7,12 +7,13 @@
 #include <chrono>
 #include <utility>
 
-namespace veyrune::interface {
+#include "Foundation/Activation.h"
 
+namespace veyrune::interface {
 namespace {
 
 constexpr const char* kSettings = "org.veyrune.Settings";
-constexpr const char* kSettingsPath = "/org/veyrune/Settings";
+constexpr const char* kSettingsEntry = "org.veyrune.Settings.desktop";
 // As the compositor waits for a launch's window.
 constexpr std::chrono::seconds kLaunchWait{10};
 
@@ -39,33 +40,28 @@ const ApplicationWindow* Activation::window(const std::string& appId,
   return startupClass.empty() ? nullptr : link_.findApplication(startupClass);
 }
 
-std::string Activation::startupClassOf(const std::string& entryId) const {
+const services::ApplicationEntry* Activation::entry(const std::string& entryId) const {
   if (const auto& entries = applications_.entries()) {
-    for (const services::ApplicationEntry& entry : *entries) {
-      if (entry.id == entryId) {
-        return entry.startupClass;
+    for (const services::ApplicationEntry& each : *entries) {
+      if (each.id == entryId) {
+        return &each;
       }
     }
   }
-  return {};
+  return nullptr;
 }
 
-void Activation::openFiles(const std::string& entryId, const std::vector<std::string>& uris) {
-  const std::string appId = applicationId(entryId);
-  const std::string startupClass = startupClassOf(entryId);
-  if (window(appId, startupClass)) {
-    // The running application raises itself with the token.
-    link_.getToken({}, {}, [this, entryId, appId, uris](const std::string& token) {
-      applications_.open(entryId, uris, report(appId), token);
-    });
-    return;
-  }
-  begin(appId, startupClass, [this, entryId, appId, uris](const std::string& token) {
-    applications_.open(entryId, uris, report(appId), token);
-  });
+std::string Activation::startupClassOf(const std::string& entryId) const {
+  const services::ApplicationEntry* found = entry(entryId);
+  return found ? found->startupClass : std::string();
 }
 
 void Activation::open(const std::string& entryId) {
+  if (const services::ApplicationEntry* found = entry(entryId);
+      found && !found->destination.empty() && !found->application.empty()) {
+    present(found->application, found->destination, applicationId(entryId));
+    return;
+  }
   const std::string appId = applicationId(entryId);
   const std::string startupClass = startupClassOf(entryId);
   if (const ApplicationWindow* open = window(appId, startupClass)) {
@@ -79,41 +75,80 @@ void Activation::open(const std::string& entryId) {
   if (pending(appId)) {
     return;
   }
-  begin(appId, startupClass, [this, entryId, appId](const std::string& token) {
+  begin(appId, startupClass, {}, [this, entryId, appId](const std::string& token) {
     applications_.launch(entryId, report(appId), token);
   });
 }
 
-void Activation::openSettings(const std::string& screen) {
-  if (const ApplicationWindow* open = window(kSettings, {})) {
-    link_.activate(open->id);
-    if (!screen.empty()) {
-      sendToSettings(screen);
-    }
+void Activation::openFiles(const std::string& entryId, const std::vector<std::string>& uris) {
+  if (const services::ApplicationEntry* found = entry(entryId);
+      found && found->presents && uris.size() == 1) {
+    present(entryId, uris.front());
     return;
   }
-  if (pending(kSettings)) {
-    // Its window is on the way; the screen follows once it runs.
-    if (!screen.empty()) {
-      sendToSettings(screen);
-    }
+  const std::string appId = applicationId(entryId);
+  const std::string startupClass = startupClassOf(entryId);
+  if (window(appId, startupClass)) {
+    // The running application raises itself with the token.
+    link_.getToken({}, {}, {}, [this, entryId, appId, uris](const std::string& token) {
+      applications_.open(entryId, uris, report(appId), token);
+    });
     return;
   }
-  begin(kSettings, {}, [this, screen](const std::string& token) {
-    std::vector<std::string> command = {settingsProgram_};
-    if (!screen.empty()) {
-      command.push_back(screen);
-    }
-    applications_.run(kSettings, "Settings", command, token, report(kSettings));
+  begin(appId, startupClass, {}, [this, entryId, appId, uris](const std::string& token) {
+    applications_.open(entryId, uris, report(appId), token);
   });
 }
 
+void Activation::present(const std::string& entryId, const std::string& destination,
+                         const std::string& launcher) {
+  const std::string appId = applicationId(entryId);
+  const std::string startupClass = startupClassOf(entryId);
+  if (window(appId, startupClass)) {
+    // The application shows it, and then comes up from the launcher.
+    link_.getToken(appId, startupClass, launcher.empty() ? appId : launcher,
+                   [this, appId, destination](const std::string& token) {
+                     deliver(appId, destination, token);
+                   });
+    return;
+  }
+  if (pending(appId)) {
+    pending_[appId].destination = destination;
+    return;
+  }
+  begin(appId, startupClass, launcher,
+        [this, entryId, appId, destination](const std::string& token) {
+          if (appId == kSettings) {
+            std::vector<std::string> command = {settingsProgram_};
+            if (!destination.empty()) {
+              command.push_back(destination);
+            }
+            applications_.run(kSettings, "Settings", command, token, report(kSettings));
+          } else {
+            applications_.open(entryId, {destination}, report(appId), token);
+          }
+        });
+}
+
+void Activation::openSettings(const std::string& screen) {
+  if (screen.empty()) {
+    if (const ApplicationWindow* open = window(kSettings, {})) {
+      link_.activate(open->id);  // as it was
+      return;
+    }
+    if (pending(kSettings)) {
+      return;
+    }
+  }
+  present(kSettingsEntry, screen);
+}
+
 void Activation::begin(const std::string& appId, const std::string& startupClass,
-                       std::function<void(const std::string&)> start) {
+                       const std::string& launcher, std::function<void(const std::string&)> start) {
   Pending& waiting = pending_[appId];
   waiting.startupClass = startupClass;
   waiting.timeout = loop_.after(kLaunchWait, [this, appId] { pending_.erase(appId); });
-  link_.getToken(appId, startupClass, std::move(start));
+  link_.getToken(appId, startupClass, launcher, std::move(start));
 }
 
 services::Completion Activation::report(const std::string& appId) {
@@ -127,8 +162,17 @@ services::Completion Activation::report(const std::string& appId) {
 }
 
 void Activation::windowsChanged() {
-  std::erase_if(pending_, [this](const auto& each) {
-    return window(each.first, each.second.startupClass) != nullptr;
+  std::erase_if(pending_, [this](auto& each) {
+    if (!window(each.first, each.second.startupClass)) {
+      return false;
+    }
+    // What was asked for while it started.
+    if (!each.second.destination.empty()) {
+      link_.getToken({}, {}, {},
+                     [this, appId = each.first, destination = each.second.destination](
+                         const std::string& token) { deliver(appId, destination, token); });
+    }
+    return true;
   });
 }
 
@@ -138,30 +182,35 @@ void Activation::launchFailed(const std::string& appId) {
   }
 }
 
-void Activation::sendToSettings(const std::string& screen) {
+void Activation::deliver(const std::string& appId, const std::string& destination,
+                         const std::string& token) {
   services::connectBus(
       G_BUS_TYPE_SESSION, cancellable_.get(),
-      [this, screen](foundation::Result<foundation::GObjectPtr<GDBusConnection>> bus) {
+      [this, appId, destination,
+       token](foundation::Result<foundation::GObjectPtr<GDBusConnection>> bus) {
         if (!bus) {
           message_(bus.error().message);
           return;
         }
-        // GApplication exports the action that Settings opens a screen with.
+        // GApplication exports the action through which it presents.
         GVariantBuilder parameters;
         g_variant_builder_init(&parameters, G_VARIANT_TYPE("av"));
-        g_variant_builder_add(&parameters, "v", g_variant_new_string(screen.c_str()));
+        g_variant_builder_add(
+            &parameters, "v",
+            g_variant_new(foundation::kPresentType, destination.c_str(), token.c_str()));
         GVariantBuilder platform;
         g_variant_builder_init(&platform, G_VARIANT_TYPE("a{sv}"));
-        services::callMethod(bus.value().get(),
-                             {kSettings, kSettingsPath, "org.gtk.Actions", "Activate",
-                              g_variant_new("(sava{sv})", "open", &parameters, &platform),
-                              G_DBUS_CALL_FLAGS_NO_AUTO_START},
-                             cancellable_.get(),
-                             [this](const foundation::Result<foundation::GVariantPtr>& reply) {
-                               if (!reply) {
-                                 message_(reply.error().message);
-                               }
-                             });
+        const std::string path = foundation::applicationObjectPath(appId);
+        services::callMethod(
+            bus.value().get(),
+            {appId.c_str(), path.c_str(), "org.gtk.Actions", "Activate",
+             g_variant_new("(sava{sv})", foundation::kPresentAction, &parameters, &platform),
+             G_DBUS_CALL_FLAGS_NO_AUTO_START},
+            cancellable_.get(), [this](const foundation::Result<foundation::GVariantPtr>& reply) {
+              if (!reply) {
+                message_(reply.error().message);
+              }
+            });
       });
 }
 

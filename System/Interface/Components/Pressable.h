@@ -18,7 +18,8 @@ namespace veyrune::toolkit {
 class Pressable : public View {
  public:
   void setOnClick(std::function<void()> callback) { clicked_ = std::move(callback); }
-  void setOnLongPress(std::function<void()> callback) { held_ = std::move(callback); }
+  // Called with where the finger, or the pointer, was, in surface coordinates.
+  void setOnLongPress(std::function<void(SkPoint)> callback) { held_ = std::move(callback); }
   bool pressed() const { return pressed_; }
   EventResult handle(const TouchEvent& event) override;
   bool contextRequested(SkPoint point) override;
@@ -37,7 +38,7 @@ class Pressable : public View {
   Animator press_{0, 0.01F};
   bool pressed_ = false;
   std::function<void()> clicked_;
-  std::function<void()> held_;
+  std::function<void(SkPoint)> held_;
   foundation::Source longPress_;
 };
 

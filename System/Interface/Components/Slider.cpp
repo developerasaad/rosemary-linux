@@ -32,8 +32,10 @@ void Slider::setValue(float value) {
 }
 
 void Slider::setIcon(sk_sp<SkImage> icon) {
-  icon_ = std::move(icon);
-  invalidate();
+  if (icon != icon_) {
+    icon_ = std::move(icon);
+    invalidate();
+  }
 }
 
 void Slider::change(float x) {

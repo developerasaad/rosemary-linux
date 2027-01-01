@@ -10,8 +10,8 @@
 #include "Interface/Components/Button.h"
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/Progress.h"
+#include "Interface/Components/SymbolButton.h"
 #include "Interface/Components/Transfers/OperationRow.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::interface {
@@ -42,7 +42,7 @@ TransferCard::TransferCard(Context& context)
     }
     setExpanded(!expanded_);
   });
-  dismiss_ = &line.emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Dismiss");
+  dismiss_ = &line.emplace<toolkit::SymbolButton>(context_.images, "action/close", "Dismiss");
   dismiss_->setAlign(toolkit::Align::Center, toolkit::Align::Center);
   dismiss_->setOnClick([this] { context_.notifications.dismiss(id_); });
   auto& inset = column.emplace<toolkit::Linear>(toolkit::Axis::Vertical, 0.0F,

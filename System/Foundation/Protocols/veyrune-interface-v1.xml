@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="7">
+  <interface name="veyrune_interface_v1" version="8">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -303,6 +303,18 @@ SPDX-License-Identifier: BSD-3-Clause
         As after a cut was pasted. Ignored if the clipboard changed since.
       </description>
       <arg name="generation" type="uint"/>
+    </request>
+    <request name="get_launch_token" since="8">
+      <description summary="an activation token for a launcher of its own">
+        As get_token, for a launcher that opens something in another
+        application, such as Trash in Files: the window comes from the
+        launcher's tile, with its icon. A launcher of an application that
+        already has a window begins no splash.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="startup_class" type="string"/>
+      <arg name="launcher" type="string" summary="as given in set_application"/>
     </request>
   </interface>
 </protocol>

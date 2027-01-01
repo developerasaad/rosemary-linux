@@ -46,8 +46,10 @@ void ListRow::setSubtitle(std::string subtitle) {
 }
 
 void ListRow::setIcon(sk_sp<SkImage> icon) {
-  icon_ = std::move(icon);
-  invalidate();
+  if (icon != icon_) {
+    icon_ = std::move(icon);
+    invalidate();
+  }
 }
 
 void ListRow::setTile(sk_sp<SkImage> tile) {
@@ -70,8 +72,10 @@ void ListRow::setAction(bool action) {
 }
 
 void ListRow::setAccessory(sk_sp<SkImage> accessory) {
-  accessory_ = std::move(accessory);
-  invalidate();
+  if (accessory != accessory_) {
+    accessory_ = std::move(accessory);
+    invalidate();
+  }
 }
 
 void ListRow::setTrailing(Trailing trailing) {

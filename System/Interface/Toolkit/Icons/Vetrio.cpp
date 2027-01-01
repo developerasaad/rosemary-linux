@@ -28,15 +28,15 @@ std::string orEmpty(std::string_view field) { return field == "-" ? "" : std::st
 
 bool betterWidth(int width, int than, int pixels) {
   const auto rank = [pixels](int candidate) {
-    if (candidate >= pixels) {
+    if (candidate == 0) {
       return 2;
     }
-    return candidate == 0 ? 1 : 0;
+    return candidate >= pixels ? 1 : 0;
   };
   if (rank(width) != rank(than)) {
     return rank(width) > rank(than);
   }
-  return rank(width) == 2 ? width < than : width > than;
+  return rank(width) == 1 ? width < than : width > than;
 }
 
 foundation::Result<Vetrio> Vetrio::open(const std::filesystem::path& directory) {

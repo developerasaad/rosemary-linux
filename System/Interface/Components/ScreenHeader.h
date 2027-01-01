@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "Interface/Components/Panel.h"
+#include "Interface/Toolkit/Icons/Images.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 
 namespace veyrune::toolkit {
@@ -15,7 +16,7 @@ namespace veyrune::toolkit {
 class ScreenHeader final : public Linear {
  public:
   static constexpr float kHeight = 56;
-  ScreenHeader(std::string title, std::function<void()> back);
+  ScreenHeader(interface::Images& images, std::string title, std::function<void()> back);
 
  protected:
   SkSize onMeasure(const Constraints& constraints, const Appearance& appearance) override;
@@ -25,7 +26,8 @@ class ScreenHeader final : public Linear {
 // header clear of the status bar.
 class ListScreen : public Panel {
  public:
-  ListScreen(std::string title, std::function<void()> back, float topInset);
+  ListScreen(interface::Images& images, std::string title, std::function<void()> back,
+             float topInset);
 
   // The rows of the screen. The scroll position stays when they change.
   Linear& rows() { return *rows_; }

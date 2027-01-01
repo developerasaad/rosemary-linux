@@ -17,6 +17,14 @@ struct ApplicationEntry {
   std::string name;      // localized
   std::string iconName;  // the Icon key: a theme name or an absolute path
   std::string startupClass;
+  // The application shows a destination it is asked for through the "present"
+  // action (X-Veyrune-Present).
+  bool presents = false;
+  // An entry that shows a destination of another application: that
+  // application's desktop file id (X-Veyrune-Application) and the destination
+  // (X-Veyrune-Destination). Both empty for an application of its own.
+  std::string application;
+  std::string destination;
 
   bool operator==(const ApplicationEntry&) const = default;
 };

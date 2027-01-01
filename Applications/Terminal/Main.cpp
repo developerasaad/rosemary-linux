@@ -22,13 +22,13 @@ using namespace veyrune;
 
 int run() {
   toolkit::Window* shown = nullptr;
-  apps::Instance instance(
-      "org.veyrune.Terminal", [](const std::string&) {},
-      [&shown](const std::string& token) {
-        if (shown) {
-          shown->activate(token);
-        }
-      });
+  // Terminal has no destinations: a request only brings it to the front.
+  apps::Instance instance("org.veyrune.Terminal",
+                          [&shown](const std::string&, const std::string& token) {
+                            if (shown) {
+                              shown->activate(token);
+                            }
+                          });
   const auto forwarded = instance.forward({});
   if (!forwarded) {
     g_critical("%s", forwarded.error().describe().c_str());

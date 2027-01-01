@@ -6,3 +6,4 @@ Name=Settings
 Icon=preferences-system
 Exec=/usr/libexec/veyrune/veyrune-settings
 Categories=Settings;System;
+X-Veyrune-Present=true

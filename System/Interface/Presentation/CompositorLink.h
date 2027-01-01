@@ -88,8 +88,10 @@ class CompositorLink {
   void closeAll();
   void home();
   // token receives the activation token; an empty appId begins no launch.
+  // launcher is the entry on home that was used, whose tile the window comes
+  // from, where that is not the application's own.
   void getToken(const std::string& appId, const std::string& startupClass,
-                std::function<void(std::string)> token);
+                const std::string& launcher, std::function<void(std::string)> token);
   void launchFailed(const std::string& appId);
   // icon is read at once; tile is empty when home shows none.
   void setApplication(toolkit::Display& display, const std::string& appId,

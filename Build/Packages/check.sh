@@ -67,6 +67,8 @@ if [ "$name" = veyrune ]; then
   for path in /usr/libexec/veyrune/veyrune /usr/libexec/veyrune/veyrune-setup \
     /usr/libexec/veyrune/veyrune-settings /usr/libexec/veyrune/veyrune-terminal \
     /usr/share/applications/org.veyrune.Settings.desktop /usr/share/applications/org.veyrune.Terminal.desktop \
+    /usr/libexec/veyrune/veyrune-files /usr/share/applications/org.veyrune.Files.desktop \
+    /usr/share/applications/org.veyrune.Trash.desktop \
     /usr/libexec/veyrune/veyrune-session /usr/libexec/veyrune/veyrune-greeter \
     /usr/libexec/veyrune/veyrune-console /usr/libexec/veyrune/veyrune-theme \
     /usr/lib/systemd/system/veyrune-theme.socket /usr/lib/systemd/system/veyrune-theme@.service \

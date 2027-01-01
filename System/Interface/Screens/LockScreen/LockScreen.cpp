@@ -10,9 +10,9 @@
 #include <cmath>
 #include <utility>
 
+#include "Interface/Components/Icon.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Components/StatusBar.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Shapes.h"
 #include "Interface/Toolkit/Theme/Wallpaper.h"
 #include "Interface/Toolkit/Typography/Text.h"
@@ -36,6 +36,7 @@ constexpr float kFieldGap = 20;
 constexpr float kFieldHeight = 52;
 constexpr float kFieldWidth = 296;
 constexpr float kEntryRoom = 12;  // at least this above and below
+constexpr float kMark = 24;       // the lock mark at the foot of the shutter
 // A release faster than this decides the direction, in logical pixels a second.
 constexpr float kFling = 600;
 // Otherwise the shutter must have moved this far from where it was.
@@ -54,10 +55,23 @@ class Group final : public toolkit::View {
 
 class LockMark final : public toolkit::View {
  public:
-  void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override {
-    toolkit::drawGlyph(canvas, toolkit::Glyph::Lock, localBounds(),
-                       appearance.color(toolkit::ColorRole::TextSecondary));
+  explicit LockMark(Images& images) : images_(images) {}
+  void paint(SkCanvas& canvas, const toolkit::Appearance&) const override {
+    toolkit::drawImage(canvas, image_, localBounds());
   }
+  void appearanceChanged() override {
+    images_.symbol(slot_, "action/lock", {}, kMark,
+                   appearance().color(toolkit::ColorRole::TextSecondary),
+                   [this](sk_sp<SkImage> image) {
+                     image_ = std::move(image);
+                     invalidate();
+                   });
+  }
+
+ private:
+  Images& images_;
+  ImageSlot slot_;
+  sk_sp<SkImage> image_;
 };
 
 // The account's initial, which names it before its name is read.
@@ -139,7 +153,7 @@ class LockScreen::Shutter final : public toolkit::View {
   int wallpaper_ = 0;
 };
 
-LockScreen::LockScreen() {
+LockScreen::LockScreen(Images& images) {
   entry_ = &emplace<Group>();
   monogram_ = &entry_->emplace<Monogram>();
   name_ = &entry_->add(centred(toolkit::TextRole::Title, toolkit::ColorRole::TextPrimary));
@@ -157,7 +171,7 @@ LockScreen::LockScreen() {
   clock_ = &shutter_->add(centred(toolkit::TextRole::Display, toolkit::ColorRole::TextPrimary));
   date_ = &shutter_->add(centred(toolkit::TextRole::Headline, toolkit::ColorRole::TextSecondary));
   lines_ = &shutter_->emplace<toolkit::Linear>(toolkit::Axis::Vertical, 8.0F);
-  lockMark_ = &shutter_->emplace<LockMark>();
+  lockMark_ = &shutter_->emplace<LockMark>(images);
   hint_ = &shutter_->add(centred(toolkit::TextRole::Label, toolkit::ColorRole::TextSecondary));
   hint_->setText("Swipe up to unlock");
   entry_->setEnabled(false);
@@ -438,7 +452,7 @@ void LockScreen::layoutChildren(const toolkit::Appearance& appearance) {
   const SkSize lines = lines_->measure({width - 2 * kMargin, height * 0.4F}, appearance);
   lines_->arrange(SkRect::MakeXYWH(kMargin, top + 132, width - 2 * kMargin, lines.height()),
                   appearance);
-  place(*lockMark_, SkRect::MakeXYWH(width / 2 - 12, height - 96, 24, 24));
+  place(*lockMark_, SkRect::MakeXYWH(width / 2 - kMark / 2, height - 96, kMark, kMark));
   place(*hint_, SkRect::MakeXYWH(0, height - 64, width, 24));
 
   // The keyboard is at the bottom; above it the account over the field.

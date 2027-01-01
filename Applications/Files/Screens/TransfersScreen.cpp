@@ -17,7 +17,8 @@ namespace veyrune::files {
 
 TransfersScreen::TransfersScreen(FilesApp& app) : app_(app) {
   column_ = &emplace<toolkit::Linear>(toolkit::Axis::Vertical);
-  column_->emplace<toolkit::ScreenHeader>("Transfers", [this] { app_.pop(); });
+  column_->emplace<toolkit::ScreenHeader>(app_.environment().images, "Transfers",
+                                          [this] { app_.pop(); });
   auto& scroll = column_->emplace<toolkit::ScrollView>();
   scroll.setFlex(1);
   auto& content = scroll.setContent(std::make_unique<toolkit::Linear>(

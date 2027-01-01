@@ -173,12 +173,12 @@ class DisplayScreen final : public SettingsScreen {
     const services::PreferenceState preferences = context_.preferences.state();
     const auto wallpaper = static_cast<std::size_t>(preferences.wallpaper);
     auto& background = link("Wallpaper", toolkit::kWallpaperNames.at(wallpaper), [this, wallpaper] {
-      choose("Wallpaper", {toolkit::kWallpaperNames.begin(), toolkit::kWallpaperNames.end()},
-             wallpaper, [this](std::size_t chosen) {
-               context_.preferences.update([chosen](services::PreferenceState& next) {
-                 next.wallpaper = static_cast<int>(chosen);
+      dropdown("Wallpaper", {toolkit::kWallpaperNames.begin(), toolkit::kWallpaperNames.end()},
+               wallpaper, [this](std::size_t chosen) {
+                 context_.preferences.update([chosen](services::PreferenceState& next) {
+                   next.wallpaper = static_cast<int>(chosen);
+                 });
                });
-             });
     });
     icon(background, "wallpaper");
 
@@ -192,7 +192,7 @@ class DisplayScreen final : public SettingsScreen {
           selected = i;
         }
       }
-      choose("Screen timeout", names, selected, [this](std::size_t chosen) {
+      dropdown("Screen timeout", names, selected, [this](std::size_t chosen) {
         context_.preferences.update(
             [chosen](services::PreferenceState& next) { next.lockSeconds = kTimeouts.at(chosen); });
       });

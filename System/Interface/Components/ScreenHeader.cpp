@@ -7,11 +7,10 @@
 #include <string>
 #include <utility>
 
-#include "Interface/Components/Button.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Components/Scrolling.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
+#include "Interface/Components/SymbolButton.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 
@@ -24,10 +23,10 @@ float widthOf(const Constraints& constraints) {
 
 }  // namespace
 
-ScreenHeader::ScreenHeader(std::string title, std::function<void()> back)
+ScreenHeader::ScreenHeader(interface::Images& images, std::string title, std::function<void()> back)
     : Linear(Axis::Horizontal, 4, Insets::symmetric(8, 6)) {
   if (back) {
-    GlyphButton& button = emplace<GlyphButton>(Glyph::Back, "Back");
+    SymbolButton& button = emplace<SymbolButton>(images, "action/back", "Back");
     button.setAlign(Align::Start, Align::Center);
     button.setOnClick(std::move(back));
   } else {
@@ -43,11 +42,12 @@ SkSize ScreenHeader::onMeasure(const Constraints& constraints, const Appearance&
   return {widthOf(constraints), kHeight};
 }
 
-ListScreen::ListScreen(std::string title, std::function<void()> back, float topInset)
+ListScreen::ListScreen(interface::Images& images, std::string title, std::function<void()> back,
+                       float topInset)
     : Panel(ColorRole::Background, 0, {0, topInset, 0, 0}) {
   Linear& column = emplace<Linear>(Axis::Vertical);
   if (back || !title.empty()) {
-    column.emplace<ScreenHeader>(std::move(title), std::move(back));
+    column.emplace<ScreenHeader>(images, std::move(title), std::move(back));
   }
   top_ = &column.emplace<Linear>(Axis::Vertical);
   ScrollView& scroll = column.emplace<ScrollView>();

@@ -76,8 +76,14 @@ The interface, as on Android:
 - The Wi-Fi and Bluetooth dialogs of quick settings have the radio's switch in
   their title. Text fields are outlined only when a keyboard moves the focus to
   them, with Tab.
+- Icons are Vetrio's vector images. An application whose icon name Vetrio maps
+  is shown with Vetrio's icon, another with its own; files and folders always
+  use Vetrio's.
+- A long press or a right click opens a menu of what can be done with an item,
+  or with the place under empty space. A tap outside a menu or a dismissible
+  dialog closes it and does nothing else.
 - Files on the home screen are those of the XDG desktop folder. A tap opens
-  one, a long press selects, and a long press on empty space pastes or creates.
+  one. Trash on the home screen is Files, shown at Trash; its menu empties it.
 - Files, Settings and Terminal are first-party applications in `Applications/`, each a
   Wayland client in a process of its own. They link the Toolkit, the Components
   and the services, not the interface or the compositor. Only the interface
@@ -93,6 +99,8 @@ File management belongs to the system, and works without Files:
   their copies are on the storage.
 - Transfers show in one notification with their controls. Closing Files or
   dismissing a banner does not stop them.
+- A name that is taken is asked about. A choice for all is offered only when
+  more conflicts are foreseen.
 - Files and the home screen share one clipboard with other applications.
 - Hidden files are shown after Settings, Advanced, Show hidden files. Copying
   and deleting a folder include them either way.
@@ -112,7 +120,8 @@ is complete. A system that already has an account is not set up again.
   kernel console is not shown on the display.
 - File operations, removable storage and the file clipboard have not been
   exercised on the phone.
-- Only JPEG, PNG and BMP files have thumbnails.
+- Only JPEG, PNG and BMP files have previews, which Files shows when asked to
+  in its menu.
 - The camera opening comes from the phone's Android device trees and has not been
   checked on the panel.
 - X11 applications report no text fields, so the on-screen keyboard does not

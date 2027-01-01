@@ -7,6 +7,7 @@ pkg_check_modules(LibNM REQUIRED IMPORTED_TARGET libnm)
 
 veyrune_add_test(services_tests
   Bus.cpp
+  ActionsTest.cpp
   ApplicationsTest.cpp
   AudioTest.cpp
   AuthorizationTest.cpp

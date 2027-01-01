@@ -113,6 +113,10 @@ class Surface {
   // While held, nothing new is drawn and what is shown stays, so that a change
   // that takes a while to prepare appears whole. Releasing draws it.
   void hold(bool held);
+  // Draws and commits now what the view tree holds, releasing a hold, even
+  // while the surface is hidden and no frame is due, as before it is brought to
+  // the front.
+  void flush();
 
   // Windows.
   void minimize();

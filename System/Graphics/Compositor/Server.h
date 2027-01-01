@@ -54,6 +54,7 @@ struct Application {
 struct Launch {
   std::string app;
   std::string startupClass;
+  std::string source;  // the entry whose tile the splash grows from
   std::string token;
   // The surface that used the token, only ever compared.
   const wlr_surface* surface = nullptr;
@@ -198,7 +199,8 @@ struct Compositor::Impl final : InterfaceHandler {
   bool overlayShown() const;
 
   // Navigation.cpp: what is in front.
-  void activate(Toplevel& window, bool animate);
+  // launcher, where not empty, is the entry whose tile the window comes from.
+  void activate(Toplevel& window, bool animate, const std::string& launcher = {});
   // release is the velocity of the finger that let go of the window.
   void goHome(bool animate, std::optional<SkPoint> release = std::nullopt);
   void showRecents(std::optional<SkPoint> release = std::nullopt);
@@ -266,7 +268,8 @@ struct Compositor::Impl final : InterfaceHandler {
   void closeWindow(std::uint32_t id) override;
   void closeAllWindows() override;
   void showHome() override { goHome(true); }
-  std::string beginLaunch(const std::string& appId, const std::string& startupClass) override;
+  std::string beginLaunch(const std::string& appId, const std::string& startupClass,
+                          const std::string& launcher) override;
   void abandonLaunch(const std::string& appId) override;
   void setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) override;
   void setLabel(const std::string& appId, wlr_buffer* label) override;
@@ -376,7 +379,8 @@ struct Compositor::Impl final : InterfaceHandler {
   std::uint32_t active = 0;  // the window in front, or used last
   std::map<std::string, Application> applications;
   std::optional<Launch> launch;
-  std::set<std::string> tokens;  // that the compositor issued
+  // The tokens that the compositor issued, and the launcher each was for.
+  std::map<std::string, std::string> tokens;
   SkIRect recentsArea = SkIRect::MakeEmpty();
   float recentsScroll = 0;
   struct Switch {

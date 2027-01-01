@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // One screen of Files, on the application's own background.
-
 #pragma once
-
+#include <functional>
 #include <string>
 
 #include "Interface/Components/Panel.h"
@@ -24,6 +23,12 @@ class Screen : public toolkit::Panel {
   virtual void update() {}
   // The folder that the screen shows, for those that show one.
   virtual std::string uri() const { return {}; }
+  // What asking Files for this screen looks like, such as "trash:" or a folder's
+  // URI.
+  virtual std::string destination() const = 0;
+  // Calls done once what the screen shows has been read, so that it appears
+  // filled.
+  virtual void whenReady(std::function<void()> done) { done(); }
 };
 
 }  // namespace veyrune::files

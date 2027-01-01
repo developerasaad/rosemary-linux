@@ -4,12 +4,12 @@
 #include "Interface/Screens/Home/Home.h"
 
 #include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
 
+#include "Interface/Components/ContextArea.h"
+#include "Interface/Components/Icon.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
@@ -23,8 +23,8 @@ namespace {
 
 constexpr float kPadding = 12;
 constexpr float kBarHeight = 56;
-constexpr auto kLongPress = std::chrono::milliseconds(450);
-constexpr float kSlop = 12;
+constexpr float kEmblem = 18;
+constexpr const char* kTrash = "trash:";
 constexpr float kPendingCut = 0.45F;
 constexpr float kSelectionAlpha = 0.25F;
 constexpr float kSelectionRadius = 16;
@@ -36,7 +36,8 @@ std::unique_ptr<toolkit::Grid> screenGrid() {
 
 }  // namespace
 
-// A file on home: a tile that also shows that it is selected.
+// A file on home: a tile that also shows that it is selected, and that it is a
+// link.
 class Home::FileTile final : public toolkit::Button {
  public:
   explicit FileTile(std::string title)
@@ -47,6 +48,12 @@ class Home::FileTile final : public toolkit::Button {
       invalidate();
     }
   }
+  void setEmblem(sk_sp<SkImage> emblem) {
+    if (emblem != emblem_) {
+      emblem_ = std::move(emblem);
+      invalidate();
+    }
+  }
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override {
     if (selected_) {
       toolkit::fillRect(
@@ -54,10 +61,21 @@ class Home::FileTile final : public toolkit::Button {
           toolkit::withAlpha(appearance.color(toolkit::ColorRole::Accent), kSelectionAlpha));
     }
     toolkit::Button::paint(canvas, appearance);
+    const SkRect icon = iconArea(appearance);
+    toolkit::drawImage(
+        canvas, emblem_,
+        SkRect::MakeXYWH(icon.left() - 2, icon.bottom() - kEmblem + 2, kEmblem, kEmblem));
   }
 
  private:
   bool selected_ = false;
+  sk_sp<SkImage> emblem_;
+};
+
+// Holds the carousel, the dots and the selection bar, which home places.
+class Home::Page final : public toolkit::View {
+ protected:
+  void layoutChildren(const toolkit::Appearance&) override {}
 };
 
 Home::Home(Context& context, float topInset, float bottomInset,
@@ -67,10 +85,13 @@ Home::Home(Context& context, float topInset, float bottomInset,
       bottomInset_(bottomInset),
       open_(std::move(open)),
       files_(std::move(files)) {
-  carousel_ = &emplace<toolkit::Carousel>();
-  dots_ = &emplace<toolkit::ScreenIndicator>();
-  bar_ = &emplace<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 24.0F,
-                                  toolkit::Insets::symmetric(12, 6));
+  area_ = &emplace<toolkit::ContextArea>([this](SkPoint point) { emptyMenu(point); },
+                                         [this](SkPoint point) { return emptyAt(point); });
+  Page& page = area_->setContent(std::make_unique<Page>());
+  carousel_ = &page.emplace<toolkit::Carousel>();
+  dots_ = &page.emplace<toolkit::ScreenIndicator>();
+  bar_ = &page.emplace<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 24.0F,
+                                       toolkit::Insets::symmetric(12, 6));
   auto& row = bar_->emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 4.0F);
   count_ = &row.emplace<toolkit::Label>("", toolkit::TextRole::Label);
   count_->setFlex(1);
@@ -78,27 +99,24 @@ Home::Home(Context& context, float topInset, float bottomInset,
   const auto action = [&row](const char* title, std::function<void()> act) {
     auto& button = row.emplace<toolkit::Button>(title, toolkit::ButtonStyle::Plain);
     button.setOnClick(std::move(act));
+    return &button;
   };
-  action("Cut", [this] {
+  cut_ = action("Cut", [this] {
     files_.setClipboard({.cut = true, .uris = selected()});
     back();
   });
-  action("Copy", [this] {
+  copy_ = action("Copy", [this] {
     files_.setClipboard({.cut = false, .uris = selected()});
     back();
   });
-  action("Trash", [this] {
-    const std::vector<std::string> chosen = selected();
+  remove_ = action("Trash", [this] {
+    const std::vector<services::FileEntry> chosen = selectedEntries();
+    const bool permanently = !services::applies(services::FileAction::Trash, actionContext(chosen));
     back();
-    files_.commands->trash(chosen);
+    trash(chosen, permanently);
   });
   action("Done", [this] { back(); });
   bar_->setVisible(false);
-  // The swipe takes the touch, whose release then never comes here.
-  carousel_->setOnDragStart([this] {
-    press_.reset();
-    pressTimer_.reset();
-  });
   carousel_->setOnScreenChanged([this](int shown) {
     dots_->setScreens(shown, carousel_->screenCount());
     changed();
@@ -110,14 +128,33 @@ Home::Home(Context& context, float topInset, float bottomInset,
     folderChanged_ = folder_->changed().connect([this] { readFiles(); });
     preferencesChanged_ = context_.preferences.changed().connect([this] { readFiles(); });
   }
+  // The Trash icon shows whether anything is in Trash.
+  trash_ = std::make_unique<services::Folder>(context_.loop, services::Folder::Kind::Trash);
+  trashChanged_ = trash_->changed().connect([this] {
+    if (trashFull() != shownFull_) {
+      refresh();
+    }
+  });
   refresh();
 }
 
+Home::~Home() = default;
+
+bool Home::trashFull() const {
+  return trash_ && trash_->contents() && !trash_->contents()->entries.empty();
+}
+
 void Home::refresh() {
+  shownFull_ = trashFull();
   std::vector<Entry> entries;
   if (const auto& installed = context_.applications.entries()) {
     for (const services::ApplicationEntry& entry : *installed) {
-      entries.push_back({entry.id, entry.name, entry.iconName, entry.startupClass});
+      std::string icon = entry.iconName;
+      if (entry.destination == kTrash && shownFull_) {
+        icon = "user-trash-full";
+      }
+      entries.push_back(
+          {entry.id, entry.name, std::move(icon), entry.startupClass, entry.destination});
     }
   }
   if (entries != entries_) {
@@ -140,8 +177,9 @@ void Home::readFiles() {
   }
   fileEntries_ = std::move(files);
   // A file that is gone is not selected any more.
+  const bool chose = !chosen_.empty();
   std::erase_if(chosen_, [this](const std::string& uri) { return !file(uri); });
-  if (selecting_ && chosen_.empty()) {
+  if (selecting_ && chose && chosen_.empty()) {
     selecting_ = false;
   }
   outdated_ = true;
@@ -194,6 +232,7 @@ void Home::changed() {
 }
 
 void Home::layoutChildren(const toolkit::Appearance& appearance) {
+  area_->arrange(localBounds(), appearance);
   const float width = size().width();
   const float height = size().height() - bottomInset_;
   const SkRect area = SkRect::MakeLTRB(0, topInset_ + 8, width, std::max(height - 32, topInset_));
@@ -237,6 +276,9 @@ void Home::rebuild() {
       const auto open = open_;
       open(id);
     });
+    if (entry.destination == kTrash) {
+      button.setOnLongPress([this, id = entry.id](SkPoint point) { trashMenu(id, point); });
+    }
     // Its last image until the one asked for arrives, so that nothing blinks.
     if (const auto known = images_.find(entry.id); known != images_.end()) {
       button.setIcon(known->second);
@@ -246,20 +288,27 @@ void Home::rebuild() {
     context_.images.application(icons_[entry.id], entry.icon, appearance().metrics.iconApplication,
                                 appearance().dark, [this, id = entry.id](sk_sp<SkImage> image) {
                                   if (const auto found = tiles_.find(id); found != tiles_.end()) {
-                                    images_[id] = image;
-                                    found->second->setIcon(std::move(image));
-                                    changed();
+                                    found->second->setIcon(image);
+                                    if (images_[id] != image) {
+                                      images_[id] = std::move(image);
+                                      changed();
+                                    }
                                   }
                                 });
   }
+  bool linked = false;
   for (std::size_t i = 0; i < fileEntries_.size(); ++i) {
     const services::FileEntry& entry = fileEntries_[i];
     FileTile& tile = cell(entries_.size() + i).emplace<FileTile>(entry.name);
     tile.setAlign(toolkit::Align::Stretch, toolkit::Align::Start);
     tile.setOnClick([this, uri = entry.uri] { tapFile(uri); });
-    tile.setOnLongPress([this, uri = entry.uri] { fileMenu(uri); });
+    tile.setOnLongPress([this, uri = entry.uri](SkPoint point) { holdFile(uri, point); });
     if (const auto known = images_.find(entry.uri); known != images_.end()) {
       tile.setIcon(known->second);
+    }
+    if (entry.link) {
+      tile.setEmblem(link_);
+      linked = true;
     }
     fileTiles_[entry.uri] = &tile;
     context_.images.file(icons_[entry.uri], entry.icons, appearance().metrics.iconApplication,
@@ -269,6 +318,18 @@ void Home::rebuild() {
                              found->second->setIcon(std::move(image));
                            }
                          });
+  }
+  if (linked) {
+    context_.images.packaged(linkSlot_, "emblem/symlink", kEmblem, appearance().dark,
+                             [this](sk_sp<SkImage> image) {
+                               link_ = std::move(image);
+                               for (const services::FileEntry& entry : fileEntries_) {
+                                 const auto found = fileTiles_.find(entry.uri);
+                                 if (entry.link && found != fileTiles_.end()) {
+                                   found->second->setEmblem(link_);
+                                 }
+                               }
+                             });
   }
   markFiles();
   showSelection();
@@ -284,7 +345,28 @@ const services::FileEntry* Home::file(const std::string& uri) const {
   return found == fileEntries_.end() ? nullptr : &*found;
 }
 
+std::vector<services::FileEntry> Home::selectedEntries() const {
+  std::vector<services::FileEntry> entries;
+  for (const services::FileEntry& entry : fileEntries_) {
+    if (chosen_.contains(entry.uri)) {
+      entries.push_back(entry);
+    }
+  }
+  return entries;
+}
+
 std::vector<std::string> Home::selected() const { return {chosen_.begin(), chosen_.end()}; }
+
+services::ActionContext Home::actionContext(std::vector<services::FileEntry> items) const {
+  const bool writable = folder_ && folder_->contents() && folder_->contents()->canWrite;
+  const bool clipboard =
+      files_.clipboard && files_.clipboard() && !files_.clipboard()->uris.empty();
+  return {.location = services::Location::Home,
+          .items = std::move(items),
+          .writable = writable,
+          .clipboard = clipboard,
+          .listed = !fileEntries_.empty()};
+}
 
 void Home::markFiles() {
   const std::optional<foundation::FileSelection>* clipboard =
@@ -302,6 +384,12 @@ void Home::showSelection() {
   bar_->setVisible(selecting_);
   dots_->setVisible(!selecting_);
   count_->setText(std::to_string(chosen_.size()) + " selected");
+  const services::ActionContext chosen = actionContext(selectedEntries());
+  cut_->setVisible(services::applies(services::FileAction::Cut, chosen));
+  copy_->setVisible(services::applies(services::FileAction::Copy, chosen));
+  const bool trashable = services::applies(services::FileAction::Trash, chosen);
+  remove_->setTitle(trashable ? "Trash" : "Delete");
+  remove_->setVisible(trashable || services::applies(services::FileAction::Delete, chosen));
 }
 
 void Home::clipboardChanged() { markFiles(); }
@@ -316,6 +404,14 @@ bool Home::back() {
   showSelection();
   requestLayout();
   return true;
+}
+
+void Home::beginSelection(std::set<std::string> files) {
+  selecting_ = true;
+  chosen_ = std::move(files);
+  markFiles();
+  showSelection();
+  requestLayout();
 }
 
 void Home::tapFile(const std::string& uri) {
@@ -336,198 +432,189 @@ void Home::tapFile(const std::string& uri) {
   }
 }
 
-void Home::fileMenu(const std::string& uri) {
-  const services::FileEntry* entry = file(uri);
-  if (!entry || !files_.commands) {
-    return;
-  }
-  if (selecting_) {
+void Home::holdFile(const std::string& uri, SkPoint point) {
+  if (!selecting_) {
+    fileMenu(uri, point);
+  } else if (chosen_.contains(uri)) {
+    selectionMenu(uri, point);
+  } else {
+    // Marked first, so that a menu never acts on more than it shows.
     tapFile(uri);
-    return;
   }
-  enum class Choice { Open, OpenWith, Select, Cut, Copy, Rename, Duplicate, Trash, Show };
-  std::vector<std::pair<std::string, Choice>> choices = {{"Open", Choice::Open}};
-  if (!entry->folder) {
-    choices.emplace_back("Open with", Choice::OpenWith);
-  }
-  choices.emplace_back("Select", Choice::Select);
-  choices.emplace_back("Cut", Choice::Cut);
-  choices.emplace_back("Copy", Choice::Copy);
-  if (entry->canRename) {
-    choices.emplace_back("Rename", Choice::Rename);
-  }
-  choices.emplace_back("Duplicate", Choice::Duplicate);
-  choices.emplace_back("Move to Trash", Choice::Trash);
-  choices.emplace_back("Show in Files", Choice::Show);
-  std::vector<std::string> labels;
-  for (const auto& [label, choice] : choices) {
-    labels.push_back(label);
-  }
-  context_.dialogs.show(
-      {.title = entry->name,
-       .choices = labels,
-       .accept = {},
-       .accepted =
-           [this, choices, entry = *entry](const std::vector<std::string>& values) {
-             const std::size_t index = std::stoul(values.at(0));
-             if (index >= choices.size()) {
-               return;
-             }
-             switch (choices[index].second) {
-               case Choice::Open:
-                 files_.commands->open(entry);
-                 break;
-               case Choice::OpenWith:
-                 files_.commands->openWith(entry);
-                 break;
-               case Choice::Select:
-                 selecting_ = true;
-                 chosen_ = {entry.uri};
-                 markFiles();
-                 showSelection();
-                 requestLayout();
-                 break;
-               case Choice::Cut:
-                 files_.setClipboard({.cut = true, .uris = {entry.uri}});
-                 break;
-               case Choice::Copy:
-                 files_.setClipboard({.cut = false, .uris = {entry.uri}});
-                 break;
-               case Choice::Rename:
-                 files_.commands->rename(entry);
-                 break;
-               case Choice::Duplicate:
-                 files_.commands->duplicate({entry.uri});
-                 break;
-               case Choice::Trash:
-                 files_.commands->trash({entry.uri});
-                 break;
-               case Choice::Show:
-                 if (folder_) {
-                   files_.commands->open({.uri = folder_->uri(),
-                                          .name = {},
-                                          .mime = {},
-                                          .icons = {},
-                                          .folder = true});
-                 }
-                 break;
-             }
-           },
-       .owner = std::weak_ptr<const void>(alive_),
-       .dismissible = true});
 }
 
-void Home::emptyMenu() {
+std::function<std::optional<SkRect>()> Home::fileAnchor(const std::string& uri) const {
+  return [this, uri]() -> std::optional<SkRect> {
+    const auto found = fileTiles_.find(uri);
+    return found == fileTiles_.end() ? std::nullopt
+                                     : std::optional(found->second->boundsInSurface());
+  };
+}
+
+void Home::show(std::vector<toolkit::MenuItem> items, std::function<std::optional<SkRect>()> anchor,
+                SkPoint point, const std::string& key) {
+  context_.menus.show({.items = std::move(items),
+                       .placement = toolkit::MenuPlacement::Context,
+                       .anchor = std::move(anchor),
+                       .point = point,
+                       .owner = std::weak_ptr<const void>(alive_),
+                       .key = key});
+}
+
+void Home::trash(const std::vector<services::FileEntry>& entries, bool permanently) {
+  std::vector<std::string> uris;
+  for (const services::FileEntry& entry : entries) {
+    uris.push_back(entry.uri);
+  }
+  if (uris.empty() || !files_.commands) {
+    return;
+  }
+  if (permanently) {
+    files_.commands->remove(uris, describeSelection(entries));
+  } else {
+    files_.commands->trash(uris);
+  }
+}
+
+void Home::fileMenu(const std::string& uri, SkPoint point) {
+  const services::FileEntry* found = file(uri);
+  if (!found || !files_.commands) {
+    return;
+  }
+  const services::FileEntry entry = *found;
+  using Action = services::FileAction;
+  FileMenu menu(actionContext({entry}));
+  menu.add(Action::Open, [this, entry] { files_.commands->open(entry); });
+  menu.add(Action::OpenWith, files_.commands->openWithItems(entry));
+  menu.separator();
+  menu.add(Action::Select, [this, uri] { beginSelection({uri}); });
+  menu.add(Action::Cut, [this, uri] { files_.setClipboard({.cut = true, .uris = {uri}}); });
+  menu.add(Action::Copy, [this, uri] { files_.setClipboard({.cut = false, .uris = {uri}}); });
+  menu.add(Action::Paste, [this, uri] {
+    if (const auto& clipboard = files_.clipboard()) {
+      files_.commands->paste(*clipboard, uri);
+    }
+  });
+  menu.add(Action::Duplicate, [this, uri] { files_.commands->duplicate({uri}); });
+  menu.add(Action::Rename, [this, entry] { files_.commands->rename(entry); });
+  menu.separator();
+  menu.add(Action::Trash, [this, entry] { trash({entry}, false); });
+  menu.add(Action::Delete, [this, entry] { trash({entry}, true); });
+  menu.separator();
+  menu.add(Action::Properties, [this, uri] { files_.show("properties:" + uri); });
+  menu.item({.label = "Show in Files", .icon = "action/reveal-in-folder", .activate = [this] {
+               files_.show(folder_->uri());
+             }});
+  show(menu.take(), fileAnchor(uri), point, "file " + uri);
+}
+
+void Home::selectionMenu(const std::string& at, SkPoint point) {
+  const std::vector<services::FileEntry> chosen = selectedEntries();
+  if (chosen.empty() || !files_.commands) {
+    return;
+  }
+  using Action = services::FileAction;
+  const std::vector<std::string> uris = selected();
+  const services::FileEntry first = chosen.front();
+  FileMenu menu(actionContext(chosen));
+  menu.add(Action::Cut, [this, uris] {
+    back();
+    files_.setClipboard({.cut = true, .uris = uris});
+  });
+  menu.add(Action::Copy, [this, uris] {
+    back();
+    files_.setClipboard({.cut = false, .uris = uris});
+  });
+  menu.add(Action::Duplicate, [this, uris] {
+    back();
+    files_.commands->duplicate(uris);
+  });
+  menu.add(Action::Rename, [this, first] {
+    back();
+    files_.commands->rename(first);
+  });
+  menu.separator();
+  menu.add(Action::Trash, [this, chosen] {
+    back();
+    trash(chosen, false);
+  });
+  menu.add(Action::Delete, [this, chosen] {
+    back();
+    trash(chosen, true);
+  });
+  menu.separator();
+  menu.add(Action::Properties, [this, uri = first.uri] {
+    back();
+    files_.show("properties:" + uri);
+  });
+  show(menu.take(), fileAnchor(at), point, "selection");
+}
+
+void Home::emptyMenu(SkPoint point) {
   if (!folder_ || !files_.commands) {
     return;
   }
-  enum class Choice { Paste, Folder, File, Show };
-  std::vector<std::pair<std::string, Choice>> choices;
-  if (files_.clipboard && files_.clipboard()) {
-    choices.emplace_back("Paste", Choice::Paste);
-  }
-  choices.emplace_back("New folder", Choice::Folder);
-  choices.emplace_back("New file", Choice::File);
-  choices.emplace_back("Open in Files", Choice::Show);
-  std::vector<std::string> labels;
-  for (const auto& [label, choice] : choices) {
-    labels.push_back(label);
-  }
-  context_.dialogs.show(
-      {.title = "Home screen",
-       .choices = labels,
-       .accept = {},
-       .accepted =
-           [this, choices](const std::vector<std::string>& values) {
-             const std::size_t index = std::stoul(values.at(0));
-             if (index >= choices.size()) {
-               return;
-             }
-             const std::string folder = folder_->uri();
-             switch (choices[index].second) {
-               case Choice::Paste:
-                 if (const auto& clipboard = files_.clipboard()) {
-                   files_.commands->paste(*clipboard, folder);
-                 }
-                 break;
-               case Choice::Folder:
-                 files_.commands->create(folder, true);
-                 break;
-               case Choice::File:
-                 files_.commands->create(folder, false);
-                 break;
-               case Choice::Show:
-                 files_.commands->open(
-                     {.uri = folder, .name = {}, .mime = {}, .icons = {}, .folder = true});
-                 break;
-             }
-           },
-       .owner = std::weak_ptr<const void>(alive_),
-       .dismissible = true});
-}
-
-bool Home::onTile(SkPoint local) const {
-  const SkPoint at = local + originInSurface();
-  const auto contains = [&at](const toolkit::View& view) {
-    const SkPoint origin = view.originInSurface();
-    return SkRect::MakeXYWH(origin.x(), origin.y(), view.size().width(), view.size().height())
-        .contains(at.x(), at.y());
-  };
-  return std::any_of(tiles_.begin(), tiles_.end(),
-                     [&contains](const auto& each) { return contains(*each.second); }) ||
-         std::any_of(fileTiles_.begin(), fileTiles_.end(),
-                     [&contains](const auto& each) { return contains(*each.second); }) ||
-         (bar_->visible() && contains(*bar_));
-}
-
-void Home::track(const toolkit::TouchEvent& event) {
-  using Phase = toolkit::TouchPhase;
-  if (event.phase == Phase::Down) {
-    if (!press_ && folder_ && !onTile(event.position)) {
-      press_ = event.id;
-      pressAt_ = event.position;
-      pressTimer_ = after(kLongPress, [this] {
-        pressTimer_.reset();
-        press_.reset();
-        // The release that follows is neither a tap nor a swipe.
-        if (toolkit::ViewHost* target = host()) {
-          target->cancelTouches(*this);
-        }
-        emptyMenu();
-      });
+  using Action = services::FileAction;
+  FileMenu menu(actionContext({}));
+  const std::string folder = folder_->uri();
+  menu.add(Action::Paste, [this, folder] {
+    if (const auto& clipboard = files_.clipboard()) {
+      files_.commands->paste(*clipboard, folder);
     }
-    return;
-  }
-  if (press_ != event.id) {
-    return;
-  }
-  const SkPoint moved = event.position - pressAt_;
-  if (event.phase != Phase::Motion || std::hypot(moved.x(), moved.y()) > kSlop) {
-    press_.reset();
-    pressTimer_.reset();
-  }
+  });
+  menu.add(Action::NewFolder, [this, folder] { files_.commands->create(folder, true); });
+  menu.add(Action::NewFile, [this, folder] { files_.commands->create(folder, false); });
+  menu.separator();
+  menu.add(Action::SelectAll, [this] {
+    std::set<std::string> all;
+    for (const services::FileEntry& entry : fileEntries_) {
+      all.insert(entry.uri);
+    }
+    beginSelection(std::move(all));
+  });
+  menu.separator();
+  menu.item({.label = "Open in Files",
+             .icon = "action/reveal-in-folder",
+             .activate = [this, folder] { files_.show(folder); }});
+  const SkRect at = boundsInSurface();
+  show(menu.take(), [at] { return std::optional(at); }, point, "home");
 }
 
-bool Home::intercept(const toolkit::TouchEvent& event) {
-  track(event);
-  return false;
+// Trash is a launcher with something of its own to offer.
+void Home::trashMenu(const std::string& id, SkPoint point) {
+  using Action = services::FileAction;
+  FileMenu menu({.location = services::Location::Trash, .trashEmpty = !trashFull()});
+  menu.item(actionItem(Action::Open, [this, id] {
+    const auto open = open_;
+    open(id);
+  }));
+  menu.add(Action::EmptyTrash, [this] {
+    if (files_.commands) {
+      files_.commands->emptyTrash();
+    }
+  });
+  show(
+      menu.take(),
+      [this, id]() -> std::optional<SkRect> {
+        const auto found = tiles_.find(id);
+        return found == tiles_.end() ? std::nullopt
+                                     : std::optional(found->second->boundsInSurface());
+      },
+      point, "trash");
 }
 
-toolkit::EventResult Home::handle(const toolkit::TouchEvent& event) {
-  // Only touches that no child takes: empty space.
+bool Home::emptyAt(SkPoint surface) const {
   if (!folder_) {
-    return toolkit::EventResult::Ignored;
-  }
-  track(event);
-  return toolkit::EventResult::Handled;
-}
-
-bool Home::contextRequested(SkPoint point) {
-  if (!folder_ || onTile(point)) {
     return false;
   }
-  emptyMenu();
-  return true;
+  const auto contains = [surface](const toolkit::View& view) {
+    return view.boundsInSurface().contains(surface.x(), surface.y());
+  };
+  return std::none_of(tiles_.begin(), tiles_.end(),
+                      [&contains](const auto& each) { return contains(*each.second); }) &&
+         std::none_of(fileTiles_.begin(), fileTiles_.end(),
+                      [&contains](const auto& each) { return contains(*each.second); }) &&
+         !(bar_->visible() && contains(*bar_));
 }
 
 }  // namespace veyrune::interface

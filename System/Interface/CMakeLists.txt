@@ -13,6 +13,7 @@ add_library(veyrune_system_components STATIC
   Components/Notifications/NotificationList.cpp
   Components/Notifications/TransferCard.cpp
   Components/Transfers/ConflictWatch.cpp
+  Components/Transfers/FileActions.cpp
   Components/Transfers/FileCommands.cpp
   Components/Transfers/OperationRow.cpp)
 add_library(Veyrune::SystemComponents ALIAS veyrune_system_components)

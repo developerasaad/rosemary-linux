@@ -45,7 +45,9 @@ std::string transfersNote(const std::vector<services::OperationInfo>& operations
 
 }  // namespace
 
-PlacesScreen::PlacesScreen(FilesApp& app) : app_(app) {
+PlacesScreen::PlacesScreen(FilesApp& app)
+    : app_(app), trash_(app.environment().loop, services::Folder::Kind::Trash) {
+  trashChanged_ = trash_.changed().connect([this] { refresh(); });
   column_ = &emplace<toolkit::Linear>(toolkit::Axis::Vertical);
   header_ = &column_->emplace<toolkit::Linear>(toolkit::Axis::Horizontal, 8.0F,
                                                toolkit::Insets::symmetric(20, 6));
@@ -135,7 +137,10 @@ void PlacesScreen::refresh() {
   if (!picking) {
     auto& used = content.emplace<toolkit::GroupedList>(true);
     row(used, "Recent", {}, "folder-recent").setOnClick([this] { app_.showRecent(); });
-    row(used, "Trash", {}, "user-trash").setOnClick([this] { app_.showTrash(); });
+    const bool full = trash_.contents() && !trash_.contents()->entries.empty();
+    row(used, "Trash", {}, full ? "user-trash-full" : "user-trash").setOnClick([this] {
+      app_.showTrash();
+    });
     if (!transfers_.empty()) {
       row(used, "Transfers", transfers_, "folder-downloads").setOnClick([this] {
         app_.showTransfers();

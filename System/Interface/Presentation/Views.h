@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "Interface/Components/Dialog.h"
 #include "Interface/Components/Keyboard.h"
 #include "Interface/Components/Label.h"
+#include "Interface/Components/Overlays.h"
 #include "Interface/Components/Panel.h"
 #include "Interface/Components/Shade.h"
 #include "Interface/Screens/LockScreen/LockScreen.h"
@@ -78,10 +78,14 @@ class OverlayRoot final : public toolkit::View {
   Shade* shade() { return shade_; }
   toolkit::Transient& volume() { return *volume_; }
   toolkit::Transient& banner() { return *banner_; }
-  toolkit::Dialogs& dialogs() { return *dialogs_; }
+  toolkit::Dialogs& dialogs() { return overlays_->dialogs(0); }
   // The power menu and what it asks, above the other dialogs, so that neither
   // ends the other.
-  toolkit::Dialogs& power() { return *power_; }
+  toolkit::Dialogs& power() { return overlays_->dialogs(1); }
+  // Above all of them.
+  toolkit::Menus& menus() { return overlays_->menus(); }
+  // Closes the menu or dialog in front; false when none is open.
+  bool closeFront() { return overlays_->back(); }
 
   // Shows a short message near the bottom; empty to remove it.
   void setMessage(const std::string& message);
@@ -104,7 +108,9 @@ class OverlayRoot final : public toolkit::View {
   std::optional<std::vector<SkIRect>> inputArea() const;
 
   void setBannerHeight(float height);
-  // Room that the navigation area and the on-screen keyboard take at the bottom.
+  // Room that the status bar takes at the top, and the navigation area and the
+  // on-screen keyboard at the bottom.
+  void setTopInset(float inset);
   void setBottomInset(float inset);
   void setOnArranged(std::function<void()> callback) { arranged_ = std::move(callback); }
   bool handleKey(const toolkit::KeyEvent& event) override;
@@ -119,15 +125,16 @@ class OverlayRoot final : public toolkit::View {
 
   toolkit::View* shadeSlot_ = nullptr;
   Shade* shade_ = nullptr;
+  class OutsideTap;
   toolkit::Transient* volume_ = nullptr;
   toolkit::Transient* banner_ = nullptr;
-  toolkit::Dialogs* dialogs_ = nullptr;
-  toolkit::Dialogs* power_ = nullptr;
+  toolkit::Overlays* overlays_ = nullptr;
   toolkit::Transient* message_ = nullptr;
   toolkit::Label* messageText_ = nullptr;
   bool blursSurface_ = false;
   std::function<void(float)> backdropDrawn_;
   float bannerHeight_ = 112;
+  float topInset_ = 0;
   float bottomInset_ = 0;
   std::function<void()> arranged_;
   std::function<void()> escape_;

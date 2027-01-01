@@ -5,7 +5,6 @@
 // system through the same services as the system's interface.
 #include <glib.h>
 
-#include <chrono>
 #include <memory>
 #include <string>
 #include <utility>
@@ -20,23 +19,22 @@
 namespace {
 
 using namespace veyrune;
-// A new theme shows by then, whether or not all of its images are decoded.
-constexpr std::chrono::milliseconds kThemeDeadline{200};
-
 int run(const std::string& screen) {
   interface::Settings* settings = nullptr;
-  toolkit::Window* shownWindow = nullptr;
+  apps::WindowPresenter* presenter = nullptr;
   apps::Instance instance(
       "org.veyrune.Settings",
-      [&settings](const std::string& name) {
-        if (settings && !name.empty()) {
-          settings->open(name);
+      [&settings, &presenter](const std::string& name, const std::string& token) {
+        // Requests are taken in only once the window is there.
+        if (!settings || !presenter) {
+          return;
         }
-      },
-      [&shownWindow](const std::string& token) {
-        if (shownWindow) {
-          shownWindow->activate(token);
-        }
+        presenter->present(
+            [&settings, name](const std::function<void()>& done) {
+              settings->open(name);
+              done();
+            },
+            token);
       });
   const auto forwarded = instance.forward(screen);
   if (!forwarded) {
@@ -73,6 +71,7 @@ int run(const std::string& screen) {
 
   auto root = std::make_unique<apps::Root>(loop);
   apps::Root* view = root.get();
+  view->menus().setImages(images);
   interface::Context context{
       .loop = loop,
       .applications = applications,
@@ -88,6 +87,7 @@ int run(const std::string& screen) {
       .theme = theme,
       .password = password,
       .dialogs = view->dialogs(),
+      .menus = view->menus(),
       .images = images,
       .message = [view](const std::string& message) { view->showMessage(message); }};
   settings = &view->setContent(std::make_unique<interface::Settings>(context));
@@ -99,31 +99,15 @@ int run(const std::string& screen) {
     return 1;
   }
   toolkit::Window& shown = *window.value();
-  shownWindow = &shown;
   shown.setOnClose([&loop] { loop.quit(); });
   shown.setOnInsets([view](const toolkit::Insets& insets) { view->setInsets(insets); });
-  // Icons are loaded for the scale and the appearance they are shown with.
-  shown.setOnScale([&images, &settings](float scale) {
-    images.setScale(scale);
-    settings->refresh();
-  });
-  // Shown in one go once its icons are there, or by a deadline.
-  foundation::Source themeTimer;
-  const auto showTheme = [&shown, &themeTimer] {
-    themeTimer.reset();
-    shown.hold(false);
-  };
-  const services::Subscription themed =
-      theme.changed().connect([&shown, &theme, &images, &loop, &themeTimer, showTheme] {
-        shown.hold(true);
-        shown.scene().setAppearance(apps::appearanceFor(theme.dark()));
-        shown.scene().layout();
-        themeTimer = loop.after(kThemeDeadline, showTheme);
-        images.whenSettled(showTheme);
-      });
+  apps::WindowPresenter front(loop, shown, images, theme);
+  presenter = &front;
+
   settings->open(screen);
   loop.run();
-  shownWindow = nullptr;
+  settings = nullptr;
+  presenter = nullptr;
   return 0;
 }
 

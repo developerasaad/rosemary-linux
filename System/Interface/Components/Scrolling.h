@@ -98,8 +98,6 @@ class Carousel : public DragView {
   int screenCount() const { return static_cast<int>(children().size()); }
   int screen() const { return screen_; }
   void setScreen(int screen, bool animated);
-  // Called once a finger has taken hold of the screens.
-  void setOnDragStart(std::function<void()> callback) { dragStart_ = std::move(callback); }
   // Called when a swipe or setScreen changes the screen.
   void setOnScreenChanged(std::function<void(int)> callback) { changed_ = std::move(callback); }
 
@@ -117,7 +115,6 @@ class Carousel : public DragView {
   void choose(int screen);
 
   std::function<void(int)> changed_;
-  std::function<void()> dragStart_;
   int screen_ = 0;
   int startScreen_ = 0;
   float start_ = 0;

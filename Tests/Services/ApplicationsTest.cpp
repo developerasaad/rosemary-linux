@@ -76,13 +76,31 @@ TEST(Applications, ShowsWhatTheDesktopEntryRulesAllow) {
   ASSERT_TRUE(waitFor([&] { return applications.entries().has_value(); }));
   EXPECT_EQ(names(applications), (Names{"Alfa", "Bravo"}));
   const ApplicationEntry& first = applications.entries()->front();
-  EXPECT_EQ(first, (ApplicationEntry{"a.desktop", "Alfa", "a-icon", "A"}));
+  EXPECT_EQ(first, (ApplicationEntry{"a.desktop", "Alfa", "a-icon", "A", false, {}, {}}));
 
   // Installed and removed while running.
   files.add("c.desktop", "Name=Charlie\nExec=/bin/true\n");
   EXPECT_TRUE(waitFor([&] { return names(applications) == Names{"Alfa", "Bravo", "Charlie"}; }));
   files.remove("b.desktop");
   EXPECT_TRUE(waitFor([&] { return names(applications) == Names{"Alfa", "Charlie"}; }));
+}
+
+TEST(Applications, ReadsWhatAnEntryShowsInAnotherApplication) {
+  usePrivateBus();
+  DesktopFiles files;
+  files.add("org.example.Files.desktop", "Name=Files\nExec=/bin/true\nX-Veyrune-Present=true\n");
+  files.add("org.example.Trash.desktop",
+            "Name=Trash\nExec=/bin/true\nX-Veyrune-Application=org.example.Files.desktop\n"
+            "X-Veyrune-Destination=trash:\n");
+  Applications applications;
+  ASSERT_TRUE(waitFor([&] { return applications.entries().has_value(); }));
+  ASSERT_EQ(names(applications), (Names{"Files", "Trash"}));
+  const auto& entries = *applications.entries();
+  EXPECT_TRUE(entries[0].presents);
+  EXPECT_TRUE(entries[0].application.empty());
+  EXPECT_FALSE(entries[1].presents);
+  EXPECT_EQ(entries[1].application, "org.example.Files.desktop");
+  EXPECT_EQ(entries[1].destination, "trash:");
 }
 
 TEST(Applications, LaunchesInAScopeAndNamesWhatFailed) {

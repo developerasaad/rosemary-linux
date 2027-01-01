@@ -28,6 +28,7 @@ add_library(veyrune_services STATIC
   Notifications/Notifications.cpp
   Power/Login.cpp
   Power/Power.cpp
+  Storage/Actions.cpp
   Storage/CopyFile.cpp
   Storage/Entry.cpp
   Storage/FileOperations.cpp

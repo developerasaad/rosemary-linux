@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // What the root hands to every screen: the system services, which are the one
-// source of truth, the shared dialogs and the icons.
+// source of truth, the shared dialogs and menus, and the icons.
 #pragma once
 
 #include <cstdint>
@@ -11,6 +11,7 @@
 
 #include "Foundation/MainLoop.h"
 #include "Interface/Components/Dialog.h"
+#include "Interface/Components/Menu.h"
 #include "Interface/Toolkit/Icons/Images.h"
 #include "Services/Applications/Applications.h"
 #include "Services/Audio/Audio.h"
@@ -43,6 +44,7 @@ struct Context {
   services::SystemTheme& theme;
   auth::PasswordChange& password;
   toolkit::Dialogs& dialogs;
+  toolkit::Menus& menus;
   Images& images;
   // Shows a short message over whatever is in front.
   std::function<void(std::string)> message;

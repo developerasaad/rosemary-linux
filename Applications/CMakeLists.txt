@@ -11,7 +11,7 @@ target_compile_features(veyrune_application PUBLIC cxx_std_20)
 target_include_directories(veyrune_application PUBLIC
   "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/System")
 target_link_libraries(veyrune_application
-  PUBLIC Veyrune::Window Veyrune::Components
+  PUBLIC Veyrune::Window Veyrune::Components Veyrune::Services
   PRIVATE veyrune_warnings)
 
 add_executable(veyrune-settings
@@ -33,7 +33,6 @@ target_link_libraries(veyrune-terminal
 add_executable(veyrune-files
   Files/Components/FileList.cpp
   Files/Components/Thumbnails.cpp
-  Files/Components/ToolButton.cpp
   Files/Files.cpp
   Files/Main.cpp
   Files/Screens/FolderScreen.cpp

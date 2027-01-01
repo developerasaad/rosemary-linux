@@ -12,7 +12,7 @@
 #include "Interface/Components/ListRow.h"
 #include "Interface/Components/Notifications/TransferCard.h"
 #include "Interface/Components/Panel.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
+#include "Interface/Components/SymbolButton.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Typography/Text.h"
 
@@ -102,7 +102,8 @@ void NotificationList::rebuild(const std::vector<services::Notification>& rest, 
           }
         });
     if (!notification.ongoing) {
-      auto& dismiss = line.emplace<toolkit::GlyphButton>(toolkit::Glyph::Close, "Dismiss");
+      auto& dismiss =
+          line.emplace<toolkit::SymbolButton>(context_.images, "action/close", "Dismiss");
       dismiss.setAlign(toolkit::Align::Center, toolkit::Align::Center);
       dismiss.setOnClick([this, id = notification.id] { context_.notifications.dismiss(id); });
     }

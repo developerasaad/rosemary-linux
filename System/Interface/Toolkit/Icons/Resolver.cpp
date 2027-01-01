@@ -104,10 +104,12 @@ foundation::Result<Resolver> Resolver::open(IconPaths paths) {
   }
   Resolver resolver(std::move(paths), std::move(vetrio).value());
   for (const bool dark : {false, true}) {
-    std::vector<Candidate> generic;
-    resolver.appendGeneric(generic, dark, ApplicationIcon{}.size, kMaxPixels);
-    if (generic.empty()) {
-      return foundation::Error{"icons", "the Vetrio package has no generic icon"};
+    for (const char* const name : {Vetrio::kGenericName, Vetrio::kGenericFileName}) {
+      std::vector<Candidate> generic;
+      resolver.appendGeneric(generic, name, dark, ApplicationIcon{}.size, kMaxPixels);
+      if (generic.empty()) {
+        return foundation::Error{"icons", "the Vetrio package has no generic icon"};
+      }
     }
   }
   return resolver;
@@ -175,9 +177,9 @@ void Resolver::append(std::vector<Candidate>& candidates, const VetrioIcon& icon
   }
 }
 
-void Resolver::appendGeneric(std::vector<Candidate>& candidates, bool dark, float size,
-                             int pixels) const {
-  if (const std::optional<VetrioIcon> generic = vetrio_.lookup(Vetrio::kGenericName)) {
+void Resolver::appendGeneric(std::vector<Candidate>& candidates, const char* name, bool dark,
+                             float size, int pixels) const {
+  if (const std::optional<VetrioIcon> generic = vetrio_.lookup(name)) {
     append(candidates, *generic, Origin::Generic, dark, size, pixels);
   }
 }
@@ -185,28 +187,26 @@ void Resolver::appendGeneric(std::vector<Candidate>& candidates, bool dark, floa
 std::vector<Candidate> Resolver::resolve(const ApplicationIcon& icon) const {
   const int pixels = pixelsFor(icon.size, icon.scale);
   std::vector<Candidate> candidates;
-  if (std::optional<std::filesystem::path> own = ownIcon(icon.name, pixels)) {
-    candidates.push_back({std::move(*own), Origin::Application, false});
-  }
   if (const std::optional<VetrioIcon> mapped = vetrio_.lookup(withoutExtension(icon.name))) {
     append(candidates, *mapped, Origin::Vetrio, icon.dark, icon.size, pixels);
   }
-  appendGeneric(candidates, icon.dark, icon.size, pixels);
+  if (std::optional<std::filesystem::path> own = ownIcon(icon.name, pixels)) {
+    candidates.push_back({std::move(*own), Origin::Application, false});
+  }
+  appendGeneric(candidates, Vetrio::kGenericName, icon.dark, icon.size, pixels);
   return candidates;
 }
 
 std::vector<Candidate> Resolver::resolve(const FileIcon& icon) const {
   const int pixels = pixelsFor(icon.size, icon.scale);
   std::vector<Candidate> candidates;
-  std::vector<std::string> names = icon.names;
-  names.emplace_back("application-x-generic");
-  for (const std::string& name : names) {
+  for (const std::string& name : icon.names) {
     if (const std::optional<VetrioIcon> mapped = vetrio_.lookup(name)) {
       append(candidates, *mapped, Origin::Vetrio, icon.dark, icon.size, pixels);
       break;
     }
   }
-  appendGeneric(candidates, icon.dark, icon.size, pixels);
+  appendGeneric(candidates, Vetrio::kGenericFileName, icon.dark, icon.size, pixels);
   return candidates;
 }
 
@@ -214,7 +214,7 @@ std::vector<Candidate> Resolver::resolve(const PackagedIcon& icon) const {
   const int pixels = pixelsFor(icon.size, icon.scale);
   std::vector<Candidate> candidates;
   append(candidates, {icon.id, ""}, Origin::Vetrio, icon.dark, icon.size, pixels);
-  appendGeneric(candidates, icon.dark, icon.size, pixels);
+  appendGeneric(candidates, Vetrio::kGenericName, icon.dark, icon.size, pixels);
   return candidates;
 }
 
@@ -226,7 +226,7 @@ std::vector<Candidate> Resolver::resolve(const SymbolIcon& icon) const {
   if (candidates.empty() && !icon.state.empty()) {
     append(candidates, {icon.id, ""}, Origin::Vetrio, false, icon.size, pixels);
   }
-  appendGeneric(candidates, false, icon.size, pixels);
+  appendGeneric(candidates, Vetrio::kGenericName, false, icon.size, pixels);
   return candidates;
 }
 

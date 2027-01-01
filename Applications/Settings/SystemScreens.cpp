@@ -39,28 +39,31 @@ class SecurityScreen final : public SettingsScreen {
     ask({.title = "Change password",
          .fields = {{"Current password", true}, {"New password", true}, {"Repeat new", true}},
          .accept = "Change",
-         .accepted = [context = &context_](const std::vector<std::string>& values) {
-           if (const std::string why = setup::checkPassword(values[1]); !why.empty()) {
-             context->message(why);
-             return;
-           }
-           if (values[1] != values[2]) {
-             context->message("The new passwords differ");
-             return;
-           }
-           auth::Secret current;
-           auth::Secret next;
-           if (!current.append(values[0]) || !next.append(values[1])) {
-             context->message("The password is too long");
-             return;
-           }
-           context->password.change(
-               std::move(current), std::move(next),
-               [context](const foundation::Result<void>& result) {
-                 context->message(result ? std::string("Password changed")
-                                         : "Not changed: " + result.error().message);
-               });
-         }});
+         .accepted =
+             [context = &context_](const std::vector<std::string>& values) {
+               if (const std::string why = setup::checkPassword(values[1]); !why.empty()) {
+                 context->message(why);
+                 return;
+               }
+               if (values[1] != values[2]) {
+                 context->message("The new passwords differ");
+                 return;
+               }
+               auth::Secret current;
+               auth::Secret next;
+               if (!current.append(values[0]) || !next.append(values[1])) {
+                 context->message("The password is too long");
+                 return;
+               }
+               context->password.change(
+                   std::move(current), std::move(next),
+                   [context](const foundation::Result<void>& result) {
+                     context->message(result ? std::string("Password changed")
+                                             : "Not changed: " + result.error().message);
+                   });
+             },
+         // What was typed is not thrown away by a stray tap.
+         .dismissible = false});
   }
 };
 

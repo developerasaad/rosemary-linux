@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,6 +46,8 @@ class SettingsScreen : public toolkit::Panel {
   // Makes the list again from populate(). Rows that stay keep their view, so
   // that only what changed is drawn.
   void repopulate();
+  // Where the row of this title is, in surface coordinates.
+  std::optional<SkRect> rowRect(const std::string& title) const;
 
   // Rows of the current group, identified by their title.
   toolkit::ListRow& row(const std::string& title, const std::string& value = {});
@@ -93,9 +96,10 @@ class SettingsScreen : public toolkit::Panel {
   // Shows a dialog whose callbacks act on this screen; they are dropped once the
   // screen has gone.
   void ask(toolkit::DialogRequest request);
-  // A dialog that chooses one of the options.
-  void choose(const std::string& title, std::vector<std::string> options, std::size_t selected,
-              std::function<void(std::size_t)> chosen);
+  // A dropdown of the options below the row of this title, the selected one
+  // ticked.
+  void dropdown(const std::string& row, const std::vector<std::string>& options,
+                std::size_t selected, const std::function<void(std::size_t)>& chosen);
 
   Settings& settings_;
   Context& context_;
@@ -139,8 +143,9 @@ class Settings final : public toolkit::View {
 
   explicit Settings(Context& context);
 
-  // Shows a screen by name, such as "wifi", above what is shown; an empty name
-  // keeps what is shown, the root screen at first.
+  // Shows what a start or a later request asked for, by name, such as "wifi",
+  // at once, with Back leading to the root screen; an empty or unknown name keeps
+  // what is shown, the root screen at first.
   void open(const std::string& name);
   // name is that of an area which open() knows, so that it is not stacked twice.
   void push(Factory factory, std::string name = {});
@@ -161,7 +166,7 @@ class Settings final : public toolkit::View {
 
   void descend(std::string name, const Factory& factory, toolkit::Transition transition);
   // Shows the screen below the current one again.
-  void back(std::size_t depth);
+  void back(std::size_t depth, toolkit::Transition transition = toolkit::Transition::Back);
   void keep(std::unique_ptr<toolkit::View> left);
 
   Context& context_;

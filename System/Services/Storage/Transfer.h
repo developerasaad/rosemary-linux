@@ -106,6 +106,11 @@ class Transfer {
   bool replay(const std::vector<Journal::Line>& lines);
   void applyRetry();
   std::string stagingName(std::size_t index, bool root) const;
+  // Where a root is meant to go, before anything is in the way.
+  std::string predictedTarget(const Root& root) const;
+  // Whether there is something else in the way that this operation will ask
+  // about, beyond what is at asked.
+  bool moreForeseen(std::size_t root, const std::string& asked) const;
   std::optional<Stop> plan(TransferControl& control, TransferProgress& progress);
   // Lists what is below a root, once it is needed.
   std::optional<Stop> walk(std::size_t root, TransferControl& control, TransferProgress& progress);
@@ -153,16 +158,23 @@ class Transfer {
   // As addFailed, without recording it again.
   void noteFailed(const std::string& path, const std::string& reason);
   // The answer to a conflict at destination, or nothing, having asked.
-  std::optional<ConflictChoice> answer(const std::string& source, const std::string& destination,
-                                       const TreeEntry& entry);
+  std::optional<ConflictChoice> answer(std::size_t root, const std::string& source,
+                                       const std::string& destination, const TreeEntry& entry);
 
   std::uint64_t id_;
   OperationRequest request_;
   Journal journal_;
   std::vector<Root> roots_;
   std::vector<Item> items_;
-  std::map<std::string, ConflictChoice> decisions_;  // by destination path
+  // A decision for one destination, and what was there when it was asked.
+  struct Decision {
+    ConflictChoice choice = ConflictChoice::Skip;
+    std::uint64_t bytes = 0;
+    std::int64_t modified = 0;
+  };
+  std::map<std::string, Decision> decisions_;  // by destination path
   std::optional<ConflictChoice> all_;
+  bool allForFolders_ = false;  // the kind of conflict that all_ was chosen for
   std::optional<Conflict> conflict_;
   std::map<std::pair<std::uint64_t, std::uint64_t>, std::string> links_;  // copied hard links
   std::vector<std::string> failed_;                                       // URIs

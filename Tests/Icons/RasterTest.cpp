@@ -38,7 +38,8 @@ TEST(Raster, LeavesAnImageWithoutATintAsItIs) {
 }
 
 TEST(Raster, ScalesARasterImageDownOnly) {
-  const auto file = kVetrio / "png/256/application/terminal.png";
+  const TemporaryDirectory data;
+  const auto file = data.writePng("large.png");
   const auto smaller = decodeIcon(file, 165);
   ASSERT_TRUE(smaller) << smaller.error().describe();
   EXPECT_EQ(smaller.value()->dimensions(), SkISize::Make(165, 165));
@@ -51,7 +52,7 @@ TEST(Raster, ScalesARasterImageDownOnly) {
 TEST(Raster, LoadsNothingThatAVectorImageRefersTo) {
   const TemporaryDirectory data;
   data.write("square.svg", kSquare);
-  data.copyPng("picture.png");
+  data.writePng("picture.png");
   const std::string absolute = "file://" + (data.path() / "picture.png").string();
   for (const std::string& reference :
        {absolute, std::string("picture.png"), std::string("square.svg"),

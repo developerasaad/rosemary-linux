@@ -292,8 +292,9 @@ bool Transfer::replay(const std::vector<Journal::Line>& lines) {
         items_[i].state = ItemState::Pending;
         items_[i].partial = 0;
       }
-    } else if (key == "all" && size == 2) {
+    } else if (key == "all" && (size == 2 || size == 3)) {
       all_ = conflictChoice(line[1]);
+      allForFolders_ = size == 3 && line[2] == "folder";
     } else if (key == "retry") {
       applyRetry();
     } else if (key == "cancel") {
@@ -360,11 +361,14 @@ void Transfer::decide(ConflictChoice choice, bool all) {
     return;
   }
   if (const std::optional<std::string> path = pathFromUri(conflict_->destination)) {
-    decisions_[*path] = choice;
+    decisions_[*path] = {.choice = choice,
+                         .bytes = conflict_->destinationBytes,
+                         .modified = conflict_->destinationModified};
   }
   if (all) {
     all_ = choice;
-    journal_.append({"all", toString(choice)});
+    allForFolders_ = conflict_->sourceIsFolder;
+    journal_.append({"all", toString(choice), allForFolders_ ? "folder" : "file"});
   }
   conflict_.reset();
 }
@@ -756,7 +760,68 @@ void Transfer::recordRoot(std::size_t root) {
                    text(recorded.folderDevice)});
 }
 
-std::optional<ConflictChoice> Transfer::answer(const std::string& source,
+std::string Transfer::predictedTarget(const Root& root) const {
+  if (request_.type == OperationType::Restore) {
+    return root.target;
+  }
+  return join(targetFolder(root),
+              request_.type == OperationType::Rename ? request_.name : nameOf(root.source));
+}
+
+bool Transfer::moreForeseen(std::size_t current, const std::string& asked) const {
+  if (request_.type == OperationType::Duplicate) {
+    return false;  // always takes a free name
+  }
+  // What is in the way of below, which neither folder merges into nor is asked.
+  const auto collides = [&asked](const TreeEntry& entry, const std::string& below) {
+    const std::string destination = join(below, entry.relative);
+    struct stat there{};
+    return destination != asked && lstat(destination.c_str(), &there) == 0 &&
+           !(entry.kind == EntryKind::Folder && S_ISDIR(there.st_mode));
+  };
+  for (std::size_t r = current; r < roots_.size(); ++r) {
+    const Root& root = roots_[r];
+    if (root.published || root.broken || root.mode == Mode::Skip) {
+      continue;
+    }
+    const std::string target = root.mode == Mode::Merge ? root.target : predictedTarget(root);
+    struct stat from{};
+    struct stat there{};
+    if (lstat(root.source.c_str(), &from) != 0 || lstat(target.c_str(), &there) != 0 ||
+        (there.st_dev == from.st_dev && there.st_ino == from.st_ino)) {
+      continue;
+    }
+    if (!S_ISDIR(from.st_mode) || !S_ISDIR(there.st_mode)) {
+      if (target != asked) {
+        return true;
+      }
+      continue;
+    }
+    if (r != current && target != asked) {
+      return true;  // the folders themselves are asked about
+    }
+    if (root.walked) {
+      for (std::size_t i = root.first + 1; i < root.first + root.count && i < items_.size(); ++i) {
+        if (items_[i].state == ItemState::Pending && collides(items_[i].entry, target)) {
+          return true;
+        }
+      }
+      continue;
+    }
+    TransferControl none;
+    std::vector<TreeEntry> entries;
+    std::vector<std::string> unreadable;
+    walkTree(root.source, none, entries, unreadable);
+    if (std::any_of(entries.begin(), entries.end(), [&](const TreeEntry& entry) {
+          return !entry.relative.empty() && collides(entry, target);
+        })) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::optional<ConflictChoice> Transfer::answer(std::size_t index, const std::string& source,
                                                const std::string& destination,
                                                const TreeEntry& entry) {
   struct stat existing{};
@@ -771,6 +836,8 @@ std::optional<ConflictChoice> Transfer::answer(const std::string& source,
                     .destinationBytes = static_cast<std::uint64_t>(existing.st_size),
                     .sourceModified = entry.modifiedSeconds,
                     .destinationModified = existing.st_mtim.tv_sec};
+  conflict.replaceable = conflict.sourceIsFolder == conflict.destinationIsFolder &&
+                         !isWithin(source, destination) && !isWithin(destination, source);
   // Two sources of the same name both survive: nothing this operation put there
   // is replaced by what follows. Folders merge, which asks about each file.
   const bool ours = !(conflict.sourceIsFolder && conflict.destinationIsFolder) &&
@@ -785,16 +852,26 @@ std::optional<ConflictChoice> Transfer::answer(const std::string& source,
   if (ours) {
     return ConflictChoice::KeepBoth;
   }
+  // A file replaces only what was there when the user was asked; folders merge,
+  // which asks about each file.
   if (const auto found = decisions_.find(destination); found != decisions_.end()) {
-    const ConflictChoice choice = found->second;
+    const Decision decision = found->second;
     decisions_.erase(found);
-    if (choice != ConflictChoice::Replace || conflict.canReplace()) {
-      return choice;
+    const bool unchanged =
+        conflict.destinationIsFolder || (decision.bytes == conflict.destinationBytes &&
+                                         decision.modified == conflict.destinationModified);
+    if (decision.choice != ConflictChoice::Replace || (conflict.canReplace() && unchanged)) {
+      return decision.choice;
     }
   }
-  if (all_ && (*all_ != ConflictChoice::Replace || conflict.canReplace())) {
+  // Replacing all files does not merge folders, nor merging all replace files.
+  if (all_ && (*all_ != ConflictChoice::Replace ||
+               (conflict.canReplace() && conflict.sourceIsFolder == allForFolders_))) {
     return all_;
   }
+  const Root& root = roots_[index];
+  conflict.others = request_.sources.size() > 1 || (root.mode == Mode::Merge && root.count > 2);
+  conflict.more = moreForeseen(index, destination);
   ++asked_;
   conflict_ = std::move(conflict);
   return std::nullopt;
@@ -848,7 +925,7 @@ std::optional<Transfer::Stop> Transfer::decideRoot(std::size_t index, TransferPr
                             .kind = isFolder ? EntryKind::Folder : EntryKind::File,
                             .size = isFolder ? 0 : static_cast<std::uint64_t>(source.st_size),
                             .modifiedSeconds = source.st_mtim.tv_sec};
-      const std::optional<ConflictChoice> choice = answer(root.source, target, entry);
+      const std::optional<ConflictChoice> choice = answer(index, root.source, target, entry);
       if (!choice) {
         return Stop::Conflict;
       }
@@ -1277,7 +1354,7 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
 
     if (entry.kind == EntryKind::Folder) {
       if (exists && !S_ISDIR(existing.st_mode)) {
-        const std::optional<ConflictChoice> choice = answer(from, destination, entry);
+        const std::optional<ConflictChoice> choice = answer(index, from, destination, entry);
         if (!choice) {
           return Stop::Conflict;
         }
@@ -1315,7 +1392,7 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
         progress.itemsDone += 1;
         continue;
       }
-      const std::optional<ConflictChoice> choice = answer(from, destination, entry);
+      const std::optional<ConflictChoice> choice = answer(index, from, destination, entry);
       if (!choice) {
         return Stop::Conflict;
       }

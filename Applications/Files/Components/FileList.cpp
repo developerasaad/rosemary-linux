@@ -24,6 +24,7 @@ constexpr float kSide = 16;
 constexpr float kListIcon = 40;
 constexpr float kGridIcon = 56;
 constexpr float kMark = 22;
+constexpr float kEmblem = 18;
 constexpr float kRadius = 16;
 constexpr float kSlop = 12;
 constexpr auto kLongPress = std::chrono::milliseconds(450);
@@ -90,6 +91,26 @@ void FileList::setSubtitle(std::function<std::string(const services::FileEntry&)
   invalidate();
 }
 
+void FileList::setPreviews(bool previews) {
+  if (previews != previews_) {
+    previews_ = previews;
+    invalidate();
+  }
+}
+
+std::optional<SkRect> FileList::itemRect(const std::string& uri) const {
+  for (std::size_t i = 0; i < entries_.size(); ++i) {
+    if (entries_[i].uri == uri) {
+      return bounds(i).makeOffset(originInSurface().x(), originInSurface().y());
+    }
+  }
+  return std::nullopt;
+}
+
+bool FileList::occupied(SkPoint surface) const {
+  return at(surface - originInSurface()).has_value();
+}
+
 std::string FileList::iconKey(const services::FileEntry& entry) {
   std::string key;
   for (const std::string& name : entry.icons) {
@@ -107,9 +128,21 @@ void FileList::loadIcons() {
     const std::string key = iconKey(entry);
     images_.file(slots_[key], entry.icons, size, appearance().dark,
                  [this, key](sk_sp<SkImage> image) {
-                   icons_[key] = std::move(image);
-                   invalidate();
+                   if (icons_[key] != image) {
+                     icons_[key] = std::move(image);
+                     invalidate();
+                   }
                  });
+  }
+  if (std::any_of(entries_.begin(), entries_.end(),
+                  [](const services::FileEntry& each) { return each.link; })) {
+    images_.packaged(linkSlot_, "emblem/symlink", kEmblem, appearance().dark,
+                     [this](sk_sp<SkImage> image) {
+                       if (link_ != image) {
+                         link_ = std::move(image);
+                         invalidate();
+                       }
+                     });
   }
 }
 
@@ -174,11 +207,11 @@ toolkit::EventResult FileList::handle(const toolkit::TouchEvent& event) {
     highlight_.set(0);
     highlight_.to(1, appearance().motion.snappy);
     animate();
-    longPress_ = after(kLongPress, [this] {
+    longPress_ = after(kLongPress, [this, point = originInSurface() + event.position] {
       const std::size_t held = pressed_;
       release();
       if (const auto hold = callbacks_.hold; hold && held < entries_.size()) {
-        hold(held);
+        hold(held, point);
       }
     });
     return toolkit::EventResult::Handled;
@@ -211,7 +244,7 @@ bool FileList::contextRequested(SkPoint point) {
     return false;
   }
   if (const auto hold = callbacks_.hold) {
-    hold(*index);
+    hold(*index, originInSurface() + point);
   }
   return true;
 }
@@ -254,7 +287,7 @@ void FileList::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) co
       canvas.saveLayerAlphaf(&box, kPendingCut);
     }
     sk_sp<SkImage> image;
-    if (!entry.folder && Thumbnails::supports(entry.mime)) {
+    if (previews_ && !entry.folder && Thumbnails::supports(entry.mime)) {
       image = thumbnails_.get(entry.uri, entry.modified);
     }
     if (!image) {
@@ -272,6 +305,11 @@ void FileList::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) co
       if (image) {
         toolkit::drawImage(canvas, image, icon);
       }
+      if (entry.link) {
+        toolkit::drawImage(
+            canvas, link_,
+            SkRect::MakeXYWH(icon.left(), icon.bottom() - kEmblem, kEmblem, kEmblem));
+      }
       title.alignment = toolkit::TextAlignment::Center;
       title.maxLines = 2;
       name.set(entry.name, title);
@@ -282,6 +320,11 @@ void FileList::paint(SkCanvas& canvas, const toolkit::Appearance& appearance) co
           SkRect::MakeXYWH(box.left() + kSide, box.centerY() - kListIcon / 2, kListIcon, kListIcon);
       if (image) {
         toolkit::drawImage(canvas, image, icon);
+      }
+      if (entry.link) {
+        toolkit::drawImage(
+            canvas, link_,
+            SkRect::MakeXYWH(icon.left() - 2, icon.bottom() - kEmblem + 2, kEmblem, kEmblem));
       }
       const float left = icon.right() + kSide;
       const float right = box.right() - kSide - (selecting_ ? kMark + 8 : 0);

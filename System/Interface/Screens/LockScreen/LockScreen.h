@@ -18,6 +18,7 @@
 #include "Interface/Components/Keyboard.h"
 #include "Interface/Components/Label.h"
 #include "Interface/Components/TextField.h"
+#include "Interface/Toolkit/Icons/Images.h"
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
@@ -27,7 +28,7 @@ namespace veyrune::interface {
 
 class LockScreen final : public toolkit::View {
  public:
-  LockScreen();
+  explicit LockScreen(Images& images);
 
   // The status indicators, which the root provides; they stay above the shutter.
   void setStatus(std::unique_ptr<toolkit::View> status);

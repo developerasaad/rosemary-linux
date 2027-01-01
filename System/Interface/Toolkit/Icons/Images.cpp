@@ -8,20 +8,38 @@ namespace veyrune::interface {
 
 template <typename Icon>
 void Images::load(ImageSlot& slot, std::string what, const Icon& icon, Set set) {
-  what += ' ' + std::to_string(icon.size) + ' ' + std::to_string(icon.scale);
-  if (what == slot.asked_) {
+  what += ' ' + std::to_string(icon.size) + ' ' + std::to_string(icon.scale) + ' ' +
+          std::to_string(loader_.generation());
+  // Held, as set may destroy the slot.
+  const std::shared_ptr<ImageSlot::State> state = slot.state_;
+  if (what == state->asked) {
+    if (state->known) {
+      const sk_sp<SkImage> image = state->image;
+      set(image);
+    } else {
+      state->set = std::move(set);
+    }
     return;
   }
-  slot.asked_ = std::move(what);
-  const std::uint64_t request = ++*slot.latest_;
-  const std::weak_ptr<std::uint64_t> latest = slot.latest_;
-  // Shared, because the loader keeps its callback only when it must decode.
-  const auto apply = std::make_shared<Set>(std::move(set));
+  state->asked = std::move(what);
+  state->known = false;
+  state->image.reset();
+  state->set = std::move(set);
+  const std::uint64_t request = ++state->request;
+  const std::weak_ptr<ImageSlot::State> asked = state;
+
+  const auto deliver = [](ImageSlot::State& into, sk_sp<SkImage> image) {
+    into.known = true;
+    into.image = image;
+    if (const Set wanted = std::exchange(into.set, nullptr)) {
+      wanted(std::move(image));
+    }
+  };
   sk_sp<SkImage> cached =
-      loader_.load(icon, [latest, request, apply, waiting = waiting_](sk_sp<SkImage> image) {
-        const std::shared_ptr<std::uint64_t> current = latest.lock();
-        if (current && *current == request) {
-          (*apply)(std::move(image));
+      loader_.load(icon, [asked, request, deliver, waiting = waiting_](sk_sp<SkImage> image) {
+        const std::shared_ptr<ImageSlot::State> current = asked.lock();
+        if (current && current->request == request) {
+          deliver(*current, std::move(image));
         }
         if (--waiting->pending == 0) {
           if (const auto settled = std::exchange(waiting->settled, nullptr)) {
@@ -30,7 +48,7 @@ void Images::load(ImageSlot& slot, std::string what, const Icon& icon, Set set) 
         }
       });
   if (cached) {
-    (*apply)(std::move(cached));
+    deliver(*state, std::move(cached));
   } else {
     ++waiting_->pending;
   }

@@ -35,12 +35,12 @@ void Pressable::click() {
   }
 }
 
-bool Pressable::contextRequested(SkPoint) {
+bool Pressable::contextRequested(SkPoint point) {
   if (!held_ || !enabled()) {
     return false;
   }
   const auto callback = held_;
-  callback();
+  callback(originInSurface() + point);
   return true;
 }
 
@@ -49,7 +49,7 @@ EventResult Pressable::handle(const TouchEvent& event) {
   if (event.phase == TouchPhase::Down) {
     setPressed(true);
     if (held_ && enabled()) {
-      longPress_ = after(kLongPress, [this] {
+      longPress_ = after(kLongPress, [this, at = originInSurface() + event.position] {
         longPress_.reset();
         if (!tap_.pressed()) {
           return;
@@ -59,7 +59,7 @@ EventResult Pressable::handle(const TouchEvent& event) {
         setPressed(false);
         // Last, because the callback may destroy the view.
         const auto callback = held_;
-        callback();
+        callback(at);
       });
     }
   } else if (event.phase != TouchPhase::Motion || !tap_.pressed()) {

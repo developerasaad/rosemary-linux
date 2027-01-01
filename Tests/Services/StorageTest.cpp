@@ -341,6 +341,107 @@ TEST(Storage, NeverReplacesWhatTheSameOperationPutThere) {
   EXPECT_EQ(to.read("a (2)"), "from y");
 }
 
+TEST(Storage, CopiesIntoItsOwnFolderUnderANewNameAndNeverOntoItself) {
+  Folder folder;
+  Folder records;
+  folder.write("note.txt", "kept");
+  Transfer transfer(
+      20, request(OperationType::Copy, {folder.uri("note.txt")}, uriFromPath(folder.path)),
+      records.at("20.journal"));
+  EXPECT_EQ(runOnce(transfer), Transfer::Stop::Done);
+  EXPECT_EQ(folder.read("note.txt"), "kept");
+  EXPECT_EQ(folder.read("note (2).txt"), "kept");
+}
+
+TEST(Storage, MovingSomethingToWhereItIsChangesNothing) {
+  Folder folder;
+  Folder records;
+  folder.write("note.txt", "kept");
+  Transfer transfer(
+      21, request(OperationType::Move, {folder.uri("note.txt")}, uriFromPath(folder.path)),
+      records.at("21.journal"));
+  EXPECT_EQ(runOnce(transfer), Transfer::Stop::Done);
+  EXPECT_EQ(folder.read("note.txt"), "kept");
+  EXPECT_FALSE(folder.exists("note (2).txt"));
+}
+
+TEST(Storage, SaysThatOneCollisionHasNothingElseToDecide) {
+  Folder from;
+  Folder to;
+  Folder records;
+  from.write("note.txt", "new");
+  to.write("note.txt", "old");
+  Transfer transfer(22, request(OperationType::Copy, {from.uri("note.txt")}, uriFromPath(to.path)),
+                    records.at("22.journal"));
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  ASSERT_TRUE(transfer.conflict());
+  EXPECT_TRUE(transfer.conflict()->replaceable);
+  EXPECT_FALSE(transfer.conflict()->others);
+  EXPECT_FALSE(transfer.conflict()->more);
+}
+
+TEST(Storage, ForeseesTheConflictsThatAChoiceForAllWouldAnswer) {
+  Folder from;
+  Folder to;
+  Folder records;
+  from.write("a", "new a");
+  from.write("b", "new b");
+  from.write("c", "new c");
+  to.write("a", "old a");
+  to.write("b", "old b");
+  Transfer transfer(23,
+                    request(OperationType::Copy, {from.uri("a"), from.uri("b"), from.uri("c")},
+                            uriFromPath(to.path)),
+                    records.at("23.journal"));
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  ASSERT_TRUE(transfer.conflict());
+  EXPECT_TRUE(transfer.conflict()->others);
+  EXPECT_TRUE(transfer.conflict()->more);
+  transfer.decide(ConflictChoice::Skip, false);
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  ASSERT_TRUE(transfer.conflict());
+  EXPECT_TRUE(transfer.conflict()->others);
+  EXPECT_FALSE(transfer.conflict()->more);
+}
+
+TEST(Storage, ReplacingEveryFileDoesNotMergeAFolderUnasked) {
+  Folder from;
+  Folder to;
+  Folder records;
+  from.write("a", "new");
+  from.folder("d");
+  from.write("d/inner", "new inner");
+  to.write("a", "old");
+  to.folder("d");
+  Transfer transfer(
+      24, request(OperationType::Copy, {from.uri("a"), from.uri("d")}, uriFromPath(to.path)),
+      records.at("24.journal"));
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  ASSERT_TRUE(transfer.conflict());
+  EXPECT_FALSE(transfer.conflict()->sourceIsFolder);
+  transfer.decide(ConflictChoice::Replace, true);
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  ASSERT_TRUE(transfer.conflict());
+  EXPECT_TRUE(transfer.conflict()->sourceIsFolder);
+  EXPECT_EQ(to.read("a"), "new");
+  EXPECT_FALSE(to.exists("d/inner"));
+}
+
+TEST(Storage, AsksAgainWhenWhatWouldBeReplacedHasChanged) {
+  Folder from;
+  Folder to;
+  Folder records;
+  from.write("note.txt", "new");
+  to.write("note.txt", "old");
+  Transfer transfer(25, request(OperationType::Copy, {from.uri("note.txt")}, uriFromPath(to.path)),
+                    records.at("25.journal"));
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  to.write("note.txt", "written while the question was shown");
+  transfer.decide(ConflictChoice::Replace, false);
+  ASSERT_EQ(runOnce(transfer), Transfer::Stop::Conflict);
+  EXPECT_EQ(to.read("note.txt"), "written while the question was shown");
+}
+
 TEST(Storage, RemembersWhatFailedAcrossARestartAndARetry) {
   Folder from;
   Folder to;

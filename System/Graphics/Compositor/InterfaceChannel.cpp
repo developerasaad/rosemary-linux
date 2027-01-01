@@ -59,7 +59,13 @@ struct InterfaceChannel::Requests {
   static void home(wl_client*, wl_resource* resource) { handler(resource).showHome(); }
   static void getToken(wl_client*, wl_resource* resource, std::uint32_t serial, const char* appId,
                        const char* startupClass) {
-    const std::string token = handler(resource).beginLaunch(text(appId), text(startupClass));
+    const std::string token = handler(resource).beginLaunch(text(appId), text(startupClass), {});
+    veyrune_interface_v1_send_token(resource, serial, token.c_str());
+  }
+  static void getLaunchToken(wl_client*, wl_resource* resource, std::uint32_t serial,
+                             const char* appId, const char* startupClass, const char* launcher) {
+    const std::string token =
+        handler(resource).beginLaunch(text(appId), text(startupClass), text(launcher));
     veyrune_interface_v1_send_token(resource, serial, token.c_str());
   }
   static void launchFailed(wl_client*, wl_resource* resource, const char* appId) {
@@ -165,6 +171,7 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .dismiss_keyboard = dismissKeyboard,
     .set_clipboard = setClipboard,
     .clear_clipboard = clearClipboard,
+    .get_launch_token = getLaunchToken,
 };
 
 InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* display,
@@ -175,7 +182,7 @@ InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* displ
       handler_(handler),
       command_(std::move(command)),
       testHooks_(testHooks) {
-  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 7, this, &bind);
+  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 8, this, &bind);
   wl_display_set_global_filter(display_, &filter, this);
   clientDestroy_.owner = this;
   clientDestroy_.listener.notify = [](wl_listener* listener, void*) {

@@ -17,7 +17,7 @@
 
 namespace veyrune::toolkit {
 class Button;
-class GlyphButton;
+class SymbolButton;
 class Linear;
 class ListRow;
 class ProgressMeter;
@@ -44,7 +44,7 @@ class TransferCard final : public toolkit::Panel {
 
   Context& context_;
   toolkit::ListRow* header_ = nullptr;
-  toolkit::GlyphButton* dismiss_ = nullptr;
+  toolkit::SymbolButton* dismiss_ = nullptr;
   toolkit::ProgressMeter* meter_ = nullptr;
   toolkit::Linear* details_ = nullptr;
   toolkit::Linear* group_ = nullptr;

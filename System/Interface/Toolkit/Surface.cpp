@@ -622,6 +622,21 @@ void Surface::hold(bool held) {
   }
 }
 
+void Surface::flush() {
+  impl_->held = false;
+  if (!impl_->isConfigured) {
+    return;  // the first configure draws it
+  }
+  // A hidden surface is given no frames, so the one awaited is not waited for.
+  if (impl_->frameCallback) {
+    wl_callback_destroy(impl_->frameCallback);
+    impl_->frameCallback = nullptr;
+  }
+  impl_->drawTimer.reset();
+  impl_->dirty = true;
+  impl_->draw();
+}
+
 void Surface::minimize() {
   if (impl_->toplevel) {
     xdg_toplevel_set_minimized(impl_->toplevel);

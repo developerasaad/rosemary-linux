@@ -34,6 +34,7 @@ ViewChoice readView(const std::string& file) {
   choice.sort = static_cast<services::SortKey>(std::clamp(sort, 0, 3));
   choice.ascending = g_key_file_get_boolean(keys.get(), kGroup, "descending", nullptr) == FALSE;
   choice.grid = g_key_file_get_boolean(keys.get(), kGroup, "grid", nullptr) != FALSE;
+  choice.previews = g_key_file_get_boolean(keys.get(), kGroup, "previews", nullptr) != FALSE;
   return choice;
 }
 
@@ -82,7 +83,7 @@ void FilesApp::descend(std::unique_ptr<Screen> screen, toolkit::Transition trans
   shown->update();
 }
 
-void FilesApp::back(std::size_t depth) {
+void FilesApp::back(std::size_t depth, toolkit::Transition transition) {
   if (depth == 0 || depth >= history_.size()) {
     return;
   }
@@ -93,7 +94,7 @@ void FilesApp::back(std::size_t depth) {
   history_.resize(depth);
   std::unique_ptr<toolkit::View> below = std::move(history_.back().held);
   if (below) {
-    stack_->show(std::move(below), toolkit::Transition::Back);
+    stack_->show(std::move(below), transition);
     history_.back().screen->update();
   }
 }
@@ -153,41 +154,64 @@ void FilesApp::showProperties(const std::string& uri) {
   descend(std::make_unique<PropertiesScreen>(*this, uri), toolkit::Transition::Forward);
 }
 
-void FilesApp::open(const std::string& argument) {
-  if (history_.empty()) {
-    showPlaces();
+std::unique_ptr<Screen> FilesApp::screenFor(const std::string& destination) {
+  using Kind = services::Folder::Kind;
+  if (destination.starts_with("trash:")) {
+    return std::make_unique<FolderScreen>(*this, Kind::Trash, std::string());
   }
-  if (argument.empty()) {
-    return;
+  if (destination == "recent:") {
+    return std::make_unique<FolderScreen>(*this, Kind::Recent, std::string());
   }
-  environment_.dialogs.reject();
-  picking_.reset();
-  if (argument == "trash:" || argument.starts_with("trash:")) {
-    back(1);
-    showTrash();
-    return;
+  if (destination == "transfers:") {
+    return std::make_unique<TransfersScreen>(*this);
   }
-  if (argument == "transfers:") {
-    back(1);
-    showTransfers();
-    return;
+  constexpr std::string_view kProperties = "properties:";
+  if (destination.starts_with(kProperties)) {
+    return std::make_unique<PropertiesScreen>(*this, destination.substr(kProperties.size()));
   }
   const std::string uri =
-      argument.starts_with("file:") ? argument : services::uriFromPath(argument);
+      destination.starts_with("file:") ? destination : services::uriFromPath(destination);
   const std::optional<std::string> path = services::pathFromUri(uri);
   if (!path) {
     environment_.message("Only local files can be shown");
-    return;
+    return nullptr;
   }
   struct stat info{};
   const bool folder = stat(path->c_str(), &info) == 0 && S_ISDIR(info.st_mode);
-  const std::string shown = folder ? uri : services::uriFromPath(services::parentOf(*path));
-  // Not stacked on itself when asked again.
-  if (Screen* screen = current(); screen && screen->uri() == shown) {
+  return std::make_unique<FolderScreen>(
+      *this, Kind::Directory, folder ? uri : services::uriFromPath(services::parentOf(*path)));
+}
+
+void FilesApp::open(const std::string& destination) {
+  if (history_.empty()) {
+    showPlaces();
+  }
+  if (destination.empty()) {
     return;
   }
-  back(1);
-  showFolder(shown);
+  // Nothing of what was shown stays over what is asked for.
+  environment_.menus.close(false);
+  environment_.dialogs.reject(false);
+  picking_.reset();
+  std::unique_ptr<Screen> screen = screenFor(destination);
+  if (!screen) {
+    return;
+  }
+  // Not stacked on itself when asked again.
+  if (current() && current()->destination() == screen->destination()) {
+    updateScreens();
+    return;
+  }
+  back(1, toolkit::Transition::None);
+  descend(std::move(screen), toolkit::Transition::None);
+}
+
+void FilesApp::whenReady(std::function<void()> done) {
+  if (Screen* screen = current()) {
+    screen->whenReady(std::move(done));
+  } else {
+    done();
+  }
 }
 
 void FilesApp::pick(services::OperationType type, std::vector<std::string> uris) {
@@ -239,6 +263,7 @@ void FilesApp::setView(const ViewChoice& view) {
   g_key_file_set_integer(keys.get(), kGroup, "sort", static_cast<int>(view_.sort));
   g_key_file_set_boolean(keys.get(), kGroup, "descending", !view_.ascending);
   g_key_file_set_boolean(keys.get(), kGroup, "grid", view_.grid);
+  g_key_file_set_boolean(keys.get(), kGroup, "previews", view_.previews);
   g_mkdir_with_parents(services::parentOf(settings_).c_str(), S_IRWXU);
   g_key_file_save_to_file(keys.get(), settings_.c_str(), nullptr);
   updateScreens();

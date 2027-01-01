@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// What Veyrune's own applications share: a root view with the shared dialog and
-// short messages, one instance for each application, and the icons.
+// What Veyrune's own applications share: a root view with the shared dialogs,
+// menus and short messages, one instance for each application that is asked to
+// present destinations, and a window that follows the system and comes to the
+// front only once what it was asked for is drawn.
 #pragma once
-
 #include <gio/gio.h>
 
 #include <functional>
@@ -15,16 +16,21 @@
 #include "Foundation/Handle.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
-#include "Interface/Components/Dialog.h"
+#include "Foundation/Signal.h"
 #include "Interface/Components/Label.h"
+#include "Interface/Components/Overlays.h"
 #include "Interface/Components/Panel.h"
+#include "Interface/Toolkit/Icons/Images.h"
 #include "Interface/Toolkit/Theme/Appearance.h"
 #include "Interface/Toolkit/Transient.h"
 #include "Interface/Toolkit/View.h"
+#include "Interface/Toolkit/Window.h"
+#include "Services/Configuration/Theme.h"
 #include "include/core/SkColor.h"
+
 namespace veyrune::apps {
 
-// The content of an application's window, with its dialogs and messages above it.
+// The content of an application's window, with its overlays and messages above it.
 class Root final : public toolkit::View {
  public:
   explicit Root(foundation::MainLoop& loop);
@@ -33,7 +39,8 @@ class Root final : public toolkit::View {
   T& setContent(std::unique_ptr<T> content) {
     return static_cast<T&>(content_->add(std::move(content)));
   }
-  toolkit::Dialogs& dialogs() { return *dialogs_; }
+  toolkit::Dialogs& dialogs() { return overlays_->dialogs(); }
+  toolkit::Menus& menus() { return overlays_->menus(); }
   // What of the window the system covers. The content keeps clear of it; the
   // background reaches behind it.
   void setInsets(const toolkit::Insets& insets);
@@ -41,7 +48,8 @@ class Root final : public toolkit::View {
   void setBackground(SkColor color) { background_ = color; }
   void showMessage(const std::string& message);
 
-  // Escape and the back gesture close a dialog first, then go back in the content.
+  // Escape and the back gesture close what floats first, then go back in the
+  // content.
   bool handleKey(const toolkit::KeyEvent& event) override;
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
 
@@ -53,28 +61,64 @@ class Root final : public toolkit::View {
   toolkit::View* content_ = nullptr;
   toolkit::Transient* message_ = nullptr;
   toolkit::Label* messageText_ = nullptr;
-  toolkit::Dialogs* dialogs_ = nullptr;
+  toolkit::Overlays* overlays_ = nullptr;
   toolkit::Insets insets_;
   std::optional<SkColor> background_;
   foundation::Source timer_;
 };
 
-// One process for each application. A second start hands its argument and its
-// activation token to the first and ends.
+// One process for each application. A second start hands its destination and its
+// activation token to the first and ends; the system asks the same of a running
+// application itself.
 class Instance {
  public:
-  // open receives a second start's argument; raise the token that lets the
-  // window come to the front.
-  Instance(const std::string& id, std::function<void(const std::string&)> open,
-           std::function<void(const std::string& token)> raise);
+  // present receives each request: the destination, empty to keep what is shown,
+  // and the token that lets the window come to the front.
+  using Present = std::function<void(const std::string& destination, const std::string& token)>;
+  Instance(const std::string& id, Present present);
+
   // True when another process has the application, and now has the request.
   // Without the session bus there is no telling, and nothing may start.
-  foundation::Result<bool> forward(const std::string& argument);
+  foundation::Result<bool> forward(const std::string& destination);
 
  private:
-  std::function<void(const std::string&)> open_;
-  std::function<void(const std::string&)> raise_;
+  Present present_;
   foundation::GObjectPtr<GApplication> application_;
+};
+
+// An application's window in step with the system: the theme and the scale of its
+// display, each shown whole once its images are decoded, and the front taken only
+// once what was asked for is drawn.
+class WindowPresenter {
+ public:
+  // Calls done once the content is ready to be shown.
+  using Ready = std::function<void(std::function<void()> done)>;
+
+  WindowPresenter(foundation::MainLoop& loop, toolkit::Window& window, interface::Images& images,
+                  services::SystemTheme& theme);
+  WindowPresenter(const WindowPresenter&) = delete;
+  WindowPresenter& operator=(const WindowPresenter&) = delete;
+
+  // Draws the window as it now is, once ready calls done and its images are
+  // there or after a short deadline, and then comes to the front with token.
+  // Until then the window keeps showing what it showed.
+  void present(const Ready& ready, std::string token);
+
+ private:
+  void showTheme();
+  void finish(unsigned request);
+
+  foundation::MainLoop& loop_;
+  toolkit::Window& window_;
+  interface::Images& images_;
+  services::SystemTheme& theme_;
+  std::string token_;
+  unsigned request_ = 0;  // of the presentation awaited; none once finished
+  bool presenting_ = false;
+  foundation::Source themeDeadline_;
+  foundation::Source presentDeadline_;
+  std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
+  services::Subscription themed_;
 };
 
 toolkit::Appearance appearanceFor(bool dark);

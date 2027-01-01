@@ -121,7 +121,8 @@ included.
 
 ## Vetrio icons
 
-`veyrune-vetrio` holds unchanged files of the pinned release: the application,
-device, folder, document (content type), settings and system object icons, the generic executable icon,
-the system's status and action symbols, and Vetrio's licence and notices. It is
+`veyrune-vetrio` holds unchanged vector files of the pinned release: the
+application, device, document (content type), emblem, folder, settings and
+system object icons, the system's action and status symbols, and Vetrio's
+licence and notices. It is
 not under the licence of Veyrune, and its licence does not permit commercial use.

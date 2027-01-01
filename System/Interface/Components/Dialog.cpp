@@ -317,22 +317,19 @@ std::uint64_t Dialogs::show(DialogRequest request) {
     });
     fields_.push_back(&added);
   }
+  if (request_.content) {
+    ScrollView& scroll = column.emplace<ScrollView>();
+    scroll.setFlex(1);
+    scroll.setContent(request_.content());
+  }
   if (!request_.choices.empty()) {
     List& list = column.emplace<List>();
     list.setFlex(1);
     for (std::size_t i = 0; i < request_.choices.size(); ++i) {
       auto row = std::make_unique<ListRow>(request_.choices[i]);
-      if (request_.selected == i) {
-        row->setTrailing(Trailing::Check);
-      }
       row->setOnClick([this, i] { accept({std::to_string(i)}); });
       list.addRow(std::move(row));
     }
-  }
-  if (request_.content) {
-    ScrollView& scroll = column.emplace<ScrollView>();
-    scroll.setFlex(1);
-    scroll.setContent(request_.content());
   }
   if (!request_.accept.empty() || !request_.reject.empty()) {
     Linear& buttons = column.emplace<Linear>(Axis::Horizontal, 12.0F);

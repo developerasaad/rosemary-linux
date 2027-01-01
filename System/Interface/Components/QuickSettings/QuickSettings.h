@@ -12,6 +12,7 @@
 #include "Interface/Components/QuickSettings/Tile.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Components/Slider.h"
+#include "Interface/Components/SymbolButton.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/View.h"
 #include "Services/Flashlight/Flashlight.h"
@@ -63,8 +64,8 @@ class QuickSettings final : public toolkit::View {
 
   toolkit::Linear* column_ = nullptr;
   toolkit::Label* date_ = nullptr;
-  toolkit::GlyphButton* settingsButton_ = nullptr;
-  toolkit::GlyphButton* lockButton_ = nullptr;
+  toolkit::SymbolButton* settingsButton_ = nullptr;
+  toolkit::SymbolButton* lockButton_ = nullptr;
   toolkit::ScrollView* scroll_ = nullptr;
   toolkit::View* tiles_ = nullptr;
   toolkit::Linear* sliders_ = nullptr;

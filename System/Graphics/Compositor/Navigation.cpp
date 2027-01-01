@@ -261,7 +261,7 @@ void Compositor::Impl::updateFocus() {
   }
 }
 
-void Compositor::Impl::activate(Toplevel& requested, bool animate) {
+void Compositor::Impl::activate(Toplevel& requested, bool animate, const std::string& launcher) {
   if (locked || !requested.mapped) {
     return;
   }
@@ -303,8 +303,8 @@ void Compositor::Impl::activate(Toplevel& requested, bool animate) {
   }
   if (animate && window.revealed && !stage->has(window.id)) {
     if (from == Front::Home) {
-      Pose start = tilePose(window.appId());
-      stage->set(window.id, window.appId(), start);
+      const std::string origin = launcher.empty() ? window.appId() : launcher;
+      stage->set(window.id, origin, tilePose(origin));
     } else if (previous != window.id && !window.isChild()) {
       Pose start = fullPose();
       start.rect = start.rect.makeInset(start.rect.width() * 0.04F, start.rect.height() * 0.04F);
@@ -438,21 +438,33 @@ void Compositor::Impl::requestClose(Toplevel& window) {
 
 // Launching.
 
-std::string Compositor::Impl::beginLaunch(const std::string& appId,
-                                          const std::string& startupClass) {
+std::string Compositor::Impl::beginLaunch(const std::string& appId, const std::string& startupClass,
+                                          const std::string& launcher) {
   wlr_xdg_activation_token_v1* token = wlr_xdg_activation_token_v1_create(activation);
   const std::string name = token ? wlr_xdg_activation_token_v1_get_name(token) : "";
   if (!name.empty()) {
-    tokens.insert(name);
+    tokens[name] = launcher;
   }
   // Without an application this is only a token, as for a notification's action.
   if (locked || appId.empty()) {
+    return name;
+  }
+  // A running application comes from the launcher's tile when it asks to be
+  // brought up; no splash stands for it.
+  const auto running = [&appId, &startupClass](const auto& window) {
+    const std::string id = window->appId();
+    return window->mapped &&
+           (g_ascii_strcasecmp(id.c_str(), appId.c_str()) == 0 ||
+            (!startupClass.empty() && g_ascii_strcasecmp(id.c_str(), startupClass.c_str()) == 0));
+  };
+  if (!launcher.empty() && std::any_of(toplevels.begin(), toplevels.end(), running)) {
     return name;
   }
   endLaunch(false);
   Launch started;
   started.app = appId;
   started.startupClass = startupClass;
+  started.source = launcher.empty() ? appId : launcher;
   started.token = name;
   for (const auto& window : toplevels) {
     if (window->mapped) {
@@ -460,22 +472,23 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId,
     }
   }
   started.timeout = loop.after(kLaunchTimeout, [this] { endLaunch(true); });
+  const std::string source = started.source;
   launch = std::move(started);
   // The splash grows from the tile at once, before the program has started; one
-  // of the same application that was on its way back turns round where it is.
+  // of the same entry that was on its way back turns round where it is.
   if (front != Front::Application) {
     // Another application's splash, still on its way home, goes on there.
     if (const std::string leaving = stage->application(Stage::kSplash);
-        !leaving.empty() && leaving != appId) {
+        !leaving.empty() && leaving != source) {
       stage->rename(Stage::kSplash, Stage::kLeaving);
       stage->animate(Stage::kLeaving, homePose(leaving), kHomeSpring,
                      [this] { arriveHome(Stage::kLeaving); });
     }
-    const Pose start = stage->application(Stage::kSplash) == appId
-                           ? stage->pose(Stage::kSplash).value_or(tilePose(appId))
-                           : tilePose(appId);
-    stage->set(Stage::kSplash, appId, start);
-    stage->linkIcon(Stage::kSplash, iconOf(appId));
+    const Pose start = stage->application(Stage::kSplash) == source
+                           ? stage->pose(Stage::kSplash).value_or(tilePose(source))
+                           : tilePose(source);
+    stage->set(Stage::kSplash, source, start);
+    stage->linkIcon(Stage::kSplash, iconOf(source));
     Pose full = fullPose();
     full.splash = 1;
     stage->animate(Stage::kSplash, full, Curve::emphasized(kLaunchSeconds));
@@ -512,10 +525,11 @@ void Compositor::Impl::endLaunch(bool failed) {
     return;
   }
   const std::string app = launch->app;
+  const std::string source = launch->source;
   launch.reset();
   if (stage->has(Stage::kSplash)) {
-    stage->linkIcon(Stage::kSplash, iconOf(app));
-    stage->animate(Stage::kSplash, homePose(app), kHomeSpring,
+    stage->linkIcon(Stage::kSplash, iconOf(source));
+    stage->animate(Stage::kSplash, homePose(source), kHomeSpring,
                    [this] { arriveHome(Stage::kSplash); });
     if (front == Front::Home) {
       recedeHome(false);

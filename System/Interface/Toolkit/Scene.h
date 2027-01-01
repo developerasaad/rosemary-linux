@@ -83,6 +83,9 @@ class Scene final : private ViewHost {
   // Offers the touch to the ancestors of its target, outermost first; true when
   // one of them took it over.
   bool intercept(const TouchEvent& event);
+  // Tells those above the view that now holds the touch for itself that it is
+  // no longer theirs to watch, so that they stop waiting for it.
+  void taken(View& taker, const TouchEvent& event);
 
   foundation::MainLoop& loop_;
   Appearance appearance_;

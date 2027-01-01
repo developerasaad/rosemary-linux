@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // The one place where the system asks the user something: confirmations, a few
-// text fields, a choice from a list, or a menu. One dialog is open at a time. As
+// text fields or a choice from a list; menus are Menus. One dialog is open at a
+// time. As
 // on Android it grows out of the control that opened it and goes back into it;
 // without one it grows and fades in place. The backdrop behind it dims and blurs
 // as it comes. A dialog that leaves keeps its content and its place until it has
@@ -48,8 +49,8 @@ struct DialogRequest {
   std::vector<DialogField> fields = {};
   // Rows to choose one of; choosing accepts with the row's index.
   std::vector<std::string> choices = {};
-  std::optional<std::size_t> selected = {};
-  // What the dialog shows below its message, in a scrolling area of its own.
+  // What the dialog shows below its message, in a scrolling area of its own,
+  // before any choices.
   std::function<std::unique_ptr<View>()> content = {};
   std::string accept = {};        // empty to have no accept button
   std::string reject = "Cancel";  // empty to have no reject button
@@ -63,8 +64,9 @@ struct DialogRequest {
   std::string key = {};
   // The control that opened it, asked each frame; nullopt once it has gone.
   std::function<std::optional<DialogOrigin>()> origin = {};
-  // Also rejected by a tap outside it, as a menu is.
-  bool dismissible = false;
+  // A tap outside it rejects it, which never accepts. Off where an answer is
+  // required, such as for a password that was asked for.
+  bool dismissible = true;
   // Takes most of the height from the start, so that what arrives in it later
   // does not resize it.
   bool fill = false;

@@ -29,6 +29,27 @@ constexpr float kReturningTakesTaps = 0.5F;
 
 }  // namespace
 
+// Behind a passing panel that a tap elsewhere puts away: it takes the touches
+// while the panel is shown, and does nothing else with them.
+class OverlayRoot::OutsideTap final : public toolkit::View {
+ public:
+  explicit OutsideTap(toolkit::Transient& panel) : panel_(panel) {}
+  bool hits(SkPoint point) const override { return panel_.shown() && View::hits(point); }
+  toolkit::EventResult handle(const toolkit::TouchEvent& event) override {
+    if (event.phase == toolkit::TouchPhase::Down) {
+      panel_.hide();
+    }
+    return toolkit::EventResult::Handled;
+  }
+  bool contextRequested(SkPoint) override {
+    panel_.hide();
+    return true;
+  }
+
+ private:
+  toolkit::Transient& panel_;
+};
+
 ScreenRoot::ScreenRoot() { stack_ = &emplace<toolkit::ScreenStack>(); }
 
 Recents& ScreenRoot::setRecents(std::unique_ptr<Recents> recents) {
@@ -104,18 +125,19 @@ void ScreenRoot::layoutChildren(const toolkit::Appearance& appearance) {
 OverlayRoot::OverlayRoot() {
   // Below the rest: the volume panel, banners and dialogs show over the shade.
   shadeSlot_ = &emplace<toolkit::View>();
-  volume_ = &emplace<toolkit::Transient>(SkPoint{48, 0});
+  auto volume = std::make_unique<toolkit::Transient>(SkPoint{48, 0});
+  emplace<OutsideTap>(*volume);
+  volume_ = &add(std::move(volume));
   banner_ = &emplace<toolkit::Transient>(SkPoint{0, -48});
-  dialogs_ = &emplace<toolkit::Dialogs>();
-  power_ = &emplace<toolkit::Dialogs>();
+  overlays_ = &emplace<toolkit::Overlays>(2);
   // Each backdrop works on what lies under it: in this surface, the shade and the
   // panels under a dialog, and the dialogs under the power menu.
   const auto below = [this] {
     return blursSurface_ || (shade_ && shade_->visible()) || volume_->visible() ||
            banner_->visible();
   };
-  dialogs_->setBlursBelow(below);
-  power_->setBlursBelow([this, below] { return below() || dialogs_->visible(); });
+  dialogs().setBlursBelow(below);
+  power().setBlursBelow([this, below] { return below() || dialogs().visible(); });
   message_ = &emplace<toolkit::Transient>(SkPoint{0, 8});
   auto panel = std::make_unique<toolkit::Panel>(toolkit::ColorRole::SurfaceRaised, 20.0F,
                                                 toolkit::Insets::symmetric(16, 10));
@@ -142,9 +164,10 @@ void OverlayRoot::setMessage(const std::string& message) {
 }
 
 float OverlayRoot::blurBehind() const {
-  const float sigma =
-      std::max({shade_ ? shade_->backdrop() * graphics::kShadeBlurSigma : 0.0F,
-                std::max(dialogs_->backdrop(), power_->backdrop()) * graphics::kDialogBlurSigma});
+  const float dialogBackdrop =
+      std::max(overlays_->dialogs(0).backdrop(), overlays_->dialogs(1).backdrop());
+  const float sigma = std::max(shade_ ? shade_->backdrop() * graphics::kShadeBlurSigma : 0.0F,
+                               dialogBackdrop * graphics::kDialogBlurSigma);
   return sigma / graphics::kStrongestBlurSigma;
 }
 
@@ -157,22 +180,21 @@ void OverlayRoot::paint(SkCanvas&, const toolkit::Appearance&) const {
 }
 
 bool OverlayRoot::anything() const {
+  const auto& layers = *overlays_;
   return (shade_ && shade_->visible()) || volume_->visible() || banner_->visible() ||
-         power_->visible() || dialogs_->visible() || message_->visible();
+         message_->visible() ||
+         std::any_of(layers.children().begin(), layers.children().end(),
+                     [](const auto& each) { return each->visible(); });
 }
 
-bool OverlayRoot::modal() const {
-  return (shade_ && shade_->open()) || dialogs_->shown() || power_->shown();
-}
+bool OverlayRoot::modal() const { return (shade_ && shade_->open()) || overlays_->open(); }
 
 std::optional<std::vector<SkIRect>> OverlayRoot::inputArea() const {
-  if (modal()) {
+  // A tap anywhere else puts the volume panel away.
+  if (modal() || volume_->shown()) {
     return std::nullopt;
   }
   std::vector<SkIRect> area;
-  if (volume_->shown()) {
-    area.push_back(volumeArea().roundOut());
-  }
   if (banner_->shown()) {
     area.push_back(bannerArea().roundOut());
   }
@@ -184,11 +206,20 @@ void OverlayRoot::setBannerHeight(float height) {
   requestLayout();
 }
 
+void OverlayRoot::setTopInset(float inset) {
+  if (inset != topInset_) {
+    topInset_ = inset;
+    overlays_->menus().setInsets(topInset_, bottomInset_);
+  }
+}
+
 void OverlayRoot::setBottomInset(float inset) {
   if (inset != bottomInset_) {
     bottomInset_ = inset;
-    dialogs_->setBottomInset(inset);
-    power_->setBottomInset(inset);
+    // Dialogs stay centred on the display, menus keep clear of the status bar.
+    overlays_->dialogs(0).setBottomInset(inset);
+    overlays_->dialogs(1).setBottomInset(inset);
+    overlays_->menus().setInsets(topInset_, bottomInset_);
     requestLayout();
   }
 }
@@ -217,9 +248,14 @@ void OverlayRoot::layoutChildren(const toolkit::Appearance& appearance) {
   shadeSlot_->arrange(all, appearance);
   volume_->arrange(volumeArea(), appearance);
   banner_->arrange(bannerArea(), appearance);
-  // Their scrims cover the whole display.
-  dialogs_->arrange(all, appearance);
-  power_->arrange(all, appearance);
+  // The dialogs' scrims cover the whole display. The catcher behind the volume
+  // panel does too.
+  for (const auto& child : children()) {
+    if (child.get() != shadeSlot_ && child.get() != volume_ && child.get() != banner_ &&
+        child.get() != message_) {
+      child->arrange(all, appearance);
+    }
+  }
   const float width = std::max(size().width() - 48, 0.0F);
   const SkSize message = message_->measure({width, 120}, appearance);
   message_->arrange(SkRect::MakeXYWH(24, bottom - message.height() - 24, width, message.height()),

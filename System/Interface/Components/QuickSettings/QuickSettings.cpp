@@ -13,6 +13,7 @@
 #include "Interface/Components/QuickSettings/Tile.h"
 #include "Interface/Components/Scrolling.h"
 #include "Interface/Components/Slider.h"
+#include "Interface/Components/SymbolButton.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Services/Mapping.h"
 
@@ -33,20 +34,22 @@ QuickSettings::QuickSettings(Context& context, services::Flashlight& flashlight,
   date_ = &header.emplace<toolkit::Label>("", toolkit::TextRole::Headline);
   date_->setFlex(1);
   date_->setAlign(toolkit::Align::Stretch, toolkit::Align::Center);
-  settingsButton_ = &header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Settings, "Settings");
+  settingsButton_ =
+      &header.emplace<toolkit::SymbolButton>(context_.images, "action/settings", "Settings");
   settingsButton_->setOnClick([this] {
     const auto open = actions_.settings;
     open("");
   });
-  lockButton_ = &header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Lock, "Lock");
+  lockButton_ = &header.emplace<toolkit::SymbolButton>(context_.images, "action/lock", "Lock");
   lockButton_->setOnClick([this] {
     const auto lock = actions_.lock;
     lock();
   });
-  header.emplace<toolkit::GlyphButton>(toolkit::Glyph::Power, "Power menu").setOnClick([this] {
-    const auto power = actions_.power;
-    power();
-  });
+  header.emplace<toolkit::SymbolButton>(context_.images, "action/power", "Power menu")
+      .setOnClick([this] {
+        const auto power = actions_.power;
+        power();
+      });
 
   scroll_ = &column.emplace<toolkit::ScrollView>();
   scroll_->setFlex(1);

@@ -21,6 +21,7 @@
 #include "Foundation/FileSelection.h"
 #include "Foundation/MainLoop.h"
 #include "Interface/Components/Dialog.h"
+#include "Interface/Components/Menu.h"
 #include "Interface/Components/Transfers/ConflictWatch.h"
 #include "Interface/Components/Transfers/FileCommands.h"
 #include "Interface/Toolkit/Icons/Images.h"
@@ -43,6 +44,7 @@ struct Environment {
   services::Preferences& preferences;
   interface::Images& images;
   toolkit::Dialogs& dialogs;
+  toolkit::Menus& menus;
   std::function<void(const std::string&)> message;
   std::function<void(const foundation::FileSelection&)> setClipboard;
   std::function<void(const std::string& entryId, const std::vector<std::string>& uris)> openWith;
@@ -60,6 +62,7 @@ struct ViewChoice {
   services::SortKey sort = services::SortKey::Name;
   bool ascending = true;
   bool grid = false;
+  bool previews = false;  // images show their own picture
 };
 
 class FilesApp final : public toolkit::View {
@@ -68,9 +71,13 @@ class FilesApp final : public toolkit::View {
   FilesApp(Environment environment, std::string settings);
   ~FilesApp() override;
 
-  // What a start or a second start asked for: a folder, a file, which shows the
-  // folder around it, "trash:" or "transfers:"; empty for the places.
-  void open(const std::string& argument);
+  // Shows what a start, or a later request, asked for: a folder, a file, which
+  // shows the folder around it, "trash:", "recent:", "transfers:" or
+  // "properties:" and a URI; empty keeps what is shown, the places at first. It
+  // appears at once, as the destination, not as a way travelled to it.
+  void open(const std::string& destination);
+  // Calls done once what is shown has been read.
+  void whenReady(std::function<void()> done);
 
   Environment& environment() { return environment_; }
   interface::FileCommands& commands() { return *commands_; }
@@ -112,7 +119,9 @@ class FilesApp final : public toolkit::View {
     std::unique_ptr<toolkit::View> held;
   };
   void descend(std::unique_ptr<Screen> screen, toolkit::Transition transition);
-  void back(std::size_t depth);
+  void back(std::size_t depth, toolkit::Transition transition = toolkit::Transition::Back);
+  // The screen of a destination; null if it names none.
+  std::unique_ptr<Screen> screenFor(const std::string& destination);
   void keep(std::unique_ptr<toolkit::View> left);
   Screen* current() const;
   void updateScreens();

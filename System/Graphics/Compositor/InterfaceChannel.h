@@ -34,8 +34,11 @@ class InterfaceHandler {
   virtual void closeWindow(std::uint32_t id) = 0;
   virtual void closeAllWindows() = 0;
   virtual void showHome() = 0;
-  // Begins a launch and returns its activation token.
-  virtual std::string beginLaunch(const std::string& appId, const std::string& startupClass) = 0;
+  // Begins a launch and returns its activation token. launcher is the entry on
+  // home that was used, whose tile and icon the window comes from; empty for the
+  // application's own.
+  virtual std::string beginLaunch(const std::string& appId, const std::string& startupClass,
+                                  const std::string& launcher) = 0;
   virtual void abandonLaunch(const std::string& appId) = 0;
   // icon may be null, and is only read during the call.
   virtual void setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) = 0;

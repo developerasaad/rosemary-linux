@@ -6,7 +6,6 @@
 #include <utility>
 
 #include "Interface/Components/Pressable.h"
-#include "Interface/Toolkit/Icons/Glyphs.h"
 #include "Interface/Toolkit/Typography/Text.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkRect.h"
@@ -53,23 +52,6 @@ class Button : public Pressable {
   sk_sp<SkImage> icon_;
   bool iconShown_ = true;
   mutable TextBlock block_;
-};
-
-// A touch target showing a glyph.
-class GlyphButton final : public Pressable {
- public:
-  static constexpr float kSide = 44;
-  GlyphButton(Glyph glyph, std::string name) : glyph_(glyph), name_(std::move(name)) {}
-
-  void paint(SkCanvas& canvas, const Appearance& appearance) const override;
-  Semantics semantics() const override { return {.role = Role::Button, .label = name_}; }
-
- protected:
-  SkSize onMeasure(const Constraints&, const Appearance&) override { return {kSide, kSide}; }
-
- private:
-  Glyph glyph_;
-  std::string name_;
 };
 
 }  // namespace veyrune::toolkit

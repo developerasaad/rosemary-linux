@@ -91,14 +91,14 @@ TEST(Resolver, ResolutionAlwaysYieldsAnImage) {
           case Own::Themed: {
             const std::string side = std::to_string(*rc::gen::element(16, 48, 128, 256, 512));
             file =
-                data.copyPng("icons/hicolor/" + side + "x" + side + "/apps/" + icon.name + ".png");
+                data.writePng("icons/hicolor/" + side + "x" + side + "/apps/" + icon.name + ".png");
             break;
           }
           case Own::Scalable:
             file = data.write("icons/hicolor/scalable/apps/" + icon.name + ".svg", kSquare);
             break;
           case Own::Pixmap:
-            file = data.copyPng("pixmaps/" + icon.name + ".png");
+            file = data.writePng("pixmaps/" + icon.name + ".png");
             break;
           case Own::Absolute:
             file = data.write("opt/application/logo.svg", kSquare);
@@ -119,10 +119,8 @@ TEST(Resolver, ResolutionAlwaysYieldsAnImage) {
 
         const Candidate& first = candidates.front();
         const std::optional<VetrioIcon> target = resolver.vetrio().lookup(icon.name);
-        if (own != Own::None) {
-          RC_ASSERT(first.origin == Origin::Application);
-          RC_ASSERT(first.path == file);
-        } else if (target) {
+        // Vetrio's icon of a name it maps, else the application's own.
+        if (target) {
           const std::size_t slash = target->id.find('/');
           RC_ASSERT(first.origin == Origin::Vetrio);
           RC_ASSERT(first.dark == icon.dark);
@@ -130,6 +128,9 @@ TEST(Resolver, ResolutionAlwaysYieldsAnImage) {
           RC_ASSERT(first.path.filename().string().starts_with(target->id.substr(slash + 1)));
           RC_ASSERT((target->state.empty() || contains(first.path, "--" + target->state)));
           RC_ASSERT(contains(first.path, "--dark") == icon.dark);
+        } else if (own != Own::None) {
+          RC_ASSERT(first.origin == Origin::Application);
+          RC_ASSERT(first.path == file);
         } else {
           RC_ASSERT(first.origin == Origin::Generic);
           RC_ASSERT(first.dark == icon.dark);
@@ -143,26 +144,49 @@ TEST(Resolver, ResolutionAlwaysYieldsAnImage) {
       }));
 }
 
-TEST(Resolver, PicksTheThemeImageThatFitsTheSize) {
+TEST(Resolver, PrefersAVectorImageOfTheThemeThenTheRasterThatFits) {
   const TemporaryDirectory data;
-  const auto small = data.copyPng("icons/hicolor/48x48/apps/editor.png");
+  const auto small = data.writePng("icons/hicolor/48x48/apps/editor.png");
+  const auto large = data.writePng("icons/hicolor/128x128@2/apps/editor.png");
+  const auto path = [&data](const char* name, float size, float scale) {
+    return openResolver(data.path())
+        .resolve(ApplicationIcon{.name = name, .size = size, .scale = scale})
+        .front()
+        .path;
+  };
+  EXPECT_EQ(path("editor", 24, 1), small);
+  EXPECT_EQ(path("editor.png", 60, 2.75F), large);
   const auto scalable = data.write("icons/hicolor/scalable/apps/editor.svg", kSquare);
+  EXPECT_EQ(path("editor", 24, 1), scalable);
+  EXPECT_EQ(path("editor", 60, 2.75F), scalable);
+}
+
+TEST(Resolver, ShowsVetrioForAMappedNameThatTheApplicationAlsoHas) {
+  const TemporaryDirectory data;
+  data.writePng("icons/hicolor/48x48/apps/utilities-terminal.png");
   const Resolver resolver = openResolver(data.path());
-  EXPECT_EQ(resolver.resolve(ApplicationIcon{.name = "editor", .size = 24}).front().path, small);
-  EXPECT_EQ(
-      resolver.resolve(ApplicationIcon{.name = "editor", .size = 60, .scale = 2.75F}).front().path,
-      scalable);
-  const auto large = data.copyPng("icons/hicolor/128x128@2/apps/editor.png");
-  EXPECT_EQ(resolver.resolve(ApplicationIcon{.name = "editor.png", .size = 60, .scale = 2.75F})
-                .front()
-                .path,
-            large);
+  const Candidate first = resolver.resolve(ApplicationIcon{.name = "utilities-terminal"}).front();
+  EXPECT_EQ(first.origin, Origin::Vetrio);
+  EXPECT_EQ(first.path, kVetrio / "svg/application/terminal.svg");
+}
+
+TEST(Resolver, GivesAFileAGenericDocumentAndNeverAnExecutable) {
+  const TemporaryDirectory data;
+  const Resolver resolver = openResolver(data.path());
+  const std::vector<Candidate> unknown =
+      resolver.resolve(FileIcon{.names = {"zz-unheard-of", "zz-unheard-of-x-generic"}});
+  ASSERT_FALSE(unknown.empty());
+  EXPECT_EQ(unknown.front().path, kVetrio / "svg/document/generic.svg");
+  const std::vector<Candidate> text =
+      resolver.resolve(FileIcon{.names = {"zz-unheard-of", "text-x-generic"}});
+  ASSERT_FALSE(text.empty());
+  EXPECT_EQ(text.front().origin, Origin::Vetrio);
 }
 
 TEST(Resolver, LooksUpOnlyPlainNamesInThemes) {
   const TemporaryDirectory data;
-  data.copyPng("icons/hicolor/48x48/outside.png");
-  data.copyPng("outside.png");
+  data.writePng("icons/hicolor/48x48/outside.png");
+  data.writePng("outside.png");
   const Resolver resolver = openResolver(data.path());
   for (const char* const name :
        {"../outside", "../../../outside", ".hidden", "a/b", "outside.xpm"}) {
@@ -182,9 +206,8 @@ TEST(Resolver, ChoosesTheOpticalSizeAndAppearanceFromVetrio) {
         .path;
   };
   EXPECT_EQ(path(24, 2.75F, false), kVetrio / "svg/application/terminal--compact.svg");
-  EXPECT_EQ(path(60, 2, false), kVetrio / "png/128/application/terminal.png");
-  EXPECT_EQ(path(60, 2.75F, false), kVetrio / "png/256/application/terminal.png");
-  EXPECT_EQ(path(24, 2.75F, true), kVetrio / "png/128/application/terminal--dark.png");
+  EXPECT_EQ(path(60, 2.75F, false), kVetrio / "svg/application/terminal.svg");
+  EXPECT_EQ(path(24, 2.75F, true), kVetrio / "svg/application/terminal--dark.svg");
   EXPECT_EQ(path(60, 2.75F, true), kVetrio / "svg/application/terminal--dark.svg");
 }
 
@@ -205,6 +228,32 @@ TEST(Resolver, HasEverySymbolOfTheShell) {
       {"action/power", {""}},
       {"action/restart", {""}},
       {"action/lock", {""}},
+      {"action/back", {""}},
+      {"action/check", {""}},
+      {"action/close", {""}},
+      {"action/more", {""}},
+      {"action/search", {""}},
+      {"action/settings", {""}},
+      {"action/open", {""}},
+      {"action/open-with", {""}},
+      {"action/cut", {""}},
+      {"action/copy", {""}},
+      {"action/paste", {""}},
+      {"action/duplicate", {""}},
+      {"action/move", {""}},
+      {"action/rename", {""}},
+      {"action/delete", {""}},
+      {"action/delete-permanently", {""}},
+      {"action/empty-trash", {""}},
+      {"action/restore-from-trash", {""}},
+      {"action/new-file", {""}},
+      {"action/new-folder", {""}},
+      {"action/select-all", {""}},
+      {"action/info", {""}},
+      {"action/reveal-in-folder", {""}},
+      {"action/sort-asc", {""}},
+      {"action/view-grid", {""}},
+      {"action/view-list", {""}},
   };
   for (const auto& [id, states] : symbols) {
     for (const std::string& state : states) {

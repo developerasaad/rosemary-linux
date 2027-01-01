@@ -28,7 +28,7 @@ class FilesApp;
 class TransfersScreen final : public Screen {
  public:
   explicit TransfersScreen(FilesApp& app);
-  std::string uri() const override { return {}; }
+  std::string destination() const override { return "transfers:"; }
   void update() override { refresh(); }
 
  protected:

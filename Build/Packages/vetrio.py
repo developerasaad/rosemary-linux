@@ -8,59 +8,49 @@ index.tsv   what System/Icons reads, made from the release's catalogue and its
             Linux name map
 SHA256SUMS  the catalogue's checksum of every copied icon
 """
-
 import hashlib
 import json
 import pathlib
 import sys
 import zipfile
 
-# Families whose icons stand for applications and system objects. They are shown
-# as they are, at the sizes below.
-FAMILIES = ("application", "device", "document", "folder", "settings", "system-object")
-# The generic icon, for what nothing else resolves.
-GENERIC_NAME = "application-x-executable"
-GENERIC_ID = "document/executable"
-# Status and action symbols of the shell, drawn in a colour of its choice.
-SYMBOLS = (
-    "action/add", "action/copy", "action/cut", "action/delete", "action/delete-permanently",
-    "action/duplicate", "action/eject", "action/empty-trash", "action/info", "action/lock",
-    "action/more", "action/move", "action/new-file", "action/new-folder", "action/open-with",
-    "action/paste", "action/pause", "action/play", "action/power", "action/refresh",
-    "action/rename", "action/restart", "action/restore-from-trash", "action/search",
-    "action/select-all", "action/sort-asc", "action/sort-desc", "action/view-grid",
-    "action/view-list", "status/battery", "status/bluetooth", "status/brightness",
-    "status/flashlight", "status/volume", "status/wifi",
+# Families whose icons are pictures: applications, devices, files, folders,
+# settings, system objects and emblems. They are shown in their own colours.
+FAMILIES = ("application", "device", "document", "emblem", "folder", "settings", "system-object")
+# Families of symbols, which the interface draws in a colour of its choice.
+SYMBOLIC = ("action", "status")
+# The generic icons, for an application and for a file that nothing else resolves.
+GENERIC = (("application-x-executable", "document/executable"),
+           ("application-x-generic", "document/generic"))
+# Symbols that the interface asks for by name; a release without one is refused.
+REQUIRED = (
+    "action/add", "action/back", "action/check", "action/close", "action/copy", "action/cut",
+    "action/delete", "action/delete-permanently", "action/duplicate", "action/eject",
+    "action/empty-trash", "action/info", "action/lock", "action/more", "action/move",
+    "action/new-file", "action/new-folder", "action/open", "action/open-with", "action/paste",
+    "action/pause", "action/play", "action/power", "action/refresh", "action/rename",
+    "action/restart", "action/restore-from-trash", "action/reveal-in-folder", "action/search",
+    "action/select-all", "action/settings", "action/sort-asc", "action/sort-desc",
+    "action/view-grid", "action/view-list", "emblem/symlink", "status/battery",
+    "status/bluetooth", "status/brightness", "status/flashlight", "status/volume", "status/wifi",
 )
-# Raster sizes. Where an appearance has none of the largest, its vector file is
-# taken too: that is every small optical size and most dark appearances.
-SIZES = (128, 256)
 NOTICES = (
     "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "COMMERCIAL_LICENSE.md", "CONTRIBUTOR_GRANT.md",
     "CONTRIBUTING.md", "README.md", "docs/licensing.md", "docs/dependencies.md",
 )
 
 
-def variant(artifact):
-    return (artifact["iconId"], artifact["state"], artifact["appearance"], artifact["opticalSize"])
+def family(icon):
+    return icon.split("/")[0]
 
 
 def select(artifacts):
-    """The artifacts that the package carries."""
-    largest = {variant(a) for a in artifacts if a["format"] == "png" and a["width"] == max(SIZES)}
-    chosen = []
-    for artifact in artifacts:
-        icon = artifact["iconId"]
-        kind = artifact["format"]
-        if artifact["rtl"]:
-            continue
-        if icon.split("/")[0] in FAMILIES or icon == GENERIC_ID:
-            if (kind == "png" and artifact["width"] in SIZES) or (
-                    kind == "svg" and variant(artifact) not in largest):
-                chosen.append(artifact)
-        elif icon in SYMBOLS and kind == "svg" and artifact["appearance"] == "default":
-            chosen.append(artifact)
-    return chosen
+    """The artifacts that the package carries: every vector file of the families
+    in use, in each appearance, optical size and state. Vetrio draws each of its
+    raster files from one of these."""
+    return [a for a in artifacts
+            if a["format"] == "svg" and not a["rtl"]
+            and family(a["iconId"]) in FAMILIES + SYMBOLIC]
 
 
 def index(version, catalogue, mappings, chosen):
@@ -73,26 +63,26 @@ def index(version, catalogue, mappings, chosen):
     for artifact in chosen:
         icon = artifact["iconId"]
         states.setdefault(icon, set()).add(artifact["state"])
-        width = artifact["width"] if artifact["format"] == "png" else 0
         lines.append("\t".join(("icon", icon, artifact["state"] or "-", artifact["appearance"],
-                                artifact["opticalSize"] or "-", str(width), artifact["path"])))
+                                artifact["opticalSize"] or "-", "0", artifact["path"])))
     for icon in catalogue["icons"]:
         if icon["id"] in states and icon["defaultState"]:
             lines.append("\t".join(("default", icon["id"], icon["defaultState"])))
     defaults = {icon["id"]: icon["defaultState"] for icon in catalogue["icons"]}
     for name, target in sorted(mappings.items()):
         icon, state = (target, None) if isinstance(target, str) else (target["id"], target.get("state"))
-        # A symbol is no application icon, so only the families above are named.
-        if icon.split("/")[0] not in FAMILIES and icon != GENERIC_ID:
+        # A symbol is no picture of an application or a file, so it is not named.
+        if family(icon) not in FAMILIES:
             continue
         if (state or defaults.get(icon)) not in states.get(icon, ()):
             continue
         lines.append("\t".join(("name", name, icon, state or "-")))
-    missing = [icon for icon in (*SYMBOLS, GENERIC_ID) if icon not in states]
+    missing = [icon for icon in (*REQUIRED, *(i for _, i in GENERIC)) if icon not in states]
     if missing:
         raise SystemExit(f"the release lacks {', '.join(missing)}")
-    if not any(line.startswith(f"name\t{GENERIC_NAME}\t{GENERIC_ID}\t") for line in lines):
-        raise SystemExit(f"the release does not map {GENERIC_NAME} to {GENERIC_ID}")
+    for name, icon in GENERIC:
+        if not any(line.startswith(f"name\t{name}\t{icon}\t") for line in lines):
+            raise SystemExit(f"the release does not map {name} to {icon}")
     if any(line.count("\t") > 6 or "\n" in line for line in lines):
         raise SystemExit("a field has a tab or a newline")
     return lines
