@@ -6,6 +6,7 @@ pkg_check_modules(GObject REQUIRED IMPORTED_TARGET gobject-2.0 gio-2.0 gio-unix-
 add_library(veyrune_foundation STATIC
   Animator.cpp
   DisplayConfig.cpp
+  FileSelection.cpp
   Gio.cpp
   MainLoop.cpp
   SignalConnection.cpp

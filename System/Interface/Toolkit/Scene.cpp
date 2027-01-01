@@ -248,6 +248,40 @@ void Scene::traverse(bool backwards) {
   found[next]->invalidate();
 }
 
+void Scene::context(SkPoint point) {
+  View* found = root_.get();
+  // The topmost child that takes the point, as far down as there is one.
+  for (bool deeper = true; deeper;) {
+    deeper = false;
+    const auto& children = found->children();
+    for (std::size_t i = children.size(); i-- > 0;) {
+      View& child = *children[i];
+      if (child.visible() && child.enabled() && child.hits(child.toLocal(point))) {
+        found = &child;
+        deeper = true;
+        break;
+      }
+    }
+  }
+  for (View* view = found; view; view = view->parent()) {
+    if (view->contextRequested(view->toLocal(point))) {
+      return;
+    }
+  }
+}
+
+void Scene::copy(const std::string& text) {
+  if (output_) {
+    output_->copy(text);
+  }
+}
+
+void Scene::paste(std::function<void(std::string)> done) {
+  if (output_) {
+    output_->paste(std::move(done));
+  }
+}
+
 void Scene::textInput(const TextInputEvent& event) {
   if (focus_) {
     focus_->handleTextInput(event);

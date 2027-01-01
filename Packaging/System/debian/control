@@ -23,11 +23,11 @@ Depends: ${shlibs:Depends}, ${misc:Depends}, accountsservice, bluez, dbus-user-s
  fonts-dejavu-core, fonts-inter, fonts-noto-core, greetd, gsettings-desktop-schemas,
  hicolor-icon-theme, libegl-mesa0,
  libgl1-mesa-dri, libpam-runtime, libpam-systemd, locales, network-manager,
- pipewire-pulse, polkitd, rtkit, sudo, systemd, tzdata, upower, veyrune-device, veyrune-vetrio,
- wireplumber, xkb-data, xwayland
+ pipewire-pulse, polkitd, rtkit, shared-mime-info, sudo, systemd, tzdata, udisks2, upower,
+ veyrune-device, veyrune-vetrio, wireplumber, xdg-user-dirs, xkb-data, xwayland
 Replaces: veyrune-shell, veyrune-session
 Conflicts: veyrune-shell, veyrune-session
 Description: Veyrune, the graphical system
  The integrated compositor and interface: lock screen, setup assistant, home,
- status bar, quick settings, notifications, volume and power panels, settings,
- terminal and on-screen keyboard, started by greetd.
+ status bar, quick settings, notifications, volume and power panels, file
+ management, Files, settings, terminal and on-screen keyboard, started by greetd.

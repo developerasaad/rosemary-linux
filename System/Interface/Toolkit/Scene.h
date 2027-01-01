@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "Foundation/MainLoop.h"
@@ -18,6 +19,9 @@ class SceneOutput {
   virtual void damage(const SkIRect&) {}
   virtual void requestFrame() {}
   virtual void setTextInput(const std::optional<TextInputState>&) {}
+  // The clipboard of the seat, as text.
+  virtual void copy(const std::string&) {}
+  virtual void paste(std::function<void(std::string)>) {}
 };
 
 // A view tree shown on a surface: it routes touches, keys and input method
@@ -45,6 +49,9 @@ class Scene final : private ViewHost {
   void touch(const TouchEvent& event);
   void key(const KeyEvent& event);
   void textInput(const TextInputEvent& event);
+  // A right click or the like at a point: the deepest view there that has
+  // more to offer gets it.
+  void context(SkPoint point);
 
   std::vector<SemanticNode> semantics() const;
 
@@ -59,6 +66,8 @@ class Scene final : private ViewHost {
   void requestLayout() override;
   void requestFrame() override;
   void textInputChanged(View& view) override;
+  void copy(const std::string& text) override;
+  void paste(std::function<void(std::string)> done) override;
   void forget(View& view) override;
   void cancelTouches(const View& view) override;
   foundation::Source after(std::chrono::milliseconds delay,

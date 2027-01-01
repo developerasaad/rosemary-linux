@@ -52,6 +52,17 @@ void Images::application(ImageSlot& slot, const std::string& iconName, float siz
        std::move(set));
 }
 
+void Images::file(ImageSlot& slot, const std::vector<std::string>& names, float size, bool dark,
+                  Set set) {
+  std::string what = dark ? "dark file" : "light file";
+  for (const std::string& name : names) {
+    what += ' ' + name;
+  }
+  load(slot, std::move(what),
+       icons::FileIcon{.names = names, .size = size, .scale = scale_, .dark = dark},
+       std::move(set));
+}
+
 void Images::packaged(ImageSlot& slot, const std::string& id, float size, bool dark, Set set) {
   load(slot, (dark ? "dark " : "light ") + id,
        icons::PackagedIcon{.id = id, .size = size, .scale = scale_, .dark = dark}, std::move(set));

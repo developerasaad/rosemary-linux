@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "Foundation/FileSelection.h"
 #include "Foundation/UniqueFd.h"
 #include "include/core/SkImageInfo.h"
 #include "veyrune-interface-v1-client-protocol.h"
@@ -182,6 +183,24 @@ struct CompositorLink::Listener {
     }
   }
 
+  static void filesClipboard(void* data, veyrune_interface_v1*, std::uint32_t generation,
+                             std::int32_t descriptor) {
+    const foundation::UniqueFd files(descriptor);
+    // A file in memory, complete when it arrives.
+    std::string text;
+    char buffer[65536];
+    while (text.size() <= foundation::kMaximumSelectionBytes) {
+      const ssize_t count = read(files.get(), buffer, sizeof(buffer));
+      if (count <= 0) {
+        break;
+      }
+      text.append(buffer, static_cast<std::size_t>(count));
+    }
+    if (self(data)->events_.filesClipboard) {
+      self(data)->events_.filesClipboard(generation, std::move(text));
+    }
+  }
+
   static const veyrune_interface_v1_listener kListener;
 };
 
@@ -206,6 +225,7 @@ const veyrune_interface_v1_listener CompositorLink::Listener::kListener = {
     .bar_tone = barTone,
     .overview = overview,
     .behind = behind,
+    .files_clipboard = filesClipboard,
 };
 
 CompositorLink::~CompositorLink() {
@@ -219,7 +239,7 @@ toolkit::Display::Binder CompositorLink::binder() {
                 std::uint32_t version) {
     if (interface == veyrune_interface_v1_interface.name && !link_) {
       link_ = static_cast<veyrune_interface_v1*>(
-          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 6U)));
+          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 7U)));
       veyrune_interface_v1_add_listener(link_, &Listener::kListener, this);
     }
   };
@@ -280,6 +300,27 @@ void CompositorLink::setTheme(std::uint32_t splashColor) {
 
 void CompositorLink::setRecentsArea(const SkIRect& area) {
   veyrune_interface_v1_set_recents_area(link_, area.x(), area.y(), area.width(), area.height());
+}
+
+void CompositorLink::setClipboard(const std::string& files) {
+  if (veyrune_interface_v1_get_version(link_) < VEYRUNE_INTERFACE_V1_SET_CLIPBOARD_SINCE_VERSION) {
+    return;
+  }
+  const foundation::UniqueFd memory(memfd_create("veyrune-clipboard", MFD_CLOEXEC));
+  if (!memory ||
+      write(memory.get(), files.data(), files.size()) != static_cast<ssize_t>(files.size()) ||
+      lseek(memory.get(), 0, SEEK_SET) != 0) {
+    g_warning("cannot put files on the clipboard");
+    return;
+  }
+  veyrune_interface_v1_set_clipboard(link_, memory.get());
+}
+
+void CompositorLink::clearClipboard(std::uint32_t generation) {
+  if (veyrune_interface_v1_get_version(link_) >=
+      VEYRUNE_INTERFACE_V1_CLEAR_CLIPBOARD_SINCE_VERSION) {
+    veyrune_interface_v1_clear_clipboard(link_, generation);
+  }
 }
 
 void CompositorLink::sendSecret(const std::string& user, const auth::Secret& password, bool setup) {

@@ -10,7 +10,11 @@ add_subdirectory(Components)
 add_library(veyrune_system_components STATIC
   Components/Indicators.cpp
   Components/Network/NetworkList.cpp
-  Components/Notifications/NotificationList.cpp)
+  Components/Notifications/NotificationList.cpp
+  Components/Notifications/TransferCard.cpp
+  Components/Transfers/ConflictWatch.cpp
+  Components/Transfers/FileCommands.cpp
+  Components/Transfers/OperationRow.cpp)
 add_library(Veyrune::SystemComponents ALIAS veyrune_system_components)
 target_compile_features(veyrune_system_components PUBLIC cxx_std_20)
 target_link_libraries(veyrune_system_components

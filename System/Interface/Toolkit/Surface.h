@@ -118,6 +118,9 @@ class Surface {
   void minimize();
   // Asks to come to the front with a token of the launcher.
   void activate(const std::string& token);
+  // A token for a program that this window is about to start or raise; empty
+  // without activation.
+  void requestToken(std::function<void(const std::string&)> done);
 
   struct Impl;
 

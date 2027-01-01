@@ -1,0 +1,266 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include "Applications/Files/Files.h"
+
+#include <glib.h>
+#include <sys/stat.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
+
+#include <algorithm>
+#include <utility>
+
+#include "Applications/Files/Screens/FolderScreen.h"
+#include "Applications/Files/Screens/PlacesScreen.h"
+#include "Applications/Files/Screens/PropertiesScreen.h"
+#include "Applications/Files/Screens/TransfersScreen.h"
+#include "Foundation/Handle.h"
+#include "Services/Storage/Paths.h"
+
+namespace veyrune::files {
+namespace {
+
+constexpr toolkit::ScreenMotion kNavigation{
+    .curve = foundation::Curve::spring(0.36F, 1.0F), .parallax = 0.3F, .shade = 0.12F};
+constexpr const char* kGroup = "view";
+
+ViewChoice readView(const std::string& file) {
+  ViewChoice choice;
+  const foundation::Handle<GKeyFile, g_key_file_unref> keys(g_key_file_new());
+  if (!g_key_file_load_from_file(keys.get(), file.c_str(), G_KEY_FILE_NONE, nullptr)) {
+    return choice;
+  }
+  const int sort = g_key_file_get_integer(keys.get(), kGroup, "sort", nullptr);
+  choice.sort = static_cast<services::SortKey>(std::clamp(sort, 0, 3));
+  choice.ascending = g_key_file_get_boolean(keys.get(), kGroup, "descending", nullptr) == FALSE;
+  choice.grid = g_key_file_get_boolean(keys.get(), kGroup, "grid", nullptr) != FALSE;
+  return choice;
+}
+
+}  // namespace
+
+FilesApp::FilesApp(Environment environment, std::string settings)
+    : environment_(std::move(environment)),
+      settings_(std::move(settings)),
+      view_(readView(settings_)) {
+  commands_ = std::make_unique<interface::FileCommands>(
+      environment_.operations, environment_.applications, environment_.dialogs,
+      interface::FileCommands::Hooks{.message = environment_.message,
+                                     .openWith = environment_.openWith,
+                                     .started = [this](std::uint64_t id) { started_.insert(id); },
+                                     .asked = {}});
+  // Questions of operations started here are asked here; others by their
+  // notification.
+  conflicts_ = std::make_unique<interface::ConflictWatch>(
+      environment_.operations, environment_.dialogs,
+      [this](const services::OperationInfo& operation) { return started_.contains(operation.id); });
+  stack_ = &emplace<toolkit::ScreenStack>(kNavigation);
+  stack_->setOnLeft([this](std::unique_ptr<toolkit::View> left) { keep(std::move(left)); });
+  preferencesChanged_ = environment_.preferences.changed().connect([this] { updateScreens(); });
+}
+
+FilesApp::~FilesApp() {
+  // Screens go before what they use.
+  history_.clear();
+  clearChildren();
+}
+
+void FilesApp::layoutChildren(const toolkit::Appearance& appearance) {
+  stack_->arrange(localBounds(), appearance);
+}
+
+Screen* FilesApp::current() const { return history_.empty() ? nullptr : history_.back().screen; }
+
+void FilesApp::descend(std::unique_ptr<Screen> screen, toolkit::Transition transition) {
+  if (auto* target = host()) {
+    target->focus(nullptr);
+  }
+  stack_->settle();
+  Screen* shown = screen.get();
+  history_.push_back({.screen = shown, .held = nullptr});
+  stack_->show(std::move(screen), history_.size() == 1 ? toolkit::Transition::None : transition);
+  shown->update();
+}
+
+void FilesApp::back(std::size_t depth) {
+  if (depth == 0 || depth >= history_.size()) {
+    return;
+  }
+  if (auto* target = host()) {
+    target->focus(nullptr);
+  }
+  stack_->settle();
+  history_.resize(depth);
+  std::unique_ptr<toolkit::View> below = std::move(history_.back().held);
+  if (below) {
+    stack_->show(std::move(below), toolkit::Transition::Back);
+    history_.back().screen->update();
+  }
+}
+
+void FilesApp::keep(std::unique_ptr<toolkit::View> left) {
+  for (Entry& entry : history_) {
+    if (entry.screen == left.get()) {
+      entry.held = std::move(left);
+      return;
+    }
+  }
+}
+
+bool FilesApp::pop() {
+  if (history_.size() <= 1) {
+    return false;
+  }
+  back(history_.size() - 1);
+  if (picking_ && history_.size() <= picking_->depth) {
+    picking_.reset();
+    updateScreens();
+  }
+  return true;
+}
+
+void FilesApp::updateScreens() {
+  // Screens out of sight update as they come back.
+  if (Screen* screen = current()) {
+    screen->update();
+  }
+}
+
+void FilesApp::showPlaces() {
+  descend(std::make_unique<PlacesScreen>(*this), toolkit::Transition::Forward);
+}
+
+void FilesApp::showFolder(const std::string& uri) {
+  descend(std::make_unique<FolderScreen>(*this, services::Folder::Kind::Directory, uri),
+          toolkit::Transition::Forward);
+}
+
+void FilesApp::showTrash() {
+  descend(std::make_unique<FolderScreen>(*this, services::Folder::Kind::Trash, std::string()),
+          toolkit::Transition::Forward);
+}
+
+void FilesApp::showRecent() {
+  descend(std::make_unique<FolderScreen>(*this, services::Folder::Kind::Recent, std::string()),
+          toolkit::Transition::Forward);
+}
+
+void FilesApp::showTransfers() {
+  descend(std::make_unique<TransfersScreen>(*this), toolkit::Transition::Forward);
+}
+
+void FilesApp::showProperties(const std::string& uri) {
+  descend(std::make_unique<PropertiesScreen>(*this, uri), toolkit::Transition::Forward);
+}
+
+void FilesApp::open(const std::string& argument) {
+  if (history_.empty()) {
+    showPlaces();
+  }
+  if (argument.empty()) {
+    return;
+  }
+  environment_.dialogs.reject();
+  picking_.reset();
+  if (argument == "trash:" || argument.starts_with("trash:")) {
+    back(1);
+    showTrash();
+    return;
+  }
+  if (argument == "transfers:") {
+    back(1);
+    showTransfers();
+    return;
+  }
+  const std::string uri =
+      argument.starts_with("file:") ? argument : services::uriFromPath(argument);
+  const std::optional<std::string> path = services::pathFromUri(uri);
+  if (!path) {
+    environment_.message("Only local files can be shown");
+    return;
+  }
+  struct stat info{};
+  const bool folder = stat(path->c_str(), &info) == 0 && S_ISDIR(info.st_mode);
+  const std::string shown = folder ? uri : services::uriFromPath(services::parentOf(*path));
+  // Not stacked on itself when asked again.
+  if (Screen* screen = current(); screen && screen->uri() == shown) {
+    return;
+  }
+  back(1);
+  showFolder(shown);
+}
+
+void FilesApp::pick(services::OperationType type, std::vector<std::string> uris) {
+  picking_ = Picking{.type = type, .uris = std::move(uris), .depth = history_.size()};
+  showPlaces();
+}
+
+void FilesApp::confirmPick(const std::string& folder) {
+  if (!picking_) {
+    return;
+  }
+  const Picking chosen = *picking_;
+  picking_.reset();
+  back(chosen.depth);
+  if (chosen.type == services::OperationType::Move) {
+    commands_->moveTo(chosen.uris, folder);
+  } else {
+    commands_->copyTo(chosen.uris, folder);
+  }
+}
+
+void FilesApp::cancelPick() {
+  if (picking_) {
+    const std::size_t depth = picking_->depth;
+    picking_.reset();
+    back(depth);
+  }
+}
+
+void FilesApp::setClipboard(std::optional<foundation::FileSelection> clipboard) {
+  if (clipboard != clipboard_) {
+    clipboard_ = std::move(clipboard);
+    updateScreens();
+  }
+}
+
+void FilesApp::putOnClipboard(bool cut, const std::vector<std::string>& uris) {
+  if (uris.empty()) {
+    return;
+  }
+  foundation::FileSelection selection{.cut = cut, .uris = uris};
+  environment_.setClipboard(selection);
+  setClipboard(std::move(selection));
+}
+
+void FilesApp::setView(const ViewChoice& view) {
+  view_ = view;
+  const foundation::Handle<GKeyFile, g_key_file_unref> keys(g_key_file_new());
+  g_key_file_set_integer(keys.get(), kGroup, "sort", static_cast<int>(view_.sort));
+  g_key_file_set_boolean(keys.get(), kGroup, "descending", !view_.ascending);
+  g_key_file_set_boolean(keys.get(), kGroup, "grid", view_.grid);
+  g_mkdir_with_parents(services::parentOf(settings_).c_str(), S_IRWXU);
+  g_key_file_save_to_file(keys.get(), settings_.c_str(), nullptr);
+  updateScreens();
+}
+
+void FilesApp::ask(std::uint64_t operation) { conflicts_->ask(operation); }
+
+bool FilesApp::handleKey(const toolkit::KeyEvent& event) {
+  if (!event.pressed) {
+    return false;
+  }
+  Screen* screen = current();
+  if (event.keysym == XKB_KEY_Escape || event.keysym == XKB_KEY_XF86Back) {
+    if (environment_.dialogs.shown()) {
+      return false;  // closed by the window's root
+    }
+    if (screen && screen->back()) {
+      return true;
+    }
+    return pop();
+  }
+  return !environment_.dialogs.shown() && screen && screen->handleShortcut(event);
+}
+
+}  // namespace veyrune::files

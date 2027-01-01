@@ -4,7 +4,10 @@
 
 #include <cstddef>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include "Foundation/Animator.h"
 #include "Interface/Toolkit/Input.h"
@@ -47,6 +50,9 @@ class TextField : public View {
 
   // Typing changes nothing; setText() still does.
   void setReadOnly(bool readOnly) { readOnly_ = readOnly; }
+  // False where the clipboard must not reach the field, as on the lock screen.
+  void setClipboard(bool allowed) { clipboard_ = allowed; }
+  bool hasSelection() const { return anchor_ && *anchor_ != cursor_; }
   void setOnChange(std::function<void(const std::string&)> callback) {
     changed_ = std::move(callback);
   }
@@ -72,6 +78,16 @@ class TextField : public View {
  private:
   void wipe();
   void insert(const std::string& text);
+  // The selected bytes, in order.
+  std::pair<std::size_t, std::size_t> selection() const;
+  // Removes what is selected; false when nothing is.
+  bool eraseSelection();
+  // Moves the cursor, extending the selection or dropping it.
+  void moveTo(std::size_t position, bool extend);
+  // Ctrl+A, C, X and V.
+  bool handleShortcut(const KeyEvent& event);
+  // A position in the text as a position in the text as shown.
+  std::size_t shownOffset(std::size_t position) const;
   void erase(std::size_t from, std::size_t to);
   // The start of the character before or after a position.
   std::size_t previous(std::size_t position) const;
@@ -95,6 +111,9 @@ class TextField : public View {
   std::string text_;
   std::string preedit_;
   std::size_t cursor_ = 0;
+  std::optional<std::size_t> anchor_;  // the other end of the selection
+  bool clipboard_ = true;
+  std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
   bool systemKeyboard_ = true;
   bool readOnly_ = false;
   TapRecognizer tap_;

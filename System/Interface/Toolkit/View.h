@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -81,6 +82,8 @@ class ViewHost {
   // Whether the focus was moved with a keyboard, so that it must be marked.
   virtual bool focusVisible() const = 0;
   virtual void textInputChanged(View& view) = 0;
+  virtual void copy(const std::string& text) = 0;
+  virtual void paste(std::function<void(std::string)> done) = 0;
   virtual void forget(View& view) = 0;  // the view is leaving the tree
   // Cancels the touches that the view or anything in it holds, as when it stops
   // being something to act on while it is still shown.
@@ -169,6 +172,9 @@ class View {
   // What the input method is told while the view is focused.
   virtual std::optional<TextInputState> textInput() const { return std::nullopt; }
   virtual void focusChanged() {}
+  // A right click or the like at a point in the view's coordinates; true when
+  // the view offers something.
+  virtual bool contextRequested(SkPoint) { return false; }
   // Whether Tab may bring the focus here, and whether Tab keeps the focus within
   // this view, as a dialog does.
   virtual bool focusable() const { return false; }

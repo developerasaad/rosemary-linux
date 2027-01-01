@@ -33,7 +33,11 @@ struct Notification {
   std::string body;
   std::vector<NotificationAction> actions;
   bool critical = false;
-
+  // Work under way, such as a transfer: it stays until its sender closes it,
+  // makes no banner and cannot be swiped away.
+  bool ongoing = false;
+  int progress = -1;      // of 100, from the "value" hint; -1 for none
+  std::string kind = {};  // Veyrune's x-veyrune-kind hint, for a presentation of its own
   bool operator==(const Notification&) const = default;
 };
 

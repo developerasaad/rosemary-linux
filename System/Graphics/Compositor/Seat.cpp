@@ -152,7 +152,15 @@ void Compositor::Impl::initializeSeat() {
 
   listeners.setSelection.connect(seat->events.request_set_selection, [this](void* data) {
     const auto* event = static_cast<wlr_seat_request_set_selection_event*>(data);
+    if (clipboard) {
+      clipboard->requested(event->source);
+    }
     wlr_seat_set_selection(seat, event->source, event->serial);
+  });
+  listeners.selectionSet.connect(seat->events.set_selection, [this](void*) {
+    if (clipboard) {
+      clipboard->changed();
+    }
   });
 }
 

@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="6">
+  <interface name="veyrune_interface_v1" version="7">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -159,6 +159,17 @@ SPDX-License-Identifier: BSD-3-Clause
       <arg name="amount" type="fixed" summary="from 0, at rest, to 1, gone back"/>
     </event>
 
+    <event name="files_clipboard" since="7">
+      <description summary="the files on the clipboard">
+        Sent as the clipboard changes. The descriptor holds
+        x-special/gnome-copied-files text, "copy" or "cut" followed by file
+        URIs, and is empty when the clipboard holds no files. The generation
+        names this selection for clear_clipboard.
+      </description>
+      <arg name="generation" type="uint"/>
+      <arg name="files" type="fd"/>
+    </event>
+
     <request name="activate">
       <description summary="bring a window to the front"/>
       <arg name="id" type="uint"/>
@@ -273,6 +284,19 @@ SPDX-License-Identifier: BSD-3-Clause
         one frame. It applies while that surface is mapped.
       </description>
       <arg name="strength" type="fixed"/>
+    </request>
+    <request name="set_clipboard" since="7">
+      <description summary="put files on the clipboard">
+        The descriptor holds x-special/gnome-copied-files text. The compositor
+        offers it in every format that it implies.
+      </description>
+      <arg name="files" type="fd"/>
+    </request>
+    <request name="clear_clipboard" since="7">
+      <description summary="empty the clipboard of a generation">
+        As after a cut was pasted. Ignored if the clipboard changed since.
+      </description>
+      <arg name="generation" type="uint"/>
     </request>
     <request name="dismiss_keyboard" since="4">
       <description summary="the user put the keyboard away">

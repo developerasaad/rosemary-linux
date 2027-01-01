@@ -190,6 +190,7 @@ SYSTEM_COMPONENTS = (
     "Interface/Components/NavigationBar", "Interface/Components/Indicators",
     "Interface/Components/QuickSettings/", "Interface/Components/Network/",
     "Interface/Components/Notifications/", "Interface/Components/PowerMenu",
+    "Interface/Components/Transfers/",
     "Interface/Components/VolumePanel")
 LAYER_RULES = [
     (("System/Foundation/",), ("Services/", "Graphics/", "Interface/", "Core/", "Applications/")),

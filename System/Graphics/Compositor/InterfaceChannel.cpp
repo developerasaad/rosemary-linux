@@ -5,6 +5,7 @@
 #include <glib.h>
 #include <signal.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -124,6 +125,12 @@ struct InterfaceChannel::Requests {
   static void dismissKeyboard(wl_client*, wl_resource* resource) {
     handler(resource).dismissKeyboard();
   }
+  static void setClipboard(wl_client*, wl_resource* resource, std::int32_t files) {
+    handler(resource).setClipboard(foundation::UniqueFd(files));
+  }
+  static void clearClipboard(wl_client*, wl_resource* resource, std::uint32_t generation) {
+    handler(resource).clearClipboard(generation);
+  }
   static void destroyed(wl_resource* resource) {
     InterfaceChannel* owner = channel(resource);
     if (owner && owner->resource_ == resource) {
@@ -155,6 +162,8 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .drawn = drawn,
     .acknowledge_icons = acknowledgeIcons,
     .set_backdrop = setBackdrop,
+    .set_clipboard = setClipboard,
+    .clear_clipboard = clearClipboard,
     .dismiss_keyboard = dismissKeyboard,
 };
 
@@ -166,7 +175,7 @@ InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* displ
       handler_(handler),
       command_(std::move(command)),
       testHooks_(testHooks) {
-  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 6, this, &bind);
+  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 7, this, &bind);
   wl_display_set_global_filter(display_, &filter, this);
   clientDestroy_.owner = this;
   clientDestroy_.listener.notify = [](wl_listener* listener, void*) {
@@ -410,6 +419,21 @@ void InterfaceChannel::sendBehind(float amount) {
       wl_resource_get_version(resource_) >= VEYRUNE_INTERFACE_V1_BEHIND_SINCE_VERSION) {
     veyrune_interface_v1_send_behind(resource_, wl_fixed_from_double(static_cast<double>(amount)));
   }
+}
+
+void InterfaceChannel::sendClipboard(std::uint32_t generation, const std::string& files) {
+  if (!resource_ ||
+      wl_resource_get_version(resource_) < VEYRUNE_INTERFACE_V1_FILES_CLIPBOARD_SINCE_VERSION) {
+    return;
+  }
+  // A file in memory, so that neither side blocks on the other.
+  const foundation::UniqueFd memory(memfd_create("veyrune-clipboard", MFD_CLOEXEC));
+  if (!memory ||
+      write(memory.get(), files.data(), files.size()) != static_cast<ssize_t>(files.size()) ||
+      lseek(memory.get(), 0, SEEK_SET) != 0) {
+    return;
+  }
+  veyrune_interface_v1_send_files_clipboard(resource_, generation, memory.get());
 }
 
 void InterfaceChannel::sendReady() {

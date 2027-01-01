@@ -16,6 +16,9 @@ struct PreferenceState {
   int lockSeconds = 60;  // of inactivity before the screen turns off and locks
   bool hour24 = true;
   bool lockNotifications = false;  // show their text on the lock screen
+  // Show hidden files wherever Veyrune lists files. A choice of presentation
+  // only: operations on folders include everything in them.
+  bool showHidden = false;
 
   bool operator==(const PreferenceState&) const = default;
 };

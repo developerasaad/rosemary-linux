@@ -29,4 +29,20 @@ class ProgressBar final : public View {
   bool active_ = true;
 };
 
+// A thin bar filled to a known share of an operation.
+class ProgressMeter final : public View {
+ public:
+  // From 0 to 1.
+  void setValue(float value);
+  float value() const { return value_; }
+  void paint(SkCanvas& canvas, const Appearance& appearance) const override;
+  Semantics semantics() const override;
+
+ protected:
+  SkSize onMeasure(const Constraints& constraints, const Appearance&) override;
+
+ private:
+  float value_ = 0;
+};
+
 }  // namespace veyrune::toolkit

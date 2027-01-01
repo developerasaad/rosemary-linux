@@ -7,8 +7,10 @@
 #pragma once
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
@@ -48,6 +50,18 @@ class Window {
   void copy(std::string text) { display_->copy(std::move(text)); }
   // Calls done with the clipboard's text; not called when it holds none.
   void paste(std::function<void(std::string)> done) { display_->paste(std::move(done)); }
+  // The clipboard in several formats, as Display's.
+  void offer(std::map<std::string, std::string> formats) { display_->offer(std::move(formats)); }
+  const std::vector<std::string>& selectionTypes() const { return display_->selectionTypes(); }
+  void read(const std::string& type, std::function<void(std::string)> done) {
+    display_->read(type, std::move(done));
+  }
+  void setOnSelection(std::function<void()> callback) {
+    display_->setOnSelection(std::move(callback));
+  }
+  void requestToken(std::function<void(const std::string&)> done) {
+    surface_->requestToken(std::move(done));
+  }
   // Comes to the front with an activation token.
   void activate(const std::string& token) { surface_->activate(token); }
 

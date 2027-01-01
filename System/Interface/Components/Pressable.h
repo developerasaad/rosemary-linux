@@ -1,23 +1,27 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
+
 #pragma once
 
 #include <functional>
 #include <utility>
 
 #include "Foundation/Animator.h"
+#include "Foundation/MainLoop.h"
 #include "Interface/Toolkit/Input.h"
 #include "Interface/Toolkit/View.h"
 
 namespace veyrune::toolkit {
 
-// The press handling of buttons, tiles and rows.
+// A view that a tap activates and that shows it is pressed. A long press, or a
+// right click, asks for what else it offers.
 class Pressable : public View {
  public:
   void setOnClick(std::function<void()> callback) { clicked_ = std::move(callback); }
+  void setOnLongPress(std::function<void()> callback) { held_ = std::move(callback); }
   bool pressed() const { return pressed_; }
-
   EventResult handle(const TouchEvent& event) override;
+  bool contextRequested(SkPoint point) override;
   bool onFrame(Time now) override;
 
  protected:
@@ -33,6 +37,8 @@ class Pressable : public View {
   Animator press_{0, 0.01F};
   bool pressed_ = false;
   std::function<void()> clicked_;
+  std::function<void()> held_;
+  foundation::Source longPress_;
 };
 
 }  // namespace veyrune::toolkit

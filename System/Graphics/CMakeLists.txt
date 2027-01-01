@@ -44,6 +44,7 @@ target_link_libraries(veyrune_server_protocols PUBLIC PkgConfig::CompositorSyste
 
 add_library(veyrune_compositor STATIC
   Compositor/BackdropBlur.cpp
+  Compositor/Clipboard.cpp
   Compositor/Compositor.cpp
   Compositor/Gestures.cpp
   Compositor/InputMethod.cpp

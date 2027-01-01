@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+[Desktop Entry]
+Type=Application
+Name=Files
+Icon=system-file-manager
+Exec=/usr/libexec/veyrune/veyrune-files %U
+MimeType=inode/directory;
+Categories=System;Utility;FileManager;

@@ -147,6 +147,7 @@ LockScreen::LockScreen() {
   password_->setLook(toolkit::TextFieldLook::Pill);
   // The keyboard below is its own.
   password_->setSystemKeyboard(false);
+  password_->setClipboard(false);
   password_->setOnSubmit([this] { submit(); });
   keyboard_ =
       &entry_->emplace<toolkit::Keyboard>([this](const toolkit::KeyEvent& event) { type(event); });

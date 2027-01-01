@@ -72,11 +72,11 @@ constexpr const char* kInterface = R"(<node>
 // The server's list for the applications of the session, such as Settings.
 constexpr const char* kListPath = "/org/veyrune/Notifications";
 constexpr const char* kListInterface = "org.veyrune.Notifications1";
-constexpr const char* kListType = "(a(usssssba(ss)))";
+constexpr const char* kListType = "(a(usssssbbisa(ss)))";
 constexpr const char* kListXml = R"xml(<node>
   <interface name="org.veyrune.Notifications1">
     <method name="List">
-      <arg type="a(usssssba(ss))" direction="out"/>
+      <arg type="a(usssssbbisa(ss))" direction="out"/>
     </method>
     <method name="Dismiss">
       <arg type="u" direction="in"/>
@@ -91,7 +91,7 @@ constexpr const char* kListXml = R"xml(<node>
 
 GVariant* packList(const std::optional<std::vector<Notification>>& list) {
   GVariantBuilder all;
-  g_variant_builder_init(&all, G_VARIANT_TYPE("a(usssssba(ss))"));
+  g_variant_builder_init(&all, G_VARIANT_TYPE("a(usssssbbisa(ss))"));
   if (list) {
     for (const Notification& each : *list) {
       GVariantBuilder actions;
@@ -99,12 +99,14 @@ GVariant* packList(const std::optional<std::vector<Notification>>& list) {
       for (const NotificationAction& action : each.actions) {
         g_variant_builder_add(&actions, "(ss)", action.key.c_str(), action.label.c_str());
       }
-      g_variant_builder_add(&all, "(usssssba(ss))", each.id, each.appName.c_str(),
+      g_variant_builder_add(&all, "(usssssbbisa(ss))", each.id, each.appName.c_str(),
                             each.appIcon.c_str(), each.desktopEntry.c_str(), each.summary.c_str(),
-                            each.body.c_str(), static_cast<gboolean>(each.critical), &actions);
+                            each.body.c_str(), static_cast<gboolean>(each.critical),
+                            static_cast<gboolean>(each.ongoing), each.progress, each.kind.c_str(),
+                            &actions);
     }
   }
-  return g_variant_new("(a(usssssba(ss)))", &all);
+  return g_variant_new("(a(usssssbbisa(ss)))", &all);
 }
 
 std::vector<Notification> unpackList(GVariant* reply) {
@@ -119,9 +121,13 @@ std::vector<Notification> unpackList(GVariant* reply) {
   const char* summary = nullptr;
   const char* body = nullptr;
   gboolean critical = FALSE;
+  gboolean ongoing = FALSE;
+  gint32 progress = -1;
+  const char* kind = nullptr;
   GVariantIter* actions = nullptr;
-  while (g_variant_iter_next(&items, "(u&s&s&s&s&sba(ss))", &id, &appName, &appIcon, &desktopEntry,
-                             &summary, &body, &critical, &actions)) {
+  while (g_variant_iter_next(&items, "(u&s&s&s&s&sbbi&sa(ss))", &id, &appName, &appIcon,
+                             &desktopEntry, &summary, &body, &critical, &ongoing, &progress, &kind,
+                             &actions)) {
     Notification next{.id = id,
                       .appName = appName,
                       .appIcon = appIcon,
@@ -129,7 +135,10 @@ std::vector<Notification> unpackList(GVariant* reply) {
                       .summary = summary,
                       .body = body,
                       .actions = {},
-                      .critical = critical != FALSE};
+                      .critical = critical != FALSE,
+                      .ongoing = ongoing != FALSE,
+                      .progress = progress,
+                      .kind = kind};
     const char* key = nullptr;
     const char* label = nullptr;
     while (g_variant_iter_next(actions, "(&s&s)", &key, &label)) {
@@ -212,7 +221,9 @@ struct Notifications::Impl {
     guint32 id = 0;
     if (called == "Dismiss") {
       g_variant_get(parameters, "(u)", &id);
-      impl->close(id, Reason::Dismissed);
+      if (!impl->has(id) || !impl->find(id)->ongoing) {
+        impl->close(id, Reason::Dismissed);
+      }
     } else {  // Invoke
       const char* key = nullptr;
       g_variant_get(parameters, "(u&s)", &id, &key);
@@ -229,9 +240,13 @@ struct Notifications::Impl {
         notification.actions.end()) {
       return;
     }
-    if (!tokens) {
+    // Work under way stays; its actions control it.
+    const bool ongoing = notification.ongoing;
+    if (!tokens || ongoing) {
       emit("ActionInvoked", g_variant_new("(us)", id, actionKey.c_str()));
-      close(id, Reason::Dismissed);
+      if (!ongoing) {
+        close(id, Reason::Dismissed);
+      }
       return;
     }
     // The sender may then raise its window.
@@ -315,6 +330,17 @@ struct Notifications::Impl {
     }
     guchar urgency = 1;
     next.critical = g_variant_lookup(hints.get(), "urgency", "y", &urgency) && urgency == 2;
+    gboolean ongoing = FALSE;
+    next.ongoing =
+        g_variant_lookup(hints.get(), "x-veyrune-ongoing", "b", &ongoing) && ongoing != FALSE;
+    gint32 progress = -1;
+    if (g_variant_lookup(hints.get(), "value", "i", &progress)) {
+      next.progress = std::clamp(progress, 0, 100);
+    }
+    const char* kind = nullptr;
+    if (g_variant_lookup(hints.get(), "x-veyrune-kind", "&s", &kind)) {
+      next.kind = displayText(kind, kKeyBytes);
+    }
     // Pairs of a key and its label.
     for (std::size_t i = 0; actions[i] != nullptr && actions[i + 1] != nullptr &&
                             next.actions.size() < kMaximumActions;
@@ -325,22 +351,34 @@ struct Notifications::Impl {
       }
     }
 
-    if (has(replaces)) {
+    const bool replacing = has(replaces);
+    if (replacing) {
       next.id = replaces;
-      list->erase(find(replaces));
     } else {
       do {
         next.id = ++lastId;
       } while (next.id == 0 || has(next.id));
     }
     const std::uint32_t id = next.id;
-    list->insert(list->begin(), std::move(next));
+    const bool critical = next.critical;
+    const bool stays = next.ongoing;
+    if (replacing && stays && find(id)->ongoing) {
+      *find(id) = std::move(next);  // in place, so that progress moves nothing
+    } else {
+      if (replacing) {
+        list->erase(find(id));
+      }
+      list->insert(list->begin(), std::move(next));
+    }
     timers.erase(id);
-    if (const auto timeout = notificationTimeout(expiry, list->front().critical)) {
+    if (const auto timeout = notificationTimeout(expiry, critical); timeout && !stays) {
       timers[id] = loop.after(*timeout, [this, id] { close(id, Reason::Expired); });
     }
+    // The oldest ones without work under way make room.
     while (list->size() > kMaximumCount) {
-      remove(list->back().id, Reason::Undefined);
+      const auto oldest = std::find_if(list->rbegin(), list->rend(),
+                                       [](const Notification& each) { return !each.ongoing; });
+      remove(oldest == list->rend() ? list->back().id : oldest->id, Reason::Undefined);
     }
     changed.emit();
     return id;
@@ -433,6 +471,9 @@ void Notifications::dismiss(std::uint32_t id) {
   if (impl_->role == Role::Application) {
     impl_->request("Dismiss", g_variant_new("(u)", id));
     return;
+  }
+  if (impl_->has(id) && impl_->find(id)->ongoing) {
+    return;  // work under way is ended by its controls, not swiped away
   }
   impl_->close(id, Reason::Dismissed);
 }

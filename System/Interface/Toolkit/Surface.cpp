@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 #include "Interface/Toolkit/DisplayImpl.h"
 #include "include/core/SkCanvas.h"
@@ -191,6 +192,9 @@ Surface::Impl::Impl(Display::Impl& owner, Role kind) : display(owner), role(kind
 }
 
 Surface::Impl::~Impl() {
+  if (token) {
+    xdg_activation_token_v1_destroy(token);
+  }
   if (scene) {
     scene->setOutput(nullptr);
   }
@@ -627,6 +631,50 @@ void Surface::minimize() {
 void Surface::activate(const std::string& token) {
   if (impl_->display.activation && impl_->surface && !token.empty()) {
     xdg_activation_v1_activate(impl_->display.activation, token.c_str(), impl_->surface);
+  }
+}
+
+void Surface::requestToken(std::function<void(const std::string&)> done) {
+  Impl* impl = impl_.get();
+  if (!impl->display.activation || !impl->surface) {
+    done({});
+    return;
+  }
+  if (impl->token) {
+    xdg_activation_token_v1_destroy(impl->token);
+  }
+  impl->tokenDone = std::move(done);
+  impl->token = xdg_activation_v1_get_activation_token(impl->display.activation);
+  static const xdg_activation_token_v1_listener kToken = {
+      .done =
+          [](void* data, xdg_activation_token_v1* answered, const char* value) {
+            auto* owner = static_cast<Impl*>(data);
+            xdg_activation_token_v1_destroy(answered);
+            owner->token = nullptr;
+            if (const auto waiting = std::exchange(owner->tokenDone, nullptr)) {
+              waiting(value);
+            }
+          },
+  };
+  xdg_activation_token_v1_add_listener(impl->token, &kToken, impl);
+  if (impl->display.seat) {
+    xdg_activation_token_v1_set_serial(impl->token, impl->display.serial, impl->display.seat);
+  }
+  xdg_activation_token_v1_set_surface(impl->token, impl->surface);
+  xdg_activation_token_v1_commit(impl->token);
+}
+
+void Surface::Impl::copy(const std::string& text) {
+  display.offer({{"text/plain;charset=utf-8", text}});
+}
+
+void Surface::Impl::paste(std::function<void(std::string)> done) {
+  for (const char* type : {"text/plain;charset=utf-8", "text/plain", "UTF8_STRING"}) {
+    const auto& types = display.selectionTypes;
+    if (std::find(types.begin(), types.end(), type) != types.end()) {
+      display.read(type, std::move(done));
+      return;
+    }
   }
 }
 

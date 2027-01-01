@@ -39,16 +39,35 @@ const ApplicationWindow* Activation::window(const std::string& appId,
   return startupClass.empty() ? nullptr : link_.findApplication(startupClass);
 }
 
-void Activation::open(const std::string& entryId) {
-  const std::string appId = applicationId(entryId);
-  std::string startupClass;
+std::string Activation::startupClassOf(const std::string& entryId) const {
   if (const auto& entries = applications_.entries()) {
     for (const services::ApplicationEntry& entry : *entries) {
       if (entry.id == entryId) {
-        startupClass = entry.startupClass;
+        return entry.startupClass;
       }
     }
   }
+  return {};
+}
+
+void Activation::openFiles(const std::string& entryId, const std::vector<std::string>& uris) {
+  const std::string appId = applicationId(entryId);
+  const std::string startupClass = startupClassOf(entryId);
+  if (window(appId, startupClass)) {
+    // The running application raises itself with the token.
+    link_.getToken({}, {}, [this, entryId, appId, uris](const std::string& token) {
+      applications_.open(entryId, uris, report(appId), token);
+    });
+    return;
+  }
+  begin(appId, startupClass, [this, entryId, appId, uris](const std::string& token) {
+    applications_.open(entryId, uris, report(appId), token);
+  });
+}
+
+void Activation::open(const std::string& entryId) {
+  const std::string appId = applicationId(entryId);
+  const std::string startupClass = startupClassOf(entryId);
   if (const ApplicationWindow* open = window(appId, startupClass)) {
     link_.activate(open->id);
     return;

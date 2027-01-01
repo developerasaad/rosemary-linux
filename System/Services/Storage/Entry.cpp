@@ -1,0 +1,214 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include "Services/Storage/Entry.h"
+
+#include <gio/gio.h>
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <utility>
+
+#include "Foundation/Handle.h"
+#include "Foundation/Text.h"
+#include "Services/Storage/Paths.h"
+
+namespace veyrune::services {
+namespace {
+
+constexpr const char* kAttributes =
+    "standard::name,standard::display-name,standard::type,standard::size,standard::is-hidden,"
+    "standard::is-backup,standard::is-symlink,standard::fast-content-type,standard::icon,"
+    "time::modified,access::can-read,access::can-write,access::can-rename,access::can-delete,"
+    "access::can-trash";
+constexpr std::size_t kNameBytes = 512;
+
+std::string contentType(GFileInfo* info) {
+  const char* type =
+      g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE);
+  return type ? type : "application/octet-stream";
+}
+
+bool flag(GFileInfo* info, const char* attribute) {
+  return g_file_info_get_attribute_boolean(info, attribute) != FALSE;
+}
+
+FileEntry entryOf(GFile* file, GFileInfo* info) {
+  FileEntry entry;
+  const foundation::GCharPtr uri(g_file_get_uri(file));
+  entry.uri = uri.get();
+  const char* name = g_file_info_get_display_name(info);
+  entry.name = displayText(name ? name : "", kNameBytes);
+  const GFileType type = g_file_info_get_file_type(info);
+  entry.link = g_file_info_get_is_symlink(info) != FALSE;
+  entry.folder = type == G_FILE_TYPE_DIRECTORY;
+  entry.mime = entry.folder ? std::string("inode/directory") : contentType(info);
+  // Without following links a link says nothing of what it points to.
+  if (entry.link && type == G_FILE_TYPE_SYMBOLIC_LINK) {
+    const foundation::GObjectPtr<GFileInfo> target(
+        g_file_query_info(file, "standard::type,standard::fast-content-type",
+                          G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
+    if (target) {
+      entry.folder = g_file_info_get_file_type(target.get()) == G_FILE_TYPE_DIRECTORY;
+      entry.mime = entry.folder ? std::string("inode/directory") : contentType(target.get());
+    }
+  }
+  const foundation::GObjectPtr<GIcon> icon(g_content_type_get_icon(entry.mime.c_str()));
+  if (entry.folder) {
+    entry.icons = {"folder"};
+  } else if (icon && G_IS_THEMED_ICON(icon.get())) {
+    for (const char* const* each = g_themed_icon_get_names(G_THEMED_ICON(icon.get()));
+         each != nullptr && *each != nullptr && entry.icons.size() < 4; ++each) {
+      entry.icons.emplace_back(*each);
+    }
+  }
+  entry.hidden = flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN) ||
+                 flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_BACKUP);
+  entry.size = entry.folder ? 0 : static_cast<std::uint64_t>(g_file_info_get_size(info));
+  entry.modified = static_cast<std::int64_t>(
+      g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED));
+  entry.canRead = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_READ);
+  entry.canWrite = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
+  entry.canRename = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_RENAME);
+  entry.canDelete = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_DELETE);
+  entry.canTrash = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_TRASH);
+  return entry;
+}
+
+// Orders names as people count them, with "file2" before "file10".
+std::string collationKey(const std::string& name) {
+  const foundation::GCharPtr key(g_utf8_collate_key_for_filename(name.c_str(), -1));
+  return key.get();
+}
+
+}  // namespace
+
+std::optional<FileEntry> queryEntry(const std::string& uri) {
+  const foundation::GObjectPtr<GFile> file(g_file_new_for_uri(uri.c_str()));
+  const foundation::GObjectPtr<GFileInfo> info(g_file_query_info(
+      file.get(), kAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, nullptr));
+  if (!info) {
+    return std::nullopt;
+  }
+  return entryOf(file.get(), info.get());
+}
+
+FolderContents listFolder(const std::string& uri) {
+  FolderContents contents;
+  const foundation::GObjectPtr<GFile> folder(g_file_new_for_uri(uri.c_str()));
+  GError* error = nullptr;
+  const foundation::GObjectPtr<GFileEnumerator> children(g_file_enumerate_children(
+      folder.get(), kAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, &error));
+  if (!children) {
+    const foundation::GErrorPtr reason(error);
+    contents.error = reason ? reason->message : "The folder can't be opened.";
+    return contents;
+  }
+  while (true) {
+    GFileInfo* info = nullptr;
+    GFile* child = nullptr;
+    if (!g_file_enumerator_iterate(children.get(), &info, &child, nullptr, &error)) {
+      const foundation::GErrorPtr reason(error);
+      contents.error = reason ? reason->message : "The folder can't be read.";
+      break;
+    }
+    if (!info) {
+      break;
+    }
+    contents.entries.push_back(entryOf(child, info));
+  }
+  const foundation::GObjectPtr<GFileInfo> self(g_file_query_info(
+      folder.get(), G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE, G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
+  contents.canWrite = self && flag(self.get(), G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
+  return contents;
+}
+
+std::optional<FileDetails> queryDetails(const std::string& uri) {
+  std::optional<FileEntry> entry = queryEntry(uri);
+  const std::optional<std::string> path = pathFromUri(uri);
+  struct stat info{};
+  if (!entry || !path || lstat(path->c_str(), &info) != 0) {
+    return std::nullopt;
+  }
+  FileDetails details;
+  details.entry = std::move(*entry);
+  details.path = shownName(*path);
+  details.mode = info.st_mode;
+  details.accessed = info.st_atim.tv_sec;
+  const foundation::GObjectPtr<GFile> file(g_file_new_for_uri(uri.c_str()));
+  const foundation::GObjectPtr<GFileInfo> owners(
+      g_file_query_info(file.get(), "owner::user,owner::group,standard::symlink-target",
+                        G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, nullptr));
+  if (owners) {
+    const char* user = g_file_info_get_attribute_string(owners.get(), "owner::user");
+    const char* group = g_file_info_get_attribute_string(owners.get(), "owner::group");
+    const char* target =
+        g_file_info_get_attribute_byte_string(owners.get(), "standard::symlink-target");
+    details.owner = user ? displayText(user, kNameBytes) : std::to_string(info.st_uid);
+    details.group = group ? displayText(group, kNameBytes) : std::to_string(info.st_gid);
+    details.linkTarget = target ? shownName(target) : std::string();
+  }
+  const foundation::GObjectPtr<GFileInfo> space(g_file_query_filesystem_info(
+      file.get(), "filesystem::size,filesystem::free,filesystem::readonly", nullptr, nullptr));
+  if (space) {
+    details.totalBytes =
+        g_file_info_get_attribute_uint64(space.get(), G_FILE_ATTRIBUTE_FILESYSTEM_SIZE);
+    details.freeBytes =
+        g_file_info_get_attribute_uint64(space.get(), G_FILE_ATTRIBUTE_FILESYSTEM_FREE);
+    details.readOnlyStorage = flag(space.get(), G_FILE_ATTRIBUTE_FILESYSTEM_READONLY);
+  }
+  return details;
+}
+
+std::vector<FileEntry> arranged(const std::vector<FileEntry>& entries,
+                                const Arrangement& arrangement) {
+  struct Keyed {
+    std::string name;
+    const FileEntry* entry;
+  };
+  std::vector<Keyed> keyed;
+  for (const FileEntry& entry : entries) {
+    if (arrangement.showHidden || !entry.hidden) {
+      keyed.push_back({collationKey(entry.name), &entry});
+    }
+  }
+  std::stable_sort(keyed.begin(), keyed.end(),
+                   [&arrangement](const Keyed& left, const Keyed& right) {
+                     const FileEntry& a = *left.entry;
+                     const FileEntry& b = *right.entry;
+                     if (a.folder != b.folder) {
+                       return a.folder;
+                     }
+                     int order = 0;
+                     switch (arrangement.key) {
+                       case SortKey::Name:
+                         break;
+                       case SortKey::Size:
+                         order = a.size < b.size ? -1 : a.size > b.size ? 1 : 0;
+                         break;
+                       case SortKey::Modified:
+                         order = a.modified < b.modified ? -1 : a.modified > b.modified ? 1 : 0;
+                         break;
+                       case SortKey::Type:
+                         order = a.mime.compare(b.mime);
+                         break;
+                     }
+                     if (order == 0) {
+                       order = left.name.compare(right.name);
+                     }
+                     return arrangement.ascending ? order < 0 : order > 0;
+                   });
+  std::vector<FileEntry> shown;
+  shown.reserve(keyed.size());
+  for (const Keyed& each : keyed) {
+    shown.push_back(*each.entry);
+  }
+  return shown;
+}
+
+std::string formattedSize(std::uint64_t bytes) {
+  const foundation::GCharPtr text(g_format_size(bytes));
+  return text.get();
+}
+
+}  // namespace veyrune::services

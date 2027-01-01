@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "Foundation/Gio.h"
 #include "Foundation/MainLoop.h"
@@ -26,6 +27,8 @@ class Activation {
 
   // Opens the application of a desktop entry id.
   void open(const std::string& entryId);
+  // Opens files or folders with the application of a desktop entry id.
+  void openFiles(const std::string& entryId, const std::vector<std::string>& uris);
   // Opens Settings at a screen, or its first one for an empty name.
   void openSettings(const std::string& screen);
   // The compositor's window list changed.
@@ -35,6 +38,7 @@ class Activation {
  private:
   // The window of an application id or startup class, if it has one.
   const ApplicationWindow* window(const std::string& appId, const std::string& startupClass) const;
+  std::string startupClassOf(const std::string& entryId) const;
   // True while a launch of the application waits for its window.
   bool pending(const std::string& appId) const { return pending_.contains(appId); }
   void begin(const std::string& appId, const std::string& startupClass,

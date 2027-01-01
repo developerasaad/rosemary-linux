@@ -16,6 +16,7 @@
 #include "Interface/Components/Notifications/Banner.h"
 #include "Interface/Components/Notifications/NotificationList.h"
 #include "Interface/Components/Notifications/NotificationPanel.h"
+#include "Interface/Components/Notifications/TransferCard.h"
 #include "Interface/Components/PowerMenu.h"
 #include "Interface/Components/StatusBar.h"
 #include "Interface/Components/VolumePanel.h"
@@ -142,6 +143,7 @@ foundation::Result<void> Presentation::initialize() {
   activation_ =
       std::make_unique<Activation>(loop_, link_, applications_, options_.settingsProgram,
                                    [this](const std::string& message) { showMessage(message); });
+  operations_ = std::make_unique<services::FileOperations>(loop_);
   // Before the context, whose dialogs are the session overlay's.
   auto overlay = std::make_unique<OverlayRoot>();
   session_.root = overlay.get();
@@ -162,7 +164,24 @@ foundation::Result<void> Presentation::initialize() {
               .password = password_,
               .dialogs = overlay->dialogs(),
               .images = *images_,
-              .message = [this](const std::string& message) { showMessage(message); }});
+              .message = [this](const std::string& message) { showMessage(message); },
+              .operations = operations_.get(),
+              .resolveOperation = [this](std::uint64_t id) { resolveOperation(id); }});
+  commands_ = std::make_unique<FileCommands>(
+      *operations_, applications_, overlay->dialogs(),
+      FileCommands::Hooks{
+          .message = [this](const std::string& message) { showMessage(message); },
+          .openWith =
+              [this](const std::string& entryId, const std::vector<std::string>& uris) {
+                activation_->openFiles(entryId, uris);
+              },
+          .started = [this](std::uint64_t id) { homeOperations_.insert(id); },
+          .asked = [this] { updateOverlay(); }});
+  conflicts_ = std::make_unique<ConflictWatch>(
+      *operations_, overlay->dialogs(), [this](const services::OperationInfo& operation) {
+        return !locked_ && homeOperations_.contains(operation.id);
+      });
+  conflicts_->setOnAsk([this] { updateOverlay(); });
   fill(session_, false);
   if (auto surfaces = createSurfaces(); !surfaces) {
     return surfaces.error();
@@ -416,7 +435,15 @@ void Presentation::connectLink() {
              navigationBar_->setTone(bottom);
            },
        .overview = [this](float hint, float shown) { screenRoot_->setOverview(hint, shown); },
-       .behind = [this](float amount) { screenRoot_->setBehind(amount); }});
+       .behind = [this](float amount) { screenRoot_->setBehind(amount); },
+       .filesClipboard =
+           [this](std::uint32_t generation, const std::string& files) {
+             clipboardGeneration_ = generation;
+             clipboard_ = foundation::parseCopiedFiles(files);
+             if (home_) {
+               home_->clipboardChanged();
+             }
+           }});
 }
 
 void Presentation::connectServices() {
@@ -426,6 +453,7 @@ void Presentation::connectServices() {
     refreshBanner();
     refreshLockNotifications();
   }));
+  subscriptions_.push_back(operations_->changed().connect([this] { followPastes(); }));
   subscriptions_.push_back(network_.changed().connect([this] { refreshPrompts(); }));
   subscriptions_.push_back(bluetooth_.changed().connect([this] { refreshPrompts(); }));
   subscriptions_.push_back(login_.changed().connect([this] { createAuthorization(); }));
@@ -447,9 +475,16 @@ void Presentation::applyMode() {
   const bool session = mode_ == graphics::SessionMode::Session;
   const bool setup = mode_ == graphics::SessionMode::Setup;
   if (session && !home_) {
-    auto home =
-        std::make_unique<Home>(*context_, statusHeight_, static_cast<float>(kNavigationHeight),
-                               [this](const std::string& id) { activation_->open(id); });
+    auto home = std::make_unique<Home>(
+        *context_, statusHeight_, static_cast<float>(kNavigationHeight),
+        [this](const std::string& id) { activation_->open(id); },
+        Home::Files{
+            .commands = commands_.get(),
+            .clipboard = [this]() -> const std::optional<foundation::FileSelection>& {
+              return clipboard_;
+            },
+            .setClipboard =
+                [this](const foundation::FileSelection& selection) { putOnClipboard(selection); }});
     home_ = home.get();
     home_->setOnTiles([this] {
       applicationsTimer_ = loop_.after(kApplicationsDelay, [this] { sendApplications(); });
@@ -764,12 +799,57 @@ void Presentation::closeTop() {
     root.dialogs().reject();
   } else if (root.shade()->open()) {
     root.shade()->close();
+  } else if (!locked_ && front_ == Front::Home && home_ && home_->back()) {
+    // A selection of files on home ended.
   } else if (locked_ && lockRoot_) {
     lockRoot_->screen().dismiss();
   } else if (assistant_) {
     assistant_->back();
   }
   updateOverlay();
+}
+
+void Presentation::resolveOperation(std::uint64_t id) {
+  if (locked_ || !conflicts_) {
+    return;
+  }
+  if (id == 0) {
+    for (const services::OperationInfo& operation : operations_->list()) {
+      if (operation.state == services::OperationState::AwaitingDecision) {
+        id = operation.id;
+        break;
+      }
+    }
+  }
+  session_.root->banner().hide();
+  conflicts_->ask(id);
+  updateOverlay();
+}
+
+void Presentation::putOnClipboard(const foundation::FileSelection& selection) {
+  link_.setClipboard(foundation::copiedFilesText(selection));
+}
+
+void Presentation::followPastes() {
+  for (const services::OperationInfo& operation : operations_->list()) {
+    if (!operation.fromClipboard || operation.type != services::OperationType::Move ||
+        !services::isFinished(operation.state) || followedPastes_.contains(operation.id)) {
+      continue;
+    }
+    followedPastes_.insert(operation.id);
+    // Only the clipboard that was pasted, not a later choice.
+    if (!clipboard_ || !clipboard_->cut || clipboard_->uris.size() != operation.sourceCount ||
+        operation.sources.empty() || clipboard_->uris.front() != operation.sources.front()) {
+      continue;
+    }
+    if (operation.state == services::OperationState::Completed) {
+      link_.clearClipboard(clipboardGeneration_);
+    } else if (operation.state == services::OperationState::Failed && !operation.failed.empty() &&
+               operation.failed.size() < clipboard_->uris.size()) {
+      // What could not be moved stays cut.
+      putOnClipboard({.cut = true, .uris = operation.failed});
+    }
+  }
 }
 
 void Presentation::showPowerMenu() {
@@ -881,7 +961,14 @@ void Presentation::refreshBanner() {
     return;
   }
   const bool allowed = !locked_ && mode_ != graphics::SessionMode::Setup && !root.shade()->open();
-  const services::Notification& newest = list->front();
+  // Work under way makes no banner.
+  const auto waiting = std::find_if(
+      list->begin(), list->end(), [](const services::Notification& each) { return !each.ongoing; });
+  if (waiting == list->end()) {
+    root.banner().hide();
+    return;
+  }
+  const services::Notification& newest = *waiting;
   if (!allowed || newest.id == bannerShown_) {
     return;
   }
@@ -890,8 +977,12 @@ void Presentation::refreshBanner() {
   Banner* shown = banner.get();
   banner->setNotification(newest);
   // The service changes within these calls; the banner goes afterwards.
-  banner->setOnOpen([this, id = newest.id, actions = newest.actions] {
+  banner->setOnOpen([this, id = newest.id, actions = newest.actions, kind = newest.kind] {
     session_.root->banner().hide();
+    if (kind == kConflictKind) {
+      resolveOperation(0);
+      return;
+    }
     for (const auto& action : actions) {
       if (action.key == kDefaultAction) {
         notifications_.invoke(id, kDefaultAction);
@@ -1199,6 +1290,8 @@ void Presentation::control(const std::string& line) {
         activation_->openSettings(detail);
       } else if (name == "terminal") {
         activation_->open("org.veyrune.Terminal.desktop");
+      } else if (name == "files") {
+        activation_->open("org.veyrune.Files.desktop");
       }
     }
   } else if (command == "type") {

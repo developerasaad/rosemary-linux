@@ -21,7 +21,7 @@
 namespace veyrune::icons {
 namespace {
 
-using Request = std::variant<ApplicationIcon, PackagedIcon, SymbolIcon>;
+using Request = std::variant<ApplicationIcon, FileIcon, PackagedIcon, SymbolIcon>;
 
 struct Job {
   std::string key;
@@ -36,6 +36,15 @@ std::string keyOf(const ApplicationIcon& icon) {
          std::to_string(static_cast<int>(icon.dark)) + ' ' + icon.name;
 }
 
+std::string keyOf(const FileIcon& icon) {
+  std::string key = "f " + std::to_string(pixelsFor(icon.size, icon.scale)) + ' ' +
+                    std::to_string(static_cast<int>(icon.size <= kCompactSize)) + ' ' +
+                    std::to_string(static_cast<int>(icon.dark));
+  for (const std::string& name : icon.names) {
+    key += '\n' + name;
+  }
+  return key;
+}
 std::string keyOf(const PackagedIcon& icon) {
   return "p " + std::to_string(pixelsFor(icon.size, icon.scale)) + ' ' +
          std::to_string(static_cast<int>(icon.size <= kCompactSize)) + ' ' +
@@ -167,6 +176,9 @@ sk_sp<SkImage> Loader::load(const ApplicationIcon& icon, Done done) {
   return impl_->load(keyOf(icon), icon, std::move(done));
 }
 
+sk_sp<SkImage> Loader::load(const FileIcon& icon, Done done) {
+  return impl_->load(keyOf(icon), icon, std::move(done));
+}
 sk_sp<SkImage> Loader::load(const PackagedIcon& icon, Done done) {
   return impl_->load(keyOf(icon), icon, std::move(done));
 }

@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -78,6 +79,8 @@ struct Surface::Impl final : SceneOutput {
   void damage(const SkIRect&) override;
   void requestFrame() override;
   void setTextInput(const std::optional<TextInputState>& state) override;
+  void copy(const std::string& text) override;
+  void paste(std::function<void(std::string)> done) override;
 
   Display::Impl& display;
   Role role;
@@ -119,6 +122,9 @@ struct Surface::Impl final : SceneOutput {
   std::function<void(float)> scaled;
   std::function<void()> firstFrame;
   std::function<void(const Insets&)> insetsChanged;
+  // An activation token being asked for.
+  xdg_activation_token_v1* token = nullptr;
+  std::function<void(const std::string&)> tokenDone;
 };
 
 struct Display::Impl {
@@ -147,7 +153,7 @@ struct Display::Impl {
   void key(std::uint32_t code, bool down, bool repeated);
   void repeat(std::uint32_t code, std::chrono::milliseconds delay);
   void sendTextState();
-  void receive(std::function<void(std::string)> done);
+
   bool makeCurrent(EGLSurface surface);
   bool createContext();
   // The GPU was reset: a new context for every surface.
@@ -204,7 +210,13 @@ struct Display::Impl {
   std::uint32_t repeatingKey = 0;
 
   graphics::TextInputUpdate textUpdate;
-  std::string clipboard;  // what this client offers
+  std::map<std::string, std::string> clipboard;  // what this client offers
+  // The MIME types of each offer not yet chosen, and of the selection.
+  std::map<wl_data_offer*, std::vector<std::string>> offers;
+  std::vector<std::string> selectionTypes;
+  std::function<void()> selectionChanged;
+  void offer(std::map<std::string, std::string> formats);
+  void read(const std::string& type, std::function<void(std::string)> done);
   std::unique_ptr<Transfer> transfer;
 };
 

@@ -1,8 +1,18 @@
 // Copyright (c) 2026 Asaad Khan
 // SPDX-License-Identifier: BSD-3-Clause
+
 #include "Interface/Components/Pressable.h"
 
+#include <chrono>
+
 namespace veyrune::toolkit {
+namespace {
+
+// As Android's long press.
+constexpr auto kLongPress = std::chrono::milliseconds(450);
+
+}  // namespace
+
 void Pressable::setPressed(bool pressed) {
   if (pressed == pressed_) {
     return;
@@ -25,12 +35,36 @@ void Pressable::click() {
   }
 }
 
+bool Pressable::contextRequested(SkPoint) {
+  if (!held_ || !enabled()) {
+    return false;
+  }
+  const auto callback = held_;
+  callback();
+  return true;
+}
+
 EventResult Pressable::handle(const TouchEvent& event) {
   const bool tap = tap_.handle(event);
   if (event.phase == TouchPhase::Down) {
     setPressed(true);
+    if (held_ && enabled()) {
+      longPress_ = after(kLongPress, [this] {
+        longPress_.reset();
+        if (!tap_.pressed()) {
+          return;
+        }
+        // The release that follows is not a tap.
+        tap_.cancel();
+        setPressed(false);
+        // Last, because the callback may destroy the view.
+        const auto callback = held_;
+        callback();
+      });
+    }
   } else if (event.phase != TouchPhase::Motion || !tap_.pressed()) {
     setPressed(false);
+    longPress_.reset();
   }
   if (tap && enabled() && localBounds().contains(event.position.x(), event.position.y())) {
     // Last, because the callback may destroy the view.

@@ -198,7 +198,8 @@ struct Applications::Impl {
     enclose(id, name, pid, std::move(done));
   }
 
-  void launch(const std::string& id, const std::string& token, Completion done) {
+  void launch(const std::string& id, const std::string& token, const std::vector<std::string>& uris,
+              Completion done) {
     const auto info = infos.find(id);
     if (info == infos.end()) {
       complete(cancellable.get(), std::move(done),
@@ -211,8 +212,12 @@ struct Applications::Impl {
     std::vector<GPid> processes;
     GError* error = nullptr;
     const auto context = contextFor(token);
+    GList* list = nullptr;
+    for (const std::string& uri : uris) {
+      list = g_list_append(list, const_cast<char*>(uri.c_str()));
+    }
     const gboolean started = g_desktop_app_info_launch_uris_as_manager(
-        info->second.get(), nullptr, context.get(),
+        info->second.get(), list, context.get(),
         static_cast<GSpawnFlags>(static_cast<unsigned>(G_SPAWN_SEARCH_PATH) |
                                  static_cast<unsigned>(G_SPAWN_DO_NOT_REAP_CHILD)),
         nullptr, nullptr,
@@ -220,6 +225,7 @@ struct Applications::Impl {
           static_cast<std::vector<GPid>*>(data)->push_back(pid);
         },
         &processes, &error);
+    g_list_free(list);
     for (const GPid pid : processes) {
       reap(pid);
     }
@@ -254,7 +260,52 @@ const std::optional<std::vector<ApplicationEntry>>& Applications::entries() cons
 Signal& Applications::changed() { return impl_->changed; }
 
 void Applications::launch(const std::string& id, Completion done, const std::string& token) {
-  impl_->launch(id, token, std::move(done));
+  impl_->launch(id, token, {}, std::move(done));
+}
+
+void Applications::open(const std::string& id, const std::vector<std::string>& uris,
+                        Completion done, const std::string& token) {
+  impl_->launch(id, token, uris, std::move(done));
+}
+
+std::vector<FileHandler> Applications::handlersFor(const std::string& mime) const {
+  std::vector<FileHandler> handlers;
+  const auto add = [&handlers](GAppInfo* info) {
+    const char* id = g_app_info_get_id(info);
+    if (id == nullptr || std::any_of(handlers.begin(), handlers.end(),
+                                     [id](const FileHandler& each) { return each.id == id; })) {
+      return;
+    }
+    FileHandler handler;
+    handler.id = id;
+    handler.name = displayText(g_app_info_get_display_name(info), kNameBytes);
+    if (G_IS_DESKTOP_APP_INFO(info)) {
+      handler.iconName = value(G_DESKTOP_APP_INFO(info), "Icon");
+    }
+    handlers.push_back(std::move(handler));
+  };
+  const foundation::GObjectPtr<GAppInfo> preferred(
+      g_app_info_get_default_for_type(mime.c_str(), FALSE));
+  if (preferred) {
+    add(preferred.get());
+  }
+  GList* all = g_app_info_get_all_for_type(mime.c_str());
+  for (GList* item = all; item != nullptr; item = item->next) {
+    add(G_APP_INFO(item->data));
+  }
+  g_list_free_full(all, g_object_unref);
+  return handlers;
+}
+
+std::optional<FileHandler> Applications::defaultFor(const std::string& mime) const {
+  const foundation::GObjectPtr<GAppInfo> preferred(
+      g_app_info_get_default_for_type(mime.c_str(), FALSE));
+  if (!preferred || g_app_info_get_id(preferred.get()) == nullptr) {
+    return std::nullopt;
+  }
+  return FileHandler{.id = g_app_info_get_id(preferred.get()),
+                     .name = displayText(g_app_info_get_display_name(preferred.get()), kNameBytes),
+                     .iconName = {}};
 }
 
 void Applications::run(const std::string& id, const std::string& name,

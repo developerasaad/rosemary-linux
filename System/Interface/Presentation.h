@@ -14,13 +14,18 @@
 #include <ctime>
 #include <map>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "Foundation/DisplayConfig.h"
+#include "Foundation/FileSelection.h"
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
 #include "Interface/Components/Context.h"
+#include "Interface/Components/Transfers/ConflictWatch.h"
+#include "Interface/Components/Transfers/FileCommands.h"
 #include "Interface/Presentation/Activation.h"
 #include "Interface/Presentation/Clock.h"
 #include "Interface/Presentation/CompositorLink.h"
@@ -31,6 +36,7 @@
 #include "Services/Authentication/Authorization.h"
 #include "Services/Configuration/Theme.h"
 #include "Services/Flashlight/Flashlight.h"
+#include "Services/Storage/FileOperations.h"
 
 namespace veyrune::interface {
 
@@ -114,6 +120,11 @@ class Presentation {
   // Closes what is on top, as the back gesture and Escape do.
   void closeTop();
   void showPowerMenu();
+  // Asks the question of a file operation; 0 for the first that waits.
+  void resolveOperation(std::uint64_t id);
+  // Files from home on the clipboard, and what becomes of a pasted cut.
+  void putOnClipboard(const foundation::FileSelection& selection);
+  void followPastes();
   void changeVolume(int direction);
   void showVolume();
   void showMessage(const std::string& message);
@@ -162,10 +173,19 @@ class Presentation {
   auth::PasswordChange password_;
   std::unique_ptr<services::Authorization> authorization_;
 
+  // The files on the clipboard, as the compositor last told.
+  std::optional<foundation::FileSelection> clipboard_;
+  std::uint32_t clipboardGeneration_ = 0;
+  // Operations started from home, whose questions are asked by themselves.
+  std::set<std::uint64_t> homeOperations_;
+  std::set<std::uint64_t> followedPastes_;
+  std::unique_ptr<services::FileOperations> operations_;
   std::unique_ptr<icons::Loader> loader_;
   std::unique_ptr<Images> images_;
   std::unique_ptr<Context> context_;
   std::unique_ptr<Activation> activation_;
+  std::unique_ptr<FileCommands> commands_;
+  std::unique_ptr<ConflictWatch> conflicts_;
 
   // Views, borrowed from the surfaces that own them.
   ScreenRoot* screenRoot_ = nullptr;

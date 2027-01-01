@@ -101,8 +101,25 @@ shot() { # name
   cp "$run/$1.png" "$out/$1.png"
 }
 
+# Files and folders of the home screen folder, beside the applications.
+as_user mkdir -p "/home/$user/Desktop/Projects"
+as_user sh -c "echo 'Notes' >'/home/$user/Desktop/notes.txt'"
 start
 shot home
+tell open files
+sleep 3
+window veyrune-files
+front application
+shot files
+# Its first place, the home folder, and a folder selected with a long press.
+tell tap 196 124
+sleep 2
+shot files-folder
+tell hold 60 164 60 164
+shot files-selection
+pkill -u "$user" -f /veyrune-files || true
+sleep 1
+tell open home
 tell open settings
 sleep 3
 window veyrune-settings
@@ -113,6 +130,8 @@ tell open settings display
 shot settings-display
 tell open settings about
 shot settings-about
+tell open settings advanced
+shot settings-advanced
 pkill -u "$user" -f /veyrune-settings || true
 sleep 1
 tell open home

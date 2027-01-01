@@ -21,6 +21,14 @@ struct ApplicationEntry {
   bool operator==(const ApplicationEntry&) const = default;
 };
 
+// An application that can open a kind of file.
+struct FileHandler {
+  std::string id;  // of its desktop entry
+  std::string name;
+  std::string iconName;
+  bool operator==(const FileHandler&) const = default;
+};
+
 // The installed applications that XDG Desktop Entry rules show, and launching
 // them. Each runs in a systemd scope of its own, so that it survives a restart of
 // the program that launched it.
@@ -36,6 +44,14 @@ class Applications {
   // Launches the desktop entry, passing an XDG activation token when given one.
   // The message of a failure names the application.
   void launch(const std::string& id, Completion done, const std::string& token = {});
+  // Launches the desktop entry with files or folders to open, given as URIs.
+  void open(const std::string& id, const std::vector<std::string>& uris, Completion done,
+            const std::string& token = {});
+  // The applications that the MIME database associates with a content type, the
+  // default first. Nothing is ever run that the type does not name.
+  std::vector<FileHandler> handlersFor(const std::string& mime) const;
+  std::optional<FileHandler> defaultFor(const std::string& mime) const;
+
   // Runs a program of the application id with arguments, in a scope like launch().
   void run(const std::string& id, const std::string& name, const std::vector<std::string>& command,
            const std::string& token, Completion done);

@@ -137,6 +137,38 @@ TEST(Notifications, KeepsSafeTextUntilClosedOrExpired) {
   EXPECT_EQ(count(notifications), 15U);
 }
 
+TEST(Notifications, KeepsWorkUnderWayUntilItsSenderClosesIt) {
+  usePrivateBus();
+  foundation::MainLoop loop;
+  Notifications notifications(loop);
+  ASSERT_TRUE(waitFor([&] { return notifications.list().has_value(); }));
+  Client client;
+  const char* actions[] = {"pause-all", "Pause all", nullptr};
+  GVariantBuilder hints;
+  g_variant_builder_init(&hints, G_VARIANT_TYPE_VARDICT);
+  g_variant_builder_add(&hints, "{sv}", "x-veyrune-ongoing", g_variant_new_boolean(TRUE));
+  g_variant_builder_add(&hints, "{sv}", "value", g_variant_new_int32(40));
+  const auto reply = client.call("Notify", g_variant_new("(susss^asa{sv}i)", "Files", 0U, "",
+                                                         "Copying", "40%", actions, &hints, 100));
+  ASSERT_TRUE(reply);
+  guint32 id = 0;
+  g_variant_get(reply.get(), "(u)", &id);
+  EXPECT_EQ(notifications.list()->front().progress, 40);
+  EXPECT_TRUE(notifications.list()->front().ongoing);
+  notifications.invoke(id, "pause-all");
+  EXPECT_TRUE(client.received("ActionInvoked (uint32 " + std::to_string(id) + ", 'pause-all')") ||
+              waitFor([&] {
+                return client.received("ActionInvoked (uint32 " + std::to_string(id) +
+                                       ", 'pause-all')");
+              }));
+  notifications.dismiss(id);
+  // It neither expires nor goes with an action or a swipe.
+  runFor(std::chrono::milliseconds(300));
+  EXPECT_EQ(count(notifications), 1U);
+  client.call("CloseNotification", g_variant_new("(u)", id));
+  EXPECT_TRUE(waitFor([&] { return count(notifications) == 0U; }));
+}
+
 TEST(Notifications, IsUnavailableWhileAnotherServerOwnsTheName) {
   usePrivateBus();
   auto other = std::make_unique<Mock>(kName, kPath, kName, G_BUS_TYPE_SESSION);

@@ -19,7 +19,7 @@ namespace veyrune::toolkit {
 namespace {
 
 constexpr const char* kTextMime = "text/plain;charset=utf-8";
-constexpr std::size_t kClipboardLimit = 1 << 20;
+constexpr std::size_t kClipboardLimit = 4 << 20;
 // The pointer is one more touch point, apart from any finger's.
 constexpr int kPointerId = -1;
 
@@ -161,6 +161,10 @@ const wl_pointer_listener kPointer = {
           Display::Impl* impl = self(data);
           impl->serial = serial;
           const bool down = state == WL_POINTER_BUTTON_STATE_PRESSED;
+          if (button == BTN_RIGHT && !down && impl->pointerSurface && impl->pointerSurface->scene) {
+            impl->pointerSurface->scene->context(impl->pointerAt);
+            return;
+          }
           if (button != BTN_LEFT || down == impl->pressed.has_value()) {
             return;
           }
@@ -279,9 +283,19 @@ const zwp_text_input_v3_listener kTextInput = {
         },
 };
 
+const wl_data_offer_listener kDataOffer = {
+    .offer = [](void* data, wl_data_offer* offered,
+                const char* type) { self(data)->offers[offered].emplace_back(type); },
+    .source_actions = [](void*, wl_data_offer*, std::uint32_t) {},
+    .action = [](void*, wl_data_offer*, std::uint32_t) {},
+};
+
 const wl_data_device_listener kDataDevice = {
-    .data_offer = [](void* data, wl_data_device*,
-                     wl_data_offer* offered) { self(data)->offer = offered; },
+    .data_offer =
+        [](void* data, wl_data_device*, wl_data_offer* offered) {
+          self(data)->offers[offered].clear();
+          wl_data_offer_add_listener(offered, &kDataOffer, data);
+        },
     .enter = [](void*, wl_data_device*, std::uint32_t, wl_surface*, wl_fixed_t, wl_fixed_t,
                 wl_data_offer*) {},
     .leave = [](void*, wl_data_device*) {},
@@ -294,6 +308,14 @@ const wl_data_device_listener kDataDevice = {
             wl_data_offer_destroy(impl->selection);
           }
           impl->selection = chosen;
+          impl->selectionTypes.clear();
+          if (const auto found = impl->offers.find(chosen); found != impl->offers.end()) {
+            impl->selectionTypes = std::move(found->second);
+            impl->offers.erase(found);
+          }
+          if (const auto changed = impl->selectionChanged) {
+            changed();
+          }
         },
 };
 
@@ -321,9 +343,12 @@ gboolean writeMore(int fd, GIOCondition condition, gpointer data) {
 const wl_data_source_listener kDataSource = {
     .target = [](void*, wl_data_source*, const char*) {},
     .send =
-        [](void* data, wl_data_source*, const char*, std::int32_t fd) {
+        [](void* data, wl_data_source*, const char* type, std::int32_t fd) {
           fcntl(fd, F_SETFL, O_NONBLOCK);
-          auto* writing = new Writing{self(data)->clipboard, 0, fd};
+          const auto& formats = self(data)->clipboard;
+          const auto found = formats.find(type);
+          auto* writing =
+              new Writing{found != formats.end() ? found->second : std::string(), 0, fd};
           g_unix_fd_add_full(G_PRIORITY_DEFAULT, fd,
                              static_cast<GIOCondition>(G_IO_OUT | G_IO_ERR | G_IO_HUP), writeMore,
                              writing, [](gpointer done) {
@@ -599,15 +624,32 @@ void Display::Impl::sendTextState() {
   zwp_text_input_v3_commit(textInput);
 }
 
-void Display::Impl::receive(std::function<void(std::string)> done) {
-  if (!selection) {
+void Display::Impl::offer(std::map<std::string, std::string> formats) {
+  if (!dataDevice) {
+    return;
+  }
+  clipboard = std::move(formats);
+  if (dataSource) {
+    wl_data_source_destroy(dataSource);
+  }
+  dataSource = wl_data_device_manager_create_data_source(dataManager);
+  wl_data_source_add_listener(dataSource, &kDataSource, this);
+  for (const auto& [type, value] : clipboard) {
+    wl_data_source_offer(dataSource, type.c_str());
+  }
+  wl_data_device_set_selection(dataDevice, dataSource, serial);
+}
+
+void Display::Impl::read(const std::string& type, std::function<void(std::string)> done) {
+  if (!selection ||
+      std::find(selectionTypes.begin(), selectionTypes.end(), type) == selectionTypes.end()) {
     return;
   }
   int ends[2] = {-1, -1};
   if (!g_unix_open_pipe(ends, FD_CLOEXEC, nullptr)) {
     return;
   }
-  wl_data_offer_receive(selection, kTextMime, ends[1]);
+  wl_data_offer_receive(selection, type.c_str(), ends[1]);
   close(ends[1]);
   wl_display_flush(display);
   transfer = std::make_unique<Transfer>();
@@ -689,20 +731,30 @@ wl_output* Display::output() const { return impl_->output; }
 ext_session_lock_manager_v1* Display::lockManager() const { return impl_->lockManager; }
 void Display::roundtrip() { wl_display_roundtrip(impl_->display); }
 
-void Display::copy(std::string text) {
-  if (!impl_->dataDevice) {
-    return;
+void Display::copy(std::string text) { impl_->offer({{kTextMime, std::move(text)}}); }
+
+void Display::paste(std::function<void(std::string)> done) {
+  for (const char* type : {kTextMime, "text/plain", "UTF8_STRING"}) {
+    const auto& types = impl_->selectionTypes;
+    if (std::find(types.begin(), types.end(), type) != types.end()) {
+      impl_->read(type, std::move(done));
+      return;
+    }
   }
-  impl_->clipboard = std::move(text);
-  if (impl_->dataSource) {
-    wl_data_source_destroy(impl_->dataSource);
-  }
-  impl_->dataSource = wl_data_device_manager_create_data_source(impl_->dataManager);
-  wl_data_source_add_listener(impl_->dataSource, &kDataSource, impl_.get());
-  wl_data_source_offer(impl_->dataSource, kTextMime);
-  wl_data_device_set_selection(impl_->dataDevice, impl_->dataSource, impl_->serial);
 }
 
-void Display::paste(std::function<void(std::string)> done) { impl_->receive(std::move(done)); }
+void Display::offer(std::map<std::string, std::string> formats) {
+  impl_->offer(std::move(formats));
+}
+
+const std::vector<std::string>& Display::selectionTypes() const { return impl_->selectionTypes; }
+
+void Display::read(const std::string& type, std::function<void(std::string)> done) {
+  impl_->read(type, std::move(done));
+}
+
+void Display::setOnSelection(std::function<void()> callback) {
+  impl_->selectionChanged = std::move(callback);
+}
 
 }  // namespace veyrune::toolkit

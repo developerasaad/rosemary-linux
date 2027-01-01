@@ -8,9 +8,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "Foundation/MainLoop.h"
 #include "Foundation/Result.h"
@@ -58,6 +60,14 @@ class Display {
   void copy(std::string text);
   // Calls done with the clipboard's text; not called when it holds none.
   void paste(std::function<void(std::string)> done);
+  // Offers the selection in several formats, by MIME type.
+  void offer(std::map<std::string, std::string> formats);
+  // The MIME types of the selection, as the client last saw it: while it has the
+  // keyboard focus, the clipboard's.
+  const std::vector<std::string>& selectionTypes() const;
+  // Calls done with the selection in this type; not called when it has none.
+  void read(const std::string& type, std::function<void(std::string)> done);
+  void setOnSelection(std::function<void()> callback);
 
   struct Impl;
 

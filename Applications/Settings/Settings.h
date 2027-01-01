@@ -179,6 +179,7 @@ Settings::Factory batteryScreen();
 Settings::Factory securityScreen();
 Settings::Factory dateTimeScreen();
 Settings::Factory languageScreen();
+Settings::Factory advancedScreen();
 Settings::Factory aboutScreen();
 
 }  // namespace veyrune::interface

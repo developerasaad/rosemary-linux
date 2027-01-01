@@ -207,6 +207,10 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   initializeWindows();
   initializeSystemBars();
   initializeSeat();
+  clipboard = std::make_unique<ClipboardKeeper>(
+      loop, display, seat, [this](std::uint32_t generation, const std::string& files) {
+        channel->sendClipboard(generation, files);
+      });
   inputMethod = std::make_unique<InputMethodRelay>(
       display, seat, [this](wlr_input_device* device) { addInput(device); });
   if (options.x11) {
@@ -559,6 +563,7 @@ void Compositor::Impl::interfaceBound() {
   channel->sendReady();
   // After ready, as the interface has its home screen only then.
   stage->announceIcons();
+  clipboard->announce();
   overview.sent = {0, 0};
   overview.sentBehind = 0;
   sendOverview();
@@ -613,6 +618,27 @@ void Compositor::Impl::setSplashColor(std::uint32_t argb) { stage->setSplashColo
 
 void Compositor::Impl::setBackdrop(float strength) { backdropAsked = strength; }
 
+void Compositor::Impl::setClipboard(foundation::UniqueFd files) {
+  std::string text;
+  char buffer[65536];
+  while (text.size() <= foundation::kMaximumSelectionBytes) {
+    const ssize_t count = read(files.get(), buffer, sizeof(buffer));
+    if (count <= 0) {
+      break;
+    }
+    text.append(buffer, static_cast<std::size_t>(count));
+  }
+  if (const auto selection = foundation::parseCopiedFiles(text); selection && clipboard) {
+    clipboard->offer(*selection);
+  }
+}
+
+void Compositor::Impl::clearClipboard(std::uint32_t generation) {
+  if (clipboard) {
+    clipboard->clear(generation);
+  }
+}
+
 void Compositor::Impl::dismissKeyboard() {
   if (inputMethod) {
     inputMethod->dismiss();
@@ -652,6 +678,9 @@ Compositor::Impl::~Impl() {
     g_source_destroy(source);
     g_source_unref(source);
   }
+  // Before clients go and leave their selections behind.
+  listeners.selectionSet.disconnect();
+  clipboard.reset();
   listeners.newX11Surface.disconnect();
   if (xwayland) {
     wlr_xwayland_destroy(xwayland);

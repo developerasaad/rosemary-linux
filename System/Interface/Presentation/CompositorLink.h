@@ -64,6 +64,8 @@ class CompositorLink {
     std::function<void(float hint, float shown)> overview;
     // How far home has gone back behind a window.
     std::function<void(float amount)> behind;
+    // The files on the clipboard, as x-special/gnome-copied-files; empty without.
+    std::function<void(std::uint32_t generation, std::string files)> filesClipboard;
   };
 
   CompositorLink() = default;
@@ -110,6 +112,9 @@ class CompositorLink {
   void setBackdrop(float strength);
   // Hides the keyboard of the application in front until its field is tapped.
   void dismissKeyboard();
+  // Puts x-special/gnome-copied-files text on the clipboard.
+  void setClipboard(const std::string& files);
+  void clearClipboard(std::uint32_t generation);
 
  private:
   struct Listener;

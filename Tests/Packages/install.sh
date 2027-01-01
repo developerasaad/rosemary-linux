@@ -47,11 +47,12 @@ for package in $ours; do
   [ -z "$changed" ] || fail "$package: installed files differ: $changed"
 done
 for binary in veyrune veyrune-interface veyrune-setup veyrune-theme veyrune-settings \
-  veyrune-terminal; do
+  veyrune-terminal veyrune-files veyrune-file-operations; do
   libraries=$(ldd "/usr/libexec/veyrune/$binary")
   ! grep 'not found' <<<"$libraries" || fail "$binary has unresolved libraries"
 done
-for program in greetd dbus-update-activation-environment locale-gen useradd chpasswd timedatectl; do
+for program in greetd dbus-update-activation-environment locale-gen useradd chpasswd timedatectl \
+  xdg-user-dirs-update; do
   command -v "$program" >/dev/null || fail "$program is missing"
 done
 # systemd must accept the units and drop-ins; unrelated complaints do not count.
@@ -60,7 +61,7 @@ mkdir -m 700 /run/veyrune-verify
   systemd-analyze verify --man=no --recursive-errors=no greetd.service veyrune-setup.socket \
     veyrune-theme.socket 'veyrune-theme@0.service' 2>&1 || true
   XDG_RUNTIME_DIR=/run/veyrune-verify systemd-analyze --user verify --man=no --recursive-errors=no \
-    veyrune-session.target 2>&1 || true
+    veyrune-session.target veyrune-file-operations.service 2>&1 || true
 } | tee /tmp/units.log
 ! grep -i veyrune /tmp/units.log || fail "systemd complains about Veyrune's units"
 for unit in pipewire.service pipewire.socket pipewire-pulse.service pipewire-pulse.socket \

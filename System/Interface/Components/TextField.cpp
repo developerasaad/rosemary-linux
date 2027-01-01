@@ -25,6 +25,7 @@ constexpr float kCaretHeight = 22;
 constexpr float kFocusLift = 0.06F;
 constexpr float kErrorTint = 0.14F;
 constexpr float kErrorOutline = 1.5F;
+constexpr float kSelectionAlpha = 0.3F;
 // The bullets of a password in a pill: larger, and apart.
 constexpr float kPillBulletTracking = 3;
 // How long a shake lasts, how far it goes and how often it crosses over.
@@ -100,7 +101,82 @@ void TextField::setText(std::string text) {
   }
   preedit_.clear();
   cursor_ = text_.size();
+  anchor_.reset();
   moved();
+}
+
+std::pair<std::size_t, std::size_t> TextField::selection() const {
+  const std::size_t other = anchor_.value_or(cursor_);
+  return {std::min(cursor_, other), std::max(cursor_, other)};
+}
+
+bool TextField::eraseSelection() {
+  if (readOnly_ || !hasSelection()) {
+    return false;
+  }
+  const auto [from, to] = selection();
+  text_.erase(from, to - from);
+  cursor_ = from;
+  anchor_.reset();
+  return true;
+}
+
+void TextField::moveTo(std::size_t position, bool extend) {
+  if (!extend) {
+    anchor_.reset();
+  } else if (!anchor_) {
+    anchor_ = cursor_;
+  }
+  cursor_ = position;
+  moved();
+}
+
+bool TextField::handleShortcut(const KeyEvent& event) {
+  const bool password = kind_ == TextFieldKind::Password;
+  switch (event.keysym) {
+    case XKB_KEY_a:
+    case XKB_KEY_A:
+      anchor_ = std::size_t{0};
+      cursor_ = text_.size();
+      moved();
+      return true;
+    case XKB_KEY_c:
+    case XKB_KEY_C:
+    case XKB_KEY_x:
+    case XKB_KEY_X: {
+      // A password never leaves the field.
+      if (!password && clipboard_ && hasSelection() && host()) {
+        const auto [from, to] = selection();
+        host()->copy(text_.substr(from, to - from));
+        if ((event.keysym == XKB_KEY_x || event.keysym == XKB_KEY_X) && eraseSelection()) {
+          changed();
+        }
+      }
+      return true;
+    }
+    case XKB_KEY_v:
+    case XKB_KEY_V:
+      if (clipboard_ && !readOnly_ && host()) {
+        host()->paste([this, alive = std::weak_ptr<const bool>(alive_)](std::string pasted) {
+          if (alive.expired()) {
+            return;
+          }
+          // One line: the rest of several is left out.
+          pasted.resize(std::min(pasted.find_first_of("\r\n"), pasted.size()));
+          insert(pasted);
+        });
+      }
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::size_t TextField::shownOffset(std::size_t position) const {
+  if (kind_ != TextFieldKind::Password) {
+    return position;
+  }
+  return bullets(std::string_view(text_).substr(0, position)).size();
 }
 
 void TextField::setLook(TextFieldLook look) {
@@ -169,7 +245,11 @@ void TextField::changed() {
 }
 
 void TextField::insert(const std::string& text) {
-  if (readOnly_ || text.empty() || text_.size() + text.size() > kMaxBytes) {
+  if (readOnly_ || text.empty()) {
+    return;
+  }
+  eraseSelection();
+  if (text_.size() + text.size() > kMaxBytes) {
     return;
   }
   error_.clear();
@@ -182,6 +262,7 @@ void TextField::erase(std::size_t from, std::size_t to) {
   if (!readOnly_ && from < to) {
     text_.erase(from, to - from);
     cursor_ = from;
+    anchor_.reset();
     changed();
   }
 }
@@ -190,28 +271,35 @@ bool TextField::handleKey(const KeyEvent& event) {
   if (!event.pressed) {
     return false;
   }
+  if (event.control && !event.alt && !event.logo && handleShortcut(event)) {
+    return true;
+  }
   switch (event.keysym) {
     case XKB_KEY_BackSpace:
-      erase(previous(cursor_), cursor_);
+      if (eraseSelection()) {
+        changed();
+      } else {
+        erase(previous(cursor_), cursor_);
+      }
       return true;
     case XKB_KEY_Delete:
-      erase(cursor_, next(cursor_));
+      if (eraseSelection()) {
+        changed();
+      } else {
+        erase(cursor_, next(cursor_));
+      }
       return true;
     case XKB_KEY_Left:
-      cursor_ = previous(cursor_);
-      moved();
+      moveTo(previous(cursor_), event.shift);
       return true;
     case XKB_KEY_Right:
-      cursor_ = next(cursor_);
-      moved();
+      moveTo(next(cursor_), event.shift);
       return true;
     case XKB_KEY_Home:
-      cursor_ = 0;
-      moved();
+      moveTo(0, event.shift);
       return true;
     case XKB_KEY_End:
-      cursor_ = text_.size();
-      moved();
+      moveTo(text_.size(), event.shift);
       return true;
     case XKB_KEY_Tab:
     case XKB_KEY_ISO_Left_Tab:
@@ -238,6 +326,9 @@ bool TextField::handleKey(const KeyEvent& event) {
 
 void TextField::handleTextInput(const TextInputEvent& event) {
   preedit_ = event.preedit;
+  if (!event.commit.empty() && eraseSelection()) {
+    changed();
+  }
   std::size_t from = cursor_ - std::min<std::size_t>(event.deleteBefore, cursor_);
   std::size_t to = std::min<std::size_t>(cursor_ + event.deleteAfter, text_.size());
   // Never split a character.
@@ -301,7 +392,8 @@ std::optional<TextInputState> TextField::textInput() const {
   state.password = kind_ == TextFieldKind::Password;
   if (!state.password) {
     state.surrounding = text_;
-    state.cursor = state.anchor = static_cast<int>(cursor_);
+    state.cursor = static_cast<int>(cursor_);
+    state.anchor = static_cast<int>(anchor_.value_or(cursor_));
   }
   const float caret = std::min(caretPosition(appearance()), size().width() - kPadding);
   const SkPoint origin = originInSurface();
@@ -314,12 +406,15 @@ std::optional<TextInputState> TextField::textInput() const {
 void TextField::focusChanged() {
   if (!isFocused()) {
     preedit_.clear();
+    anchor_.reset();
   }
   invalidate();
 }
 
 EventResult TextField::handle(const TouchEvent& event) {
   if (tap_.handle(event) && localBounds().contains(event.position.x(), event.position.y())) {
+    anchor_.reset();
+    invalidate();
     focus();
   }
   return EventResult::Handled;
@@ -379,6 +474,15 @@ void TextField::paint(SkCanvas& canvas, const Appearance& appearance) const {
   } else {
     canvas.translate(-shift, 0);
     const float start = textStart();
+    if (focused && hasSelection() && preedit_.empty()) {
+      const auto [from, to] = selection();
+      const float left = start + block_.advance(shownOffset(from));
+      const float right = start + block_.advance(shownOffset(to));
+      fillRect(
+          canvas,
+          SkRect::MakeXYWH(left, (bounds.height() - kCaretHeight) / 2, right - left, kCaretHeight),
+          0, withAlpha(appearance.color(ColorRole::Accent), kSelectionAlpha));
+    }
     block_.paint(canvas, SkRect::MakeXYWH(start, 0, caret + bounds.width(), bounds.height()));
     canvas.translate(shift, 0);
   }

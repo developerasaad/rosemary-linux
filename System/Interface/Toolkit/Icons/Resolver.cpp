@@ -195,6 +195,21 @@ std::vector<Candidate> Resolver::resolve(const ApplicationIcon& icon) const {
   return candidates;
 }
 
+std::vector<Candidate> Resolver::resolve(const FileIcon& icon) const {
+  const int pixels = pixelsFor(icon.size, icon.scale);
+  std::vector<Candidate> candidates;
+  std::vector<std::string> names = icon.names;
+  names.emplace_back("application-x-generic");
+  for (const std::string& name : names) {
+    if (const std::optional<VetrioIcon> mapped = vetrio_.lookup(name)) {
+      append(candidates, *mapped, Origin::Vetrio, icon.dark, icon.size, pixels);
+      break;
+    }
+  }
+  appendGeneric(candidates, icon.dark, icon.size, pixels);
+  return candidates;
+}
+
 std::vector<Candidate> Resolver::resolve(const PackagedIcon& icon) const {
   const int pixels = pixelsFor(icon.size, icon.scale);
   std::vector<Candidate> candidates;

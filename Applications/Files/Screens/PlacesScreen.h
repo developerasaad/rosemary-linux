@@ -1,0 +1,60 @@
+// Copyright (c) 2026 Asaad Khan
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// The places Files starts from: the user's folders, recent files, Trash, the
+// internal and removable storage, and the transfers under way. While a copy or
+// move is aimed, only places that can receive it are offered.
+
+#pragma once
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Applications/Files/Screens/Screen.h"
+#include "Foundation/Gio.h"
+#include "Foundation/Signal.h"
+#include "Interface/Toolkit/Icons/Images.h"
+
+namespace veyrune::toolkit {
+class Linear;
+class ListRow;
+class ScrollView;
+}  // namespace veyrune::toolkit
+
+namespace veyrune::files {
+
+class FilesApp;
+
+class PlacesScreen final : public Screen {
+ public:
+  explicit PlacesScreen(FilesApp& app);
+
+  void update() override { refresh(); }
+  void appearanceChanged() override;
+
+ protected:
+  void layoutChildren(const toolkit::Appearance& appearance) override;
+
+ private:
+  void refresh();
+  void measureSpace();
+  toolkit::ListRow& row(toolkit::Linear& group, const std::string& title,
+                        const std::string& subtitle, const std::string& icon);
+
+  FilesApp& app_;
+  toolkit::Linear* column_ = nullptr;
+  toolkit::Linear* header_ = nullptr;
+  toolkit::ScrollView* scroll_ = nullptr;
+  std::string space_;      // what the internal storage has left
+  std::string transfers_;  // what the transfers row says
+  std::map<std::string, interface::ImageSlot> slots_;
+  std::map<std::string, toolkit::ListRow*> icons_;
+  std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
+  services::Subscription volumes_;
+  services::Subscription operations_;
+  services::Cancellable cancellable_;  // last: cancels before the rest goes
+};
+
+}  // namespace veyrune::files

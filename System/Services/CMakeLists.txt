@@ -27,7 +27,23 @@ add_library(veyrune_services STATIC
   Network/Network.cpp
   Notifications/Notifications.cpp
   Power/Login.cpp
-  Power/Power.cpp)
+  Power/Power.cpp
+  Storage/CopyFile.cpp
+  Storage/Entry.cpp
+  Storage/FileOperations.cpp
+  Storage/Folder.cpp
+  Storage/Journal.cpp
+  Storage/Mounts.cpp
+  Storage/Operation.cpp
+  Storage/Paths.cpp
+  Storage/Places.cpp
+  Storage/Scheduler.cpp
+  Storage/Server.cpp
+  Storage/Transfer.cpp
+  Storage/Trash.cpp
+  Storage/Tree.cpp
+  Storage/Volumes.cpp
+  Storage/Wire.cpp)
 add_library(Veyrune::Services ALIAS veyrune_services)
 # The public headers need the standard library and Foundation only.
 target_link_libraries(veyrune_services
@@ -47,3 +63,11 @@ add_executable(veyrune-theme Configuration/Theme/Helper.cpp)
 target_link_libraries(veyrune-theme
   PRIVATE veyrune_warnings Veyrune::Services PkgConfig::Services PkgConfig::Systemd)
 install(TARGETS veyrune-theme RUNTIME DESTINATION ${VEYRUNE_LIBEXEC_DIR} COMPONENT veyrune)
+
+# The user's file operations, run by systemd for the session's D-Bus calls.
+add_executable(veyrune-file-operations Storage/Main.cpp)
+target_link_libraries(veyrune-file-operations
+  PRIVATE veyrune_warnings Veyrune::Services PkgConfig::Services)
+target_compile_definitions(veyrune-file-operations PRIVATE G_LOG_DOMAIN="veyrune-files")
+install(TARGETS veyrune-file-operations RUNTIME DESTINATION ${VEYRUNE_LIBEXEC_DIR}
+  COMPONENT veyrune)

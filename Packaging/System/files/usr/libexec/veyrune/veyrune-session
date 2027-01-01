@@ -9,6 +9,8 @@ export XDG_CURRENT_DESKTOP=Veyrune XDG_SESSION_DESKTOP=veyrune XDG_SESSION_TYPE=
 export QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export MOZ_ENABLE_WAYLAND=1 SDL_VIDEODRIVER=wayland ELECTRON_OZONE_PLATFORM_HINT=wayland
 export VEYRUNE_READY=/usr/libexec/veyrune/veyrune-session-ready
+# The XDG user directories, which Files and the home screen show.
+xdg-user-dirs-update
 # Services left over from an earlier session would use its compositor.
 systemctl --user stop veyrune-session.target graphical-session.target 2>/dev/null
 # Variables of another environment's input method would keep applications from

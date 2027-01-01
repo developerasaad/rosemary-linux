@@ -30,5 +30,18 @@ add_executable(veyrune-terminal
 target_link_libraries(veyrune-terminal
   PRIVATE veyrune_warnings veyrune_application Veyrune::Services PkgConfig::VTerm)
 
-install(TARGETS veyrune-settings veyrune-terminal
+add_executable(veyrune-files
+  Files/Components/FileList.cpp
+  Files/Components/Thumbnails.cpp
+  Files/Components/ToolButton.cpp
+  Files/Files.cpp
+  Files/Main.cpp
+  Files/Screens/FolderScreen.cpp
+  Files/Screens/PlacesScreen.cpp
+  Files/Screens/PropertiesScreen.cpp
+  Files/Screens/TransfersScreen.cpp)
+target_link_libraries(veyrune-files
+  PRIVATE veyrune_warnings veyrune_application Veyrune::SystemComponents)
+
+install(TARGETS veyrune-files veyrune-settings veyrune-terminal
   RUNTIME DESTINATION "${VEYRUNE_LIBEXEC_DIR}" COMPONENT veyrune)

@@ -98,6 +98,7 @@ class RootScreen final : public SettingsScreen {
     gap();
     area("Date & time", "datetime", {}, dateTimeScreen(), "datetime");
     area("Language & region", "language", {}, languageScreen(), "language");
+    area("Advanced", "general", {}, advancedScreen(), "advanced");
     area("About device", "about", {}, aboutScreen(), "about");
   }
 
@@ -301,7 +302,7 @@ void Settings::open(const std::string& name) {
         {}, [](Settings& settings) { return std::make_unique<RootScreen>(settings); },
         toolkit::Transition::None);
   }
-  static const std::array<std::pair<const char*, Factory (*)()>, 10> kAreas = {
+  static const std::array<std::pair<const char*, Factory (*)()>, 11> kAreas = {
       {{"wifi", wifiScreen},
        {"bluetooth", bluetoothScreen},
        {"display", displayScreen},
@@ -311,6 +312,7 @@ void Settings::open(const std::string& name) {
        {"security", securityScreen},
        {"datetime", dateTimeScreen},
        {"language", languageScreen},
+       {"advanced", advancedScreen},
        {"about", aboutScreen}}};
   const auto area = std::find_if(kAreas.begin(), kAreas.end(),
                                  [&name](const auto& each) { return name == each.first; });

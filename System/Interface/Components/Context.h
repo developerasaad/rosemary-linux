@@ -5,6 +5,7 @@
 // source of truth, the shared dialogs and the icons.
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <string>
 
@@ -23,6 +24,7 @@
 #include "Services/Notifications/Notifications.h"
 #include "Services/Power/Login.h"
 #include "Services/Power/Power.h"
+#include "Services/Storage/FileOperations.h"
 
 namespace veyrune::interface {
 
@@ -44,6 +46,10 @@ struct Context {
   Images& images;
   // Shows a short message over whatever is in front.
   std::function<void(std::string)> message;
+  // The file operations, where their notifications are shown with controls.
+  services::FileOperations* operations = nullptr;
+  // Asks the question of an operation awaiting a decision; 0 for any.
+  std::function<void(std::uint64_t)> resolveOperation = {};
 
   // A completion that shows why an operation failed.
   services::Completion report(std::string what) const {

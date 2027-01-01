@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Asaad Khan
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# The user's file operations, started when first asked for. They do not end with
+# the graphical session, only with the user's; then they pause and wait.
+[Unit]
+Description=Veyrune file operations
+
+[Service]
+Type=dbus
+BusName=org.veyrune.FileOperations1
+ExecStart=/usr/libexec/veyrune/veyrune-file-operations
+# Transfers reach a point to stop at and are recorded.
+TimeoutStopSec=30

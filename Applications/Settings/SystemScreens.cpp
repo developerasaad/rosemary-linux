@@ -127,6 +127,22 @@ class LanguageScreen final : public SettingsScreen {
   }
 };
 
+class AdvancedScreen final : public SettingsScreen {
+ public:
+  explicit AdvancedScreen(Settings& settings) : SettingsScreen(settings, "Advanced") {
+    watch(context_.preferences.changed());
+  }
+  void populate() override {
+    caption("Files");
+    toggle("Show hidden files", context_.preferences.state().showHidden, [this](bool on) {
+      context_.preferences.update([on](services::PreferenceState& next) { next.showHidden = on; });
+    });
+    note(
+        "Applies to Files, the home screen and choosing files. Copying and deleting a "
+        "folder always include everything in it.");
+  }
+};
+
 class AboutScreen final : public SettingsScreen {
  public:
   explicit AboutScreen(Settings& settings) : SettingsScreen(settings, "About device") {}
@@ -160,6 +176,7 @@ Settings::Factory timezoneScreen() { return make<TimezoneScreen>(); }
 Settings::Factory securityScreen() { return make<SecurityScreen>(); }
 Settings::Factory dateTimeScreen() { return make<DateTimeScreen>(); }
 Settings::Factory languageScreen() { return make<LanguageScreen>(); }
+Settings::Factory advancedScreen() { return make<AdvancedScreen>(); }
 Settings::Factory aboutScreen() { return make<AboutScreen>(); }
 
 }  // namespace veyrune::interface

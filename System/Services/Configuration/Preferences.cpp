@@ -75,6 +75,7 @@ PreferenceState Preferences::read() const {
   readInt(keys.get(), "lock-seconds", state.lockSeconds, 15, 3600);
   readBool(keys.get(), "hour24", state.hour24);
   readBool(keys.get(), "lock-notifications", state.lockNotifications);
+  readBool(keys.get(), "show-hidden", state.showHidden);
   return state;
 }
 
@@ -115,6 +116,7 @@ void Preferences::update(const std::function<void(PreferenceState&)>& change) {
   g_key_file_set_integer(keys.get(), kGroup, "lock-seconds", next.lockSeconds);
   g_key_file_set_boolean(keys.get(), kGroup, "hour24", next.hour24);
   g_key_file_set_boolean(keys.get(), kGroup, "lock-notifications", next.lockNotifications);
+  g_key_file_set_boolean(keys.get(), kGroup, "show-hidden", next.showHidden);
   GError* error = nullptr;
   if (!g_key_file_save_to_file(keys.get(), file_.c_str(), &error)) {
     g_warning("preferences: %s", error->message);

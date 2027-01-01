@@ -34,6 +34,15 @@ struct ApplicationIcon {
   bool dark = false;
 };
 
+// The icon of a file or folder: the first of the theme names, such as
+// image-png and image-x-generic, that Vetrio has.
+struct FileIcon {
+  std::vector<std::string> names = {};
+  float size = 40;  // logical pixels
+  float scale = 1;
+  bool dark = false;
+};
+
 // An icon of Vetrio by its identifier, such as settings/wifi, shown in its own
 // colours.
 struct PackagedIcon {
@@ -79,6 +88,7 @@ class Resolver {
   // Existing files, the one to show first; the others stand in for a file that
   // cannot be decoded.
   std::vector<Candidate> resolve(const ApplicationIcon& icon) const;
+  std::vector<Candidate> resolve(const FileIcon& icon) const;
   std::vector<Candidate> resolve(const PackagedIcon& icon) const;
   std::vector<Candidate> resolve(const SymbolIcon& icon) const;
 

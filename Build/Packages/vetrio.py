@@ -17,14 +17,20 @@ import zipfile
 
 # Families whose icons stand for applications and system objects. They are shown
 # as they are, at the sizes below.
-FAMILIES = ("application", "device", "folder", "settings", "system-object")
+FAMILIES = ("application", "device", "document", "folder", "settings", "system-object")
 # The generic icon, for what nothing else resolves.
 GENERIC_NAME = "application-x-executable"
 GENERIC_ID = "document/executable"
 # Status and action symbols of the shell, drawn in a colour of its choice.
 SYMBOLS = (
-    "action/lock", "action/power", "action/restart", "status/battery", "status/bluetooth",
-    "status/brightness", "status/flashlight", "status/volume", "status/wifi",
+    "action/add", "action/copy", "action/cut", "action/delete", "action/delete-permanently",
+    "action/duplicate", "action/eject", "action/empty-trash", "action/info", "action/lock",
+    "action/more", "action/move", "action/new-file", "action/new-folder", "action/open-with",
+    "action/paste", "action/pause", "action/play", "action/power", "action/refresh",
+    "action/rename", "action/restart", "action/restore-from-trash", "action/search",
+    "action/select-all", "action/sort-asc", "action/sort-desc", "action/view-grid",
+    "action/view-list", "status/battery", "status/bluetooth", "status/brightness",
+    "status/flashlight", "status/volume", "status/wifi",
 )
 # Raster sizes. Where an appearance has none of the largest, its vector file is
 # taken too: that is every small optical size and most dark appearances.

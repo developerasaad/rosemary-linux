@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "Foundation/Animator.h"
+#include "Graphics/Compositor/Clipboard.h"
 #include "Graphics/Compositor/Compositor.h"
 #include "Graphics/Compositor/Gestures.h"
 #include "Graphics/Compositor/InputMethod.h"
@@ -275,6 +276,8 @@ struct Compositor::Impl final : InterfaceHandler {
   void acknowledgeIcons(std::uint32_t serial) override { iconsAcknowledged = serial; }
   void setBackdrop(float strength) override;
   void dismissKeyboard() override;
+  void setClipboard(foundation::UniqueFd files) override;
+  void clearClipboard(std::uint32_t generation) override;
   // An item reached its tile on home, which now draws the icon itself.
   void arriveHome(std::uint64_t id);
   void submitPassword(std::string user, foundation::UniqueFd password) override;
@@ -340,6 +343,7 @@ struct Compositor::Impl final : InterfaceHandler {
 
   std::unique_ptr<InterfaceChannel> channel;
   std::unique_ptr<InputMethodRelay> inputMethod;
+  std::unique_ptr<ClipboardKeeper> clipboard;
 
   wlr_compositor* waylandCompositor = nullptr;
   wlr_xwayland* xwayland = nullptr;
@@ -449,6 +453,7 @@ struct Compositor::Impl final : InterfaceHandler {
     Listener touchCancel;
     Listener touchFrame;
     Listener setSelection;
+    Listener selectionSet;
     Listener keyboardFocus;
     Listener newX11Surface;
     Listener xwaylandReady;
