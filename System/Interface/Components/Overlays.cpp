@@ -11,6 +11,11 @@ Overlays::Overlays(std::size_t dialogLayers) {
     dialogs_.push_back(&emplace<Dialogs>());
   }
   menus_ = &emplace<Menus>();
+  // A menu never stays over a dialog. Animated, as the dialog may be raised by
+  // one of the menu's own items.
+  for (Dialogs* each : dialogs_) {
+    each->setOnRaise([this] { menus_->close(true); });
+  }
 }
 
 bool Overlays::back() {

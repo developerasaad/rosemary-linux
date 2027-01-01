@@ -73,6 +73,8 @@ class FolderScreen final : public Screen {
   void itemMenu(const std::string& uri, std::optional<SkPoint> point);
   void selectionMenu(std::optional<SkPoint> point, std::function<std::optional<SkRect>()> anchor,
                      bool withButtons);
+  // Without the buttons' actions when they stand in a bar of their own.
+  std::vector<toolkit::MenuItem> selectionItems(bool withButtons);
   void placeMenu(std::optional<SkPoint> point);
   void overflowMenu();
   std::vector<toolkit::MenuItem> sortItems();

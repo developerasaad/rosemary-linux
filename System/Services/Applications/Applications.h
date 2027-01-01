@@ -58,7 +58,6 @@ class Applications {
   // The applications that the MIME database associates with a content type, the
   // default first. Nothing is ever run that the type does not name.
   std::vector<FileHandler> handlersFor(const std::string& mime) const;
-  std::optional<FileHandler> defaultFor(const std::string& mime) const;
 
   // Runs a program of the application id with arguments, in a scope like launch().
   void run(const std::string& id, const std::string& name, const std::vector<std::string>& command,

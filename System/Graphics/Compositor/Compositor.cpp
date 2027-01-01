@@ -559,6 +559,7 @@ void Compositor::Impl::interfaceBound() {
   windowsChanged();
   backdropAsked = 0;
   backdropStrength = 0;
+  takesBack = false;
   iconsAcknowledged = 0;
   channel->sendReady();
   // After ready, as the interface has its home screen only then.

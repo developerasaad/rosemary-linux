@@ -53,6 +53,7 @@ class InterfaceHandler {
   virtual void acknowledgeIcons(std::uint32_t serial) = 0;
   virtual void setBackdrop(float strength) = 0;
   virtual void dismissKeyboard() = 0;
+  virtual void setTakesBack(bool takes) = 0;
   // files holds x-special/gnome-copied-files text.
   virtual void setClipboard(foundation::UniqueFd files) = 0;
   virtual void clearClipboard(std::uint32_t generation) = 0;

@@ -58,8 +58,10 @@ std::vector<Choice> choicesFor(const services::Conflict& conflict) {
 }
 
 // A row that says whether the choice answers the conflicts that follow too.
-std::unique_ptr<toolkit::View> applyToAll(const std::shared_ptr<bool>& all) {
+std::unique_ptr<toolkit::View> applyToAll(const std::shared_ptr<bool>& all, bool folder) {
   auto row = std::make_unique<toolkit::ListRow>("Apply to all conflicts");
+  // Replacing is chosen for files and for folders apart.
+  row->setSubtitle(folder ? "Merging covers folders only" : "Replacing covers files only");
   row->setTrailing(*all ? toolkit::Trailing::SwitchOn : toolkit::Trailing::SwitchOff);
   toolkit::ListRow* shown = row.get();
   row->setOnClick([all, shown] {
@@ -120,7 +122,7 @@ void ConflictWatch::show(const services::OperationInfo& operation) {
   const auto all = std::make_shared<bool>(false);
   std::function<std::unique_ptr<toolkit::View>()> content;
   if (conflict.more) {
-    content = [all] { return applyToAll(all); };
+    content = [all, folder = conflict.sourceIsFolder] { return applyToAll(all, folder); };
   }
   dialog_ = dialogs_.show(
       {.title = "\u201C" + conflict.name + "\u201D already exists",

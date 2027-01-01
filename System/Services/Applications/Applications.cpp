@@ -303,17 +303,6 @@ std::vector<FileHandler> Applications::handlersFor(const std::string& mime) cons
   return handlers;
 }
 
-std::optional<FileHandler> Applications::defaultFor(const std::string& mime) const {
-  const foundation::GObjectPtr<GAppInfo> preferred(
-      g_app_info_get_default_for_type(mime.c_str(), FALSE));
-  if (!preferred || g_app_info_get_id(preferred.get()) == nullptr) {
-    return std::nullopt;
-  }
-  return FileHandler{.id = g_app_info_get_id(preferred.get()),
-                     .name = displayText(g_app_info_get_display_name(preferred.get()), kNameBytes),
-                     .iconName = {}};
-}
-
 void Applications::run(const std::string& id, const std::string& name,
                        const std::vector<std::string>& command, const std::string& token,
                        Completion done) {

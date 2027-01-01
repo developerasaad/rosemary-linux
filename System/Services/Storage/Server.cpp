@@ -405,7 +405,8 @@ void OperationServer::notify(std::uint32_t replaces, const std::string& summary,
   callMethod(
       bus_->connection.get(),
       {kNotifications, kNotificationsPath, kNotifications, "Notify",
-       g_variant_new("(susssasa{sv}i)", "Files", replaces, "org.veyrune.Files", summary.c_str(),
+       // The icon name of Files' desktop entry.
+       g_variant_new("(susssasa{sv}i)", "Files", replaces, "system-file-manager", summary.c_str(),
                      body.c_str(), &list, &hints, -1)},
       cancellable_.get(),
       [this, sent = std::move(sent)](const foundation::Result<foundation::GVariantPtr>& reply) {

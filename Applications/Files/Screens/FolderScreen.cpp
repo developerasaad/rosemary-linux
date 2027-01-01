@@ -285,7 +285,8 @@ void FolderScreen::refresh() {
 
 void FolderScreen::showHeader() {
   const std::string key = std::string(selecting_ ? "s" : "b") + std::to_string(selected_.size()) +
-                          (app_.view().grid ? "g" : "l") + (app_.picking() ? "p" : "") +
+                          (app_.view().grid ? "g" : "l") +
+                          (app_.picking() ? (writable() ? "pw" : "p") : "") +
                           (searching_ ? "f" : "");
   if (key == shownHeader_) {
     return;
@@ -337,6 +338,8 @@ void FolderScreen::showHeader() {
   });
   more_ = &header_->emplace<toolkit::SymbolButton>(images, "action/more", "More");
   more_->setOnClick([this] { overflowMenu(); });
+  // While a destination is chosen there is only a folder to make in it.
+  more_->setVisible(!app_.picking() || writable());
 }
 
 void FolderScreen::showCrumbs() {
@@ -393,7 +396,7 @@ void FolderScreen::showBottom() {
     for (const Action action : actions) {
       key += ' ' + std::to_string(static_cast<int>(action));
     }
-    key += selected_.empty() ? "" : " more";
+    key += selectionItems(false).empty() ? "" : " more";
   } else if (services::applies(Action::Paste, context({}))) {
     key = "v" + std::to_string(app_.clipboard()->uris.size());
   } else if (services::applies(Action::EmptyTrash, context({}))) {
@@ -448,7 +451,7 @@ void FolderScreen::showBottom() {
           break;
       }
     }
-    if (!selected_.empty()) {
+    if (key.ends_with(" more")) {
       moreSelected_ = &button("More", toolkit::ButtonStyle::Tonal, [this] {
         selectionMenu(
             std::nullopt,
@@ -654,9 +657,15 @@ void FolderScreen::itemMenu(const std::string& uri, std::optional<SkPoint> point
 // below; with them it stands alone, at an item of the selection.
 void FolderScreen::selectionMenu(std::optional<SkPoint> point,
                                  std::function<std::optional<SkRect>()> anchor, bool withButtons) {
+  show(selectionItems(withButtons),
+       withButtons ? toolkit::MenuPlacement::Context : toolkit::MenuPlacement::Dropdown,
+       std::move(anchor), point, "selection");
+}
+
+std::vector<toolkit::MenuItem> FolderScreen::selectionItems(bool withButtons) {
   const std::vector<services::FileEntry> chosen = selectedEntries();
   if (chosen.empty()) {
-    return;
+    return {};
   }
   using Action = services::FileAction;
   const services::ActionContext acting = context(chosen);
@@ -726,9 +735,7 @@ void FolderScreen::selectionMenu(std::optional<SkPoint> point,
     endSelection();
     app_.showProperties(first.uri);
   });
-  show(menu.take(),
-       withButtons ? toolkit::MenuPlacement::Context : toolkit::MenuPlacement::Dropdown,
-       std::move(anchor), point, "selection");
+  return toolkit::tidied(menu.take());
 }
 
 std::vector<toolkit::MenuItem> FolderScreen::sortItems() {
@@ -883,7 +890,9 @@ bool FolderScreen::handleShortcut(const toolkit::KeyEvent& event) {
     switch (event.keysym) {
       case XKB_KEY_a:
       case XKB_KEY_A:
-        selectAll();
+        if (services::applies(Action::SelectAll, context({}))) {
+          selectAll();
+        }
         return true;
       case XKB_KEY_c:
       case XKB_KEY_C:

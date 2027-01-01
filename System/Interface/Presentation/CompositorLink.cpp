@@ -381,6 +381,14 @@ void CompositorLink::dismissKeyboard() {
   }
 }
 
+void CompositorLink::setTakesBack(bool takes) {
+  if (takes != takesBack_ && veyrune_interface_v1_get_version(link_) >=
+                                 VEYRUNE_INTERFACE_V1_SET_TAKES_BACK_SINCE_VERSION) {
+    takesBack_ = takes;
+    veyrune_interface_v1_set_takes_back(link_, takes ? 1 : 0);
+  }
+}
+
 void CompositorLink::setBackdrop(float strength) {
   if (strength != backdrop_ &&
       veyrune_interface_v1_get_version(link_) >= VEYRUNE_INTERFACE_V1_SET_BACKDROP_SINCE_VERSION) {

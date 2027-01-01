@@ -42,8 +42,6 @@ class FileCommands {
 
   // Opens a file with its default application; a folder with Files.
   void open(const services::FileEntry& entry);
-  // Asks which application to open the file with.
-  void openWith(const services::FileEntry& entry);
   // The applications that can open the file, as items of a submenu.
   std::vector<toolkit::MenuItem> openWithItems(const services::FileEntry& entry);
   // Pastes the clipboard's files into a folder: a copy, or the move of a cut.

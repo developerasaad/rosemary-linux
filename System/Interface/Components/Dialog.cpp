@@ -277,6 +277,9 @@ std::uint64_t Dialogs::show(DialogRequest request) {
   if (open_ && !request.key.empty() && request.key == request_.key) {
     return id_;
   }
+  if (raise_) {
+    raise_();
+  }
   // The one it replaces leaves over the same backdrop.
   reject(true);
   previous_ = host() ? host()->focused() : nullptr;

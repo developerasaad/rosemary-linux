@@ -442,6 +442,10 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId, const std::s
                                           const std::string& launcher) {
   wlr_xdg_activation_token_v1* token = wlr_xdg_activation_token_v1_create(activation);
   const std::string name = token ? wlr_xdg_activation_token_v1_get_name(token) : "";
+  // Those that were used or expired are gone from wlroots; forget them too.
+  std::erase_if(tokens, [this](const auto& each) {
+    return !wlr_xdg_activation_v1_find_token(activation, each.first.c_str());
+  });
   if (!name.empty()) {
     tokens[name] = launcher;
   }

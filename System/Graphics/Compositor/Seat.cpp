@@ -639,7 +639,7 @@ void Compositor::Impl::back() {
   if (inputMethod && inputMethod->dismiss()) {
     return;
   }
-  if (modalOverlay()) {
+  if (modalOverlay() || takesBack) {
     channel->sendBack();
     return;
   }

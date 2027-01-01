@@ -96,6 +96,8 @@ class Dialogs final : public View {
   void setBottomInset(float inset);
   // Called when a dialog appears or goes.
   void setOnChanged(std::function<void()> callback) { changed_ = std::move(callback); }
+  // Called as a dialog is about to be shown, before it takes the focus.
+  void setOnRaise(std::function<void()> callback) { raise_ = std::move(callback); }
 
   void paint(SkCanvas& canvas, const Appearance& appearance) const override;
   // While nothing is open, what lies below takes the touches.
@@ -131,6 +133,7 @@ class Dialogs final : public View {
   float bottomInset_ = 0;
   std::uint64_t id_ = 0;
   std::function<void()> changed_;
+  std::function<void()> raise_;
 };
 
 }  // namespace veyrune::toolkit

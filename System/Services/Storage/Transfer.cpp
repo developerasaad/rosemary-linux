@@ -768,7 +768,8 @@ std::string Transfer::predictedTarget(const Root& root) const {
               request_.type == OperationType::Rename ? request_.name : nameOf(root.source));
 }
 
-bool Transfer::moreForeseen(std::size_t current, const std::string& asked) const {
+bool Transfer::moreForeseen(std::size_t current, const std::string& asked,
+                            TransferControl& control) const {
   if (request_.type == OperationType::Duplicate) {
     return false;  // always takes a free name
   }
@@ -808,10 +809,9 @@ bool Transfer::moreForeseen(std::size_t current, const std::string& asked) const
       }
       continue;
     }
-    TransferControl none;
     std::vector<TreeEntry> entries;
     std::vector<std::string> unreadable;
-    walkTree(root.source, none, entries, unreadable);
+    walkTree(root.source, control, entries, unreadable);
     if (std::any_of(entries.begin(), entries.end(), [&](const TreeEntry& entry) {
           return !entry.relative.empty() && collides(entry, target);
         })) {
@@ -823,7 +823,7 @@ bool Transfer::moreForeseen(std::size_t current, const std::string& asked) const
 
 std::optional<ConflictChoice> Transfer::answer(std::size_t index, const std::string& source,
                                                const std::string& destination,
-                                               const TreeEntry& entry) {
+                                               const TreeEntry& entry, TransferControl& control) {
   struct stat existing{};
   lstat(destination.c_str(), &existing);
   Conflict conflict{.serial = asked_ + 1,
@@ -871,13 +871,18 @@ std::optional<ConflictChoice> Transfer::answer(std::size_t index, const std::str
   }
   const Root& root = roots_[index];
   conflict.others = request_.sources.size() > 1 || (root.mode == Mode::Merge && root.count > 2);
-  conflict.more = moreForeseen(index, destination);
+  conflict.more = moreForeseen(index, destination, control);
+  // Stopped while it looked: asked when it goes on.
+  if (control.stopRequested()) {
+    return std::nullopt;
+  }
   ++asked_;
   conflict_ = std::move(conflict);
   return std::nullopt;
 }
 
-std::optional<Transfer::Stop> Transfer::decideRoot(std::size_t index, TransferProgress& progress) {
+std::optional<Transfer::Stop> Transfer::decideRoot(std::size_t index, TransferControl& control,
+                                                   TransferProgress& progress) {
   const Root root = roots_[index];
   const std::string folder = targetFolder(root);
   if (request_.type == OperationType::Restore) {
@@ -925,9 +930,10 @@ std::optional<Transfer::Stop> Transfer::decideRoot(std::size_t index, TransferPr
                             .kind = isFolder ? EntryKind::Folder : EntryKind::File,
                             .size = isFolder ? 0 : static_cast<std::uint64_t>(source.st_size),
                             .modifiedSeconds = source.st_mtim.tv_sec};
-      const std::optional<ConflictChoice> choice = answer(index, root.source, target, entry);
+      const std::optional<ConflictChoice> choice =
+          answer(index, root.source, target, entry, control);
       if (!choice) {
-        return Stop::Conflict;
+        return conflict_ ? Stop::Conflict : stopped(control, progress);
       }
       switch (*choice) {
         case ConflictChoice::KeepBoth:
@@ -1354,9 +1360,10 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
 
     if (entry.kind == EntryKind::Folder) {
       if (exists && !S_ISDIR(existing.st_mode)) {
-        const std::optional<ConflictChoice> choice = answer(index, from, destination, entry);
+        const std::optional<ConflictChoice> choice =
+            answer(index, from, destination, entry, control);
         if (!choice) {
-          return Stop::Conflict;
+          return conflict_ ? Stop::Conflict : stopped(control, progress);
         }
         if (*choice != ConflictChoice::KeepBoth) {
           setState(i, ItemState::Skipped);
@@ -1392,9 +1399,9 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
         progress.itemsDone += 1;
         continue;
       }
-      const std::optional<ConflictChoice> choice = answer(index, from, destination, entry);
+      const std::optional<ConflictChoice> choice = answer(index, from, destination, entry, control);
       if (!choice) {
-        return Stop::Conflict;
+        return conflict_ ? Stop::Conflict : stopped(control, progress);
       }
       if (*choice == ConflictChoice::Skip) {
         if (!items_[i].mapped.empty()) {
@@ -1757,7 +1764,7 @@ Transfer::Stop Transfer::run(TransferControl& control, TransferProgress& progres
         return stopped(control, progress);
       }
       if (roots_[r].mode == Mode::Undecided) {
-        if (const std::optional<Stop> stop = decideRoot(r, progress)) {
+        if (const std::optional<Stop> stop = decideRoot(r, control, progress)) {
           return *stop;
         }
         continue;

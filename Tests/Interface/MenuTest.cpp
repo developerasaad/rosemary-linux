@@ -127,6 +127,15 @@ TEST_F(MenuTest, GoesBackThroughTheSubmenuThenTheMenuThenTheDialog) {
   EXPECT_FALSE(shown.back());
 }
 
+TEST_F(MenuTest, PutsTheMenuAwayWhenADialogIsRaised) {
+  Overlays& shown = overlays();
+  shown.menus().show(request({{.label = "Copy"}}));
+  settle();
+  shown.dialogs().show({.title = "Allow this?"});
+  EXPECT_FALSE(shown.menus().shown());
+  EXPECT_TRUE(shown.dialogs().shown());
+}
+
 TEST(MenuPlacementTest, StaysWithinTheRoomAndBesideWhatItBelongsTo) {
   const SkRect room = SkRect::MakeLTRB(8, 40, 385, 800);
   const SkSize size = {200, 300};

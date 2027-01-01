@@ -721,6 +721,7 @@ void Presentation::updateOverlay() {
     return;
   }
   OverlayRoot& root = *session_.root;
+  link_.setTakesBack(ready_ && !locked_ && root.volume().shown());
   if (!ready_ || locked_ || !root.anything()) {
     // No longer drawn, it reports no backdrop of its own.
     link_.setBackdrop(0);
@@ -809,6 +810,8 @@ void Presentation::closeTop() {
   OverlayRoot& root = *front().root;
   if (root.closeFront()) {
     // A menu or a dialog was in front.
+  } else if (root.volume().shown()) {
+    root.volume().hide();
   } else if (root.shade()->open()) {
     root.shade()->close();
   } else if (!locked_ && front_ == Front::Home && home_ && home_->back()) {

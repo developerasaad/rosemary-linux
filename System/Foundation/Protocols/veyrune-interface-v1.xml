@@ -316,5 +316,12 @@ SPDX-License-Identifier: BSD-3-Clause
       <arg name="startup_class" type="string"/>
       <arg name="launcher" type="string" summary="as given in set_application"/>
     </request>
+    <request name="set_takes_back" since="8">
+      <description summary="something of the interface is up that Back closes">
+        While it does, Back goes to the interface and not to the application in
+        front, as it does over a modal overlay.
+      </description>
+      <arg name="takes" type="uint"/>
+    </request>
   </interface>
 </protocol>

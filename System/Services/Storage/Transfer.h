@@ -110,7 +110,7 @@ class Transfer {
   std::string predictedTarget(const Root& root) const;
   // Whether there is something else in the way that this operation will ask
   // about, beyond what is at asked.
-  bool moreForeseen(std::size_t root, const std::string& asked) const;
+  bool moreForeseen(std::size_t root, const std::string& asked, TransferControl& control) const;
   std::optional<Stop> plan(TransferControl& control, TransferProgress& progress);
   // Lists what is below a root, once it is needed.
   std::optional<Stop> walk(std::size_t root, TransferControl& control, TransferProgress& progress);
@@ -118,7 +118,8 @@ class Transfer {
   std::optional<std::string> protectedPath(const std::string& path) const;
   std::string targetFolder(const Root& root) const;
 
-  std::optional<Stop> decideRoot(std::size_t root, TransferProgress& progress);
+  std::optional<Stop> decideRoot(std::size_t root, TransferControl& control,
+                                 TransferProgress& progress);
   std::optional<Stop> directMove(std::size_t root, TransferProgress& progress);
   std::optional<Stop> staged(std::size_t root, TransferControl& control,
                              TransferProgress& progress);
@@ -159,7 +160,8 @@ class Transfer {
   void noteFailed(const std::string& path, const std::string& reason);
   // The answer to a conflict at destination, or nothing, having asked.
   std::optional<ConflictChoice> answer(std::size_t root, const std::string& source,
-                                       const std::string& destination, const TreeEntry& entry);
+                                       const std::string& destination, const TreeEntry& entry,
+                                       TransferControl& control);
 
   std::uint64_t id_;
   OperationRequest request_;

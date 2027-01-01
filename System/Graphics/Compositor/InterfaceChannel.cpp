@@ -128,6 +128,9 @@ struct InterfaceChannel::Requests {
         std::clamp(static_cast<float>(wl_fixed_to_double(strength)), 0.0F, 1.0F));
   }
 
+  static void setTakesBack(wl_client*, wl_resource* resource, std::uint32_t takes) {
+    handler(resource).setTakesBack(takes != 0);
+  }
   static void dismissKeyboard(wl_client*, wl_resource* resource) {
     handler(resource).dismissKeyboard();
   }
@@ -172,6 +175,7 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .set_clipboard = setClipboard,
     .clear_clipboard = clearClipboard,
     .get_launch_token = getLaunchToken,
+    .set_takes_back = setTakesBack,
 };
 
 InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* display,

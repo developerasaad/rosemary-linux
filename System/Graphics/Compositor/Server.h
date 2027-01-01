@@ -279,6 +279,7 @@ struct Compositor::Impl final : InterfaceHandler {
   void acknowledgeIcons(std::uint32_t serial) override { iconsAcknowledged = serial; }
   void setBackdrop(float strength) override;
   void dismissKeyboard() override;
+  void setTakesBack(bool takes) override { takesBack = takes; }
   void setClipboard(foundation::UniqueFd files) override;
   void clearClipboard(std::uint32_t generation) override;
   // An item reached its tile on home, which now draws the icon itself.
@@ -325,6 +326,7 @@ struct Compositor::Impl final : InterfaceHandler {
   std::unique_ptr<SceneLayer> backdropLayer;
   float backdropStrength = 0;  // as the overlay that is shown was drawn with
   float backdropAsked = 0;     // for the overlay's next buffer
+  bool takesBack = false;      // the interface has something up that Back closes
   std::uint32_t iconSerial = 0;
   std::uint32_t iconsAcknowledged = 0;  // awaiting home's next buffer
   // Ends the wait for home to draw an icon, should it never commit.

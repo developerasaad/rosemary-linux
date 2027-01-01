@@ -114,6 +114,8 @@ class CompositorLink {
   void setBackdrop(float strength);
   // Hides the keyboard of the application in front until its field is tapped.
   void dismissKeyboard();
+  // Whether something is up that Back closes, without being modal.
+  void setTakesBack(bool takes);
   // Puts x-special/gnome-copied-files text on the clipboard.
   void setClipboard(const std::string& files);
   void clearClipboard(std::uint32_t generation);
@@ -126,7 +128,8 @@ class CompositorLink {
   Events events_;
   std::vector<ApplicationWindow> windows_;
   std::uint32_t serial_ = 0;
-  float backdrop_ = 0;  // as last sent
+  float backdrop_ = 0;
+  bool takesBack_ = false;  // as last sent
   std::map<std::uint32_t, std::function<void(std::string)>> tokens_;
 };
 

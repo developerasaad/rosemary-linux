@@ -49,13 +49,14 @@ void FileCommands::open(const services::FileEntry& entry) {
     hooks_.openWith(kFiles, {entry.uri});
     return;
   }
-  const std::optional<services::FileHandler> handler = applications_.defaultFor(entry.mime);
-  if (!handler) {
-    openWith(entry);
+  // The default comes first.
+  const std::vector<services::FileHandler> handlers = applications_.handlersFor(entry.mime);
+  if (handlers.empty()) {
+    say("No application can open \u201C" + entry.name + "\u201D");
     return;
   }
-  record(entry, handler->name);
-  hooks_.openWith(handler->id, {entry.uri});
+  record(entry, handlers.front().name);
+  hooks_.openWith(handlers.front().id, {entry.uri});
 }
 
 void FileCommands::record(const services::FileEntry& entry, const std::string& application) {
@@ -66,30 +67,6 @@ void FileCommands::record(const services::FileEntry& entry, const std::string& a
         return true;
       },
       [](bool&) {});
-}
-
-void FileCommands::openWith(const services::FileEntry& entry) {
-  const std::vector<services::FileHandler> handlers = applications_.handlersFor(entry.mime);
-  if (handlers.empty()) {
-    say("No application can open \u201C" + entry.name + "\u201D");
-    return;
-  }
-  std::vector<std::string> names;
-  for (const services::FileHandler& handler : handlers) {
-    names.push_back(handler.name);
-  }
-  ask({.title = "Open with",
-       .choices = names,
-       .accept = {},
-       .accepted =
-           [this, handlers, entry](const std::vector<std::string>& values) {
-             const std::size_t index = std::stoul(values.at(0));
-             if (index < handlers.size()) {
-               record(entry, handlers[index].name);
-               hooks_.openWith(handlers[index].id, {entry.uri});
-             }
-           },
-       .dismissible = true});
 }
 
 std::vector<toolkit::MenuItem> FileCommands::openWithItems(const services::FileEntry& entry) {
