@@ -138,7 +138,8 @@ FileEntry entryOf(GFile* file, GFileInfo* info) {
     const foundation::GObjectPtr<GFileInfo> target(
         g_file_query_info(file, "standard::type,standard::content-type,standard::icon",
                           G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
-    if (target) {
+    // GIO answers for a link that leads nowhere with the link itself.
+    if (target && g_file_info_get_file_type(target.get()) != G_FILE_TYPE_SYMBOLIC_LINK) {
       entry.folder = g_file_info_get_file_type(target.get()) == G_FILE_TYPE_DIRECTORY;
       entry.mime = entry.folder ? std::string("inode/directory") : contentType(target.get());
       own = namesOf(g_file_info_get_icon(target.get()));
@@ -202,9 +203,10 @@ std::vector<std::string> fileIconNames(const std::string& mime) {
 }
 
 std::string typeOfName(const std::string& name) {
-  gboolean uncertain = FALSE;
-  const foundation::GCharPtr type(g_content_type_guess(name.c_str(), nullptr, 0, &uncertain));
-  return type && !uncertain ? std::string(type.get()) : std::string();
+  // A name of several types, as .png is also an animated one's, is uncertain;
+  // GIO then gives the likeliest.
+  const foundation::GCharPtr type(g_content_type_guess(name.c_str(), nullptr, 0, nullptr));
+  return type && !g_content_type_is_unknown(type.get()) ? std::string(type.get()) : std::string();
 }
 
 std::optional<FileEntry> queryEntry(const std::string& uri) {
