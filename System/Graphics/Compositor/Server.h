@@ -285,6 +285,7 @@ struct Compositor::Impl final : InterfaceHandler {
   void initializeDragAndDrop();
   wlr_surface* surfaceAt(double x, double y, double* sx, double* sy) const;
   void dragMotion(double x, double y, std::uint32_t time);
+  void focusDrag(std::uint32_t time);
   void refocusDrag();
   void dragRest(SkPoint point);
   void dragRested();
@@ -442,6 +443,8 @@ struct Compositor::Impl final : InterfaceHandler {
   bool switching = false;                // the gesture has moved windows sideways
   BackGesture backGesture;
   std::optional<int> backTouch;
+  // The button that acts as a finger while it is held.
+  std::optional<std::uint32_t> pointerButton;
   // How the interface's home stands, which the compositor animates with the
   // windows and the interface draws: a swipe up from home shrinks it (hint),
   // recents comes over it (shown), and it goes back behind a window that opens

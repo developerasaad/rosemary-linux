@@ -186,6 +186,10 @@ void ScrollView::dragWithin(const Drag&, SkPoint point) {
       speed = kEdgeSpeed * std::min((at - (length() - edge)) / edge, 1.0F);
     }
   }
+  // Nothing is drawn for an end already reached.
+  if ((speed < 0 && position_.value() <= 0) || (speed > 0 && position_.value() >= max_)) {
+    speed = 0;
+  }
   edgeSpeed_ = speed;
   if (speed == 0) {
     edgeAt_.reset();

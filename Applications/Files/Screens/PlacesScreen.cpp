@@ -243,7 +243,9 @@ std::optional<toolkit::DragAction> PlacesScreen::dragOver(const toolkit::Drag& d
   toolkit::DragAction action = toolkit::DragAction::None;
   if (spot && !app_.picking()) {
     if (spot->trash) {
-      action = drag.moveAllowed ? toolkit::DragAction::Move : toolkit::DragAction::None;
+      // A move would have another program delete what it dragged.
+      action = drag.offers(toolkit::kFileDragType) && drag.moveAllowed ? toolkit::DragAction::Move
+                                                                       : toolkit::DragAction::None;
     } else if (spot->writable) {
       action = drag.offers(toolkit::kFileDragType) && drag.moveAllowed ? toolkit::DragAction::Move
                                                                        : toolkit::DragAction::Copy;
@@ -277,7 +279,9 @@ void PlacesScreen::dropped(const toolkit::Drag& drag, SkPoint point) {
     return;
   }
   if (spot->trash) {
-    app_.commands().trash(uris);
+    if (drag.offers(toolkit::kFileDragType) && drag.moveAllowed) {
+      app_.commands().trash(uris);
+    }
   } else {
     app_.commands().drop(uris, spot->uri, drag.offers(toolkit::kFileDragType) && drag.moveAllowed);
   }

@@ -426,10 +426,10 @@ void Stage::paintItem(SkCanvas& canvas, std::uint64_t id, const Item& shown) con
   canvas.restore();
   // Outside the clip: at the size of its tile the icon is drawn as home draws it,
   // with its own shape.
-  if (const float shown =
+  if (const float strength =
           iconOpacity(shorter, static_cast<float>(size_.width()), pose.splash, pose.wait);
-      shown > 0) {
-    drawIcon(canvas, icon, pose.rect.centerX(), pose.rect.centerY(), side, pose.alpha * shown);
+      strength > 0) {
+    drawIcon(canvas, icon, pose.rect.centerX(), pose.rect.centerY(), side, pose.alpha * strength);
   }
   if (pose.chip > 0) {
     paintChip(canvas, shown.appId, icon, pose);

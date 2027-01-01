@@ -357,6 +357,13 @@ void TerminalView::dropped(const toolkit::Drag& drag, SkPoint) {
   const bool files = drag.type == toolkit::kFileDragType || drag.type == toolkit::kUriDragType;
   std::string text;
   for (const std::string& item : toolkit::droppedItems(drag)) {
+    // Quoting does not keep a name's control characters from the line editor,
+    // which could run what follows them.
+    if (files && std::any_of(item.begin(), item.end(), [](char each) {
+          return static_cast<unsigned char>(each) < 0x20 || each == 0x7F;
+        })) {
+      continue;
+    }
     if (!files) {
       text += item;
       continue;

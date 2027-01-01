@@ -789,7 +789,7 @@ void Display::Impl::destroyOffer(wl_data_offer* offered) {
   }
 }
 
-void Display::Impl::dragEntered(std::uint32_t serial, wl_surface* surface, SkPoint at,
+void Display::Impl::dragEntered(std::uint32_t entered, wl_surface* surface, SkPoint at,
                                 wl_data_offer* offered) {
   dragLeft();
   if (!offered) {
@@ -799,7 +799,7 @@ void Display::Impl::dragEntered(std::uint32_t serial, wl_surface* surface, SkPoi
   incoming = std::make_unique<Incoming>();
   incoming->offer = offered;
   incoming->surface = find(surface);
-  incoming->serial = serial;
+  incoming->serial = entered;
   incoming->at = at;
   incoming->drag.types = announced.types;
   // A source from before version 3 offers a copy.
@@ -885,6 +885,9 @@ void Display::Impl::dragDropped() {
   dropping = std::move(incoming);
   if (!dropping->reading) {
     deliver();
+  } else if (dropping->surface) {
+    // Nothing moves under it while its data arrives; it lands where it was let go.
+    dropping->surface->scene->dragEnded();
   }
 }
 
@@ -916,19 +919,19 @@ void Display::Impl::deliver() {
 }
 
 void Display::Impl::startDrag(Surface::Impl& origin, int touch, DragContent content) {
-  std::optional<std::uint32_t> serial;
+  std::optional<std::uint32_t> pressSerialOfTouch;
   if (touch == kPointerId) {
     if (pressed) {
-      serial = pressSerial;
+      pressSerialOfTouch = pressSerial;
     }
   } else {
     for (const Finger& finger : fingers) {
       if (finger.id == touch) {
-        serial = finger.serial;
+        pressSerialOfTouch = finger.serial;
       }
     }
   }
-  if (!serial || !dataDevice || !origin.surface ||
+  if (!pressSerialOfTouch || !dataDevice || !origin.surface ||
       wl_data_device_manager_get_version(dataManager) < WL_DATA_SOURCE_SET_ACTIONS_SINCE_VERSION) {
     if (content.ended) {
       content.ended();
@@ -970,7 +973,8 @@ void Display::Impl::startDrag(Surface::Impl& origin, int touch, DragContent cont
       wp_viewport_set_destination(drag->viewport, width, height);
     }
   }
-  wl_data_device_start_drag(dataDevice, drag->source, origin.surface, drag->icon, *serial);
+  wl_data_device_start_drag(dataDevice, drag->source, origin.surface, drag->icon,
+                            *pressSerialOfTouch);
   if (drag->icon) {
     wl_surface_attach(drag->icon, drag->buffer, -width / 2, -height);
     wl_surface_damage(drag->icon, 0, 0, width, height);

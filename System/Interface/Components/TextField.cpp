@@ -500,8 +500,10 @@ std::optional<DragAction> TextField::dragOver(const Drag& drag, SkPoint point) {
   if (!takesDrop(drag)) {
     return std::nullopt;
   }
-  dropAt_ = positionAt(point.x());
-  invalidate();
+  if (const std::size_t at = positionAt(point.x()); dropAt_ != at) {
+    dropAt_ = at;
+    invalidate();
+  }
   return DragAction::Copy;
 }
 

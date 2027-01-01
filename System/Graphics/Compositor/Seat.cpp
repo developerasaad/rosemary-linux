@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <span>
 #include <utility>
 
 #include "Graphics/Compositor/Devices.h"
@@ -131,17 +132,25 @@ void Compositor::Impl::initializeSeat() {
       return;
     }
     const bool pressed = event->state == WL_POINTER_BUTTON_STATE_PRESSED;
-    if (pressed) {
+    // The first button held acts as the finger; others only reach the client.
+    if (pressed && (!pointerButton || pointerButton == event->button)) {
+      pointerButton = event->button;
       touchDown(kPointerTouch, cursor->x, cursor->y, event->time_msec);
     }
+    const bool drives = pointerButton == event->button;
     const auto found = touches.find(kPointerTouch);
-    if (!pressed && drag && drag->touch == kPointerTouch) {
+    if (!pressed && drives && drag && drag->touch == kPointerTouch) {
       dragRelease();
     }
-    if (found != touches.end() && found->second.owner == TouchPoint::Owner::Client) {
+    // A release also reaches a client that holds the button after the finger
+    // it belonged to has ended.
+    const std::span held(seat->pointer_state.buttons, seat->pointer_state.button_count);
+    if ((found != touches.end() && found->second.owner == TouchPoint::Owner::Client) ||
+        (!pressed && std::ranges::find(held, event->button) != held.end())) {
       wlr_seat_pointer_notify_button(seat, event->time_msec, event->button, event->state);
     }
-    if (!pressed) {
+    if (!pressed && drives) {
+      pointerButton.reset();
       touchUp(kPointerTouch, event->time_msec, false);
     }
   });

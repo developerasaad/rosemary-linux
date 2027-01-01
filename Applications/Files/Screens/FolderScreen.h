@@ -159,6 +159,7 @@ class FolderScreen final : public Screen {
   std::string revealed_;  // to scroll to once it is listed
   foundation::Source markTimer_;
   std::set<std::string> dragged_;  // URIs of a drag from here
+  std::uint64_t drags_ = 0;        // of which the latest set those marks
   std::string springKey_;          // what a drag rests on
   foundation::Source springTimer_;
   bool folderMarked_ = false;  // a drag would put its files into this folder

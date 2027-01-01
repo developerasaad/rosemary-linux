@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -120,6 +121,8 @@ class Home final : public toolkit::View {
     Kind kind = Kind::Desktop;
     std::string key;        // of the tile that marks it
     std::size_t index = 0;  // among the items, for an order
+
+    bool operator==(const Target&) const = default;
   };
 
   void rebuild();
@@ -196,6 +199,7 @@ class Home final : public toolkit::View {
   std::set<std::string> hidden_;       // names whose icon is drawn elsewhere
   std::set<std::string> chosen_;       // selected files
   std::set<std::string> dragged_;      // keys of a drag from here
+  std::uint64_t drags_ = 0;            // of which the latest set those marks
   std::optional<std::string> naming_;  // the URI of the file being named
   std::optional<Target> marked_;       // by a drag
   bool selecting_ = false;

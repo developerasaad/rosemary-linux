@@ -608,8 +608,9 @@ void Home::dragApplication(const std::string& id, int touch) {
   const auto image = images_.find(id);
   toolkit::setItemPreview(content, image == images_.end() ? nullptr : image->second, 1,
                           appearance());
-  content.ended = [this, alive = std::weak_ptr<const bool>(alive_)] {
-    if (!alive.expired()) {
+  // A drag that this one replaces ends after the marks for this one are set.
+  content.ended = [this, alive = std::weak_ptr<const bool>(alive_), drag = ++drags_] {
+    if (!alive.expired() && drag == drags_) {
       dragged_.clear();
       markFiles();
     }
@@ -634,8 +635,9 @@ void Home::dragFile(const std::string& uri, int touch) {
   const auto image = images_.find(uri);
   toolkit::setItemPreview(content, image == images_.end() ? nullptr : image->second, chosen.size(),
                           appearance());
-  content.ended = [this, alive = std::weak_ptr<const bool>(alive_)] {
-    if (!alive.expired()) {
+  // A drag that this one replaces ends after the marks for this one are set.
+  content.ended = [this, alive = std::weak_ptr<const bool>(alive_), drag = ++drags_] {
+    if (!alive.expired() && drag == drags_) {
       dragged_.clear();
       markFiles();
     }
@@ -882,13 +884,16 @@ void Home::editName(const services::FileEntry& entry, bool creating) {
                         return;
                       }
                       files_.commands->rename(entry.uri, name);
-                      // The item keeps its place under its new name.
+                      // The item keeps its place under its new name, and under
+                      // the old one should the rename fail.
                       const std::optional<std::string> path = services::pathFromUri(entry.uri);
                       std::vector<std::string> keys = context_.preferences.state().homeOrder;
-                      const auto at = std::find(keys.begin(), keys.end(), entry.uri);
-                      if (path && at != keys.end()) {
-                        *at =
+                      if (path && std::find(keys.begin(), keys.end(), entry.uri) != keys.end()) {
+                        const std::string renamed =
                             services::uriFromPath(services::join(services::parentOf(*path), name));
+                        std::erase(keys, renamed);
+                        keys.insert(std::next(std::find(keys.begin(), keys.end(), entry.uri)),
+                                    renamed);
                         context_.preferences.update(
                             [&keys](services::PreferenceState& state) { state.homeOrder = keys; });
                       }
@@ -951,13 +956,13 @@ std::size_t Home::indexAt(SkPoint surface) const {
 std::optional<Home::Target> Home::targetAt(const toolkit::Drag& drag, SkPoint surface) const {
   const bool files = drag.offers(toolkit::kFileDragType) || drag.offers(toolkit::kUriDragType);
   const bool item = drag.offers(toolkit::kHomeDragType);
-  if ((!files && !item) || naming_ ||
-      !viewport_->boundsInSurface().contains(surface.x(), surface.y())) {
-    return std::nullopt;
-  }
   const auto over = [surface](const toolkit::View& view) {
     return view.boundsInSurface().contains(surface.x(), surface.y());
   };
+  // The selection's bar covers what is below it.
+  if ((!files && !item) || naming_ || !over(*viewport_) || (bar_->visible() && over(*bar_))) {
+    return std::nullopt;
+  }
   if (files) {
     for (const auto& [uri, tile] : fileTiles_) {
       const services::FileEntry* entry = file(uri);
@@ -982,6 +987,10 @@ std::optional<Home::Target> Home::targetAt(const toolkit::Drag& drag, SkPoint su
 }
 
 void Home::mark(const std::optional<Target>& target) {
+  // A drag reports every motion; only a change is drawn.
+  if (marked_ == target) {
+    return;
+  }
   marked_ = target;
   markFiles();
   invalidate();
@@ -997,10 +1006,13 @@ std::optional<toolkit::DragAction> Home::dragOver(const toolkit::Drag& drag, SkP
   toolkit::DragAction action = movable ? toolkit::DragAction::Move : toolkit::DragAction::Copy;
   switch (target->kind) {
     case Target::Kind::Trash:
-      action = drag.moveAllowed ? toolkit::DragAction::Move : toolkit::DragAction::None;
+      // A move would have another program delete what it dragged.
+      action = movable ? toolkit::DragAction::Move : toolkit::DragAction::None;
       break;
     case Target::Kind::Order:
-      action = drag.moveAllowed ? toolkit::DragAction::Move : toolkit::DragAction::Copy;
+      action = drag.moveAllowed && (movable || drag.offers(toolkit::kHomeDragType))
+                   ? toolkit::DragAction::Move
+                   : toolkit::DragAction::Copy;
       break;
     case Target::Kind::Folder:
     case Target::Kind::Desktop: {
@@ -1036,7 +1048,7 @@ void Home::dropped(const toolkit::Drag& drag, SkPoint point) {
       }
       return;
     case Target::Kind::Trash:
-      if (files_.commands && !uris.empty()) {
+      if (files_.commands && movable && !uris.empty()) {
         files_.commands->trash(uris);
       }
       return;

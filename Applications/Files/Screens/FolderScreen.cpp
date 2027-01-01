@@ -532,8 +532,9 @@ void FolderScreen::drag(std::size_t index, int touch) {
     dragged_.insert(each.uri);
   }
   list_->setDragged(dragged_);
-  content.ended = [this, alive = std::weak_ptr<const bool>(alive_)] {
-    if (!alive.expired()) {
+  // A drag that this one replaces ends after the marks for this one are set.
+  content.ended = [this, alive = std::weak_ptr<const bool>(alive_), drag = ++drags_] {
+    if (!alive.expired() && drag == drags_) {
       dragged_.clear();
       list_->setDragged({});
     }
@@ -627,6 +628,10 @@ void FolderScreen::create(bool folder) {
     return;
   }
   app_.environment().names.cancel();
+  // Ending a selection lists the folder again, which would drop the placeholder.
+  if (selecting_) {
+    endSelection();
+  }
   services::FileEntry entry;
   entry.uri = kNewItem;
   entry.folder = folder;
@@ -693,10 +698,17 @@ void FolderScreen::endNaming() {
 }
 
 std::vector<std::string> FolderScreen::otherNames(const std::string& uri) const {
+  // Recent and search list items of many folders: a name is taken only by one
+  // beside the item.
+  const auto beside = [](const std::string& item) {
+    return services::parentOf(services::pathFromUri(item).value_or(std::string()));
+  };
+  const std::string folder =
+      uri == kNewItem ? services::pathFromUri(uri_).value_or(std::string()) : beside(uri);
   std::vector<std::string> names;
   if (const std::optional<services::FolderContents>& contents = folder_->contents()) {
     for (const services::FileEntry& entry : contents->entries) {
-      if (entry.uri != uri) {
+      if (entry.uri != uri && (folder.empty() || beside(entry.uri) == folder)) {
         names.push_back(entry.name);
       }
     }
@@ -796,7 +808,8 @@ std::optional<toolkit::DragAction> FolderScreen::dragOver(const toolkit::Drag& d
     const bool movable = drag.offers(toolkit::kFileDragType) && drag.moveAllowed;
     action = movable ? toolkit::DragAction::Move : toolkit::DragAction::Copy;
     if (target->trash) {
-      action = drag.moveAllowed ? toolkit::DragAction::Move : toolkit::DragAction::None;
+      // A move would have another program delete what it dragged.
+      action = movable ? toolkit::DragAction::Move : toolkit::DragAction::None;
     } else {
       // Once the files are known: not into themselves, and moving to where they
       // are does nothing.
@@ -844,7 +857,9 @@ void FolderScreen::dropped(const toolkit::Drag& drag, SkPoint point) {
     return;
   }
   if (target->trash) {
-    app_.commands().trash(uris);
+    if (drag.offers(toolkit::kFileDragType) && drag.moveAllowed) {
+      app_.commands().trash(uris);
+    }
   } else {
     app_.commands().drop(uris, target->folder,
                          drag.offers(toolkit::kFileDragType) && drag.moveAllowed);

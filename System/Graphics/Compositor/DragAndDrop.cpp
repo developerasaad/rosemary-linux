@@ -49,28 +49,28 @@ void Compositor::Impl::initializeDragAndDrop() {
   });
   listeners.startDrag.connect(seat->events.start_drag, [this](void* data) {
     auto* handle = static_cast<wlr_drag*>(data);
-    auto session = std::make_unique<DragSession>();
-    session->handle = handle;
-    session->touch =
+    auto started = std::make_unique<DragSession>();
+    started->handle = handle;
+    started->touch =
         handle->grab_type == WLR_DRAG_GRAB_KEYBOARD_TOUCH ? handle->touch_id : kPointerTouch;
-    if (const auto found = touches.find(session->touch); found != touches.end()) {
-      session->at = found->second.last;
+    if (const auto found = touches.find(started->touch); found != touches.end()) {
+      started->at = found->second.last;
       // Neither a tap nor, at an edge, Back.
       found->second.moved = true;
     }
-    if (backTouch == session->touch) {
+    if (backTouch == started->touch) {
       backTouch.reset();
       stage->setBack(std::nullopt);
     }
     if (handle->icon) {
-      session->icon = wlr_scene_drag_icon_create(dragTree, handle->icon);
-      if (session->icon) {
-        wlr_scene_node_set_position(&session->icon->node,
-                                    static_cast<int>(std::lround(session->at.x())),
-                                    static_cast<int>(std::lround(session->at.y())));
+      started->icon = wlr_scene_drag_icon_create(dragTree, handle->icon);
+      if (started->icon) {
+        wlr_scene_node_set_position(&started->icon->node,
+                                    static_cast<int>(std::lround(started->at.x())),
+                                    static_cast<int>(std::lround(started->at.y())));
       }
     }
-    session->destroy.connect(handle->events.destroy, [this](void*) {
+    started->destroy.connect(handle->events.destroy, [this](void*) {
       // The icon goes with the drag's.
       drag.reset();
       if (!stopping) {
@@ -79,7 +79,7 @@ void Compositor::Impl::initializeDragAndDrop() {
         scheduleFrame();
       }
     });
-    drag = std::move(session);
+    drag = std::move(started);
   });
 }
 
@@ -94,31 +94,40 @@ wlr_surface* Compositor::Impl::surfaceAt(double x, double y, double* sx, double*
 
 void Compositor::Impl::dragMotion(double x, double y, std::uint32_t time) {
   drag->at = {static_cast<float>(x), static_cast<float>(y)};
-  if (drag->icon) {
+  // A client may destroy its icon, and the scene node with it, mid-drag.
+  if (drag->icon && drag->handle->icon) {
     wlr_scene_node_set_position(&drag->icon->node, static_cast<int>(std::lround(x)),
                                 static_cast<int>(std::lround(y)));
   }
   // The pointer's drag follows its focus as the pointer moves.
   if (drag->touch != kPointerTouch) {
-    double sx = 0;
-    double sy = 0;
-    if (wlr_surface* surface = surfaceAt(x, y, &sx, &sy)) {
-      wlr_seat_touch_point_focus(seat, surface, time, drag->touch, sx, sy);
-      wlr_seat_touch_notify_motion(seat, time, drag->touch, sx, sy);
-    }
+    focusDrag(time);
   }
   dragRest(drag->at);
 }
 
-// Windows and surfaces move under a finger that rests, as in a transition.
-void Compositor::Impl::refocusDrag() {
-  if (!drag || drag->touch == kPointerTouch) {
-    return;
-  }
+// The finger's drag follows what is under it. Over something that is no surface,
+// as a window in a transition, the last destination is told that it left.
+void Compositor::Impl::focusDrag(std::uint32_t time) {
   double sx = 0;
   double sy = 0;
-  if (wlr_surface* surface = surfaceAt(drag->at.x(), drag->at.y(), &sx, &sy)) {
-    wlr_seat_touch_point_focus(seat, surface, eventTime(), drag->touch, sx, sy);
+  if (wlr_surface* surface = surfaceAt(static_cast<double>(drag->at.x()),
+                                       static_cast<double>(drag->at.y()), &sx, &sy)) {
+    wlr_seat_touch_point_focus(seat, surface, time, drag->touch, sx, sy);
+    wlr_seat_touch_notify_motion(seat, time, drag->touch, sx, sy);
+  } else if (wlr_touch_point* point = wlr_seat_touch_get_point(seat, drag->touch);
+             point && drag->handle->focus) {
+    // The grab hears of a new focus only through this.
+    wlr_seat_touch_point_clear_focus(seat, time, drag->touch);
+    wlr_seat_touch_grab* grab = seat->touch_state.grab;
+    grab->interface->enter(grab, time, point);
+  }
+}
+
+// Windows and surfaces move under a finger that rests, as in a transition.
+void Compositor::Impl::refocusDrag() {
+  if (drag && drag->touch != kPointerTouch) {
+    focusDrag(eventTime());
   }
 }
 
@@ -204,11 +213,13 @@ void Compositor::Impl::dragRelease() {
   }
   double sx = 0;
   double sy = 0;
-  const wlr_surface* surface = surfaceAt(at.x(), at.y(), &sx, &sy);
-  const wlr_data_source* source = drag->handle->source;
-  const bool taken = surface && surface == drag->handle->focus &&
-                     (!source || (source->accepted && source->current_dnd_action !=
-                                                          WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE));
+  const wlr_surface* surface =
+      surfaceAt(static_cast<double>(at.x()), static_cast<double>(at.y()), &sx, &sy);
+  const wlr_data_source* carried = drag->handle->source;
+  const bool taken =
+      surface && surface == drag->handle->focus &&
+      (!carried || (carried->accepted &&
+                    carried->current_dnd_action != WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE));
   if (!taken) {
     cancelDrag();
   }
