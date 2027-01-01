@@ -285,6 +285,12 @@ SPDX-License-Identifier: BSD-3-Clause
       </description>
       <arg name="strength" type="fixed"/>
     </request>
+    <request name="dismiss_keyboard" since="4">
+      <description summary="the user put the keyboard away">
+        The input method is deactivated until a text field is tapped again, as
+        after the back gesture.
+      </description>
+    </request>
     <request name="set_clipboard" since="7">
       <description summary="put files on the clipboard">
         The descriptor holds x-special/gnome-copied-files text. The compositor
@@ -297,12 +303,6 @@ SPDX-License-Identifier: BSD-3-Clause
         As after a cut was pasted. Ignored if the clipboard changed since.
       </description>
       <arg name="generation" type="uint"/>
-    </request>
-    <request name="dismiss_keyboard" since="4">
-      <description summary="the user put the keyboard away">
-        The input method is deactivated until a text field is tapped again, as
-        after the back gesture.
-      </description>
     </request>
   </interface>
 </protocol>

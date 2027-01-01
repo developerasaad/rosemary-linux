@@ -162,9 +162,9 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .drawn = drawn,
     .acknowledge_icons = acknowledgeIcons,
     .set_backdrop = setBackdrop,
+    .dismiss_keyboard = dismissKeyboard,
     .set_clipboard = setClipboard,
     .clear_clipboard = clearClipboard,
-    .dismiss_keyboard = dismissKeyboard,
 };
 
 InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* display,

@@ -63,9 +63,20 @@ std::string unescape(std::string_view field) {
 
 Journal::Journal(std::string path) : path_(std::move(path)) {
   g_mkdir_with_parents(parentOf(path_).c_str(), S_IRWXU);
-  file_.reset(::open(path_.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, S_IRUSR | S_IWUSR));
+  file_.reset(::open(path_.c_str(), O_RDWR | O_APPEND | O_CREAT | O_CLOEXEC, S_IRUSR | S_IWUSR));
   if (!file_) {
     g_warning("storage: cannot open %s: %s", path_.c_str(), g_strerror(errno));
+    return;
+  }
+  // A line torn by a loss of power goes, so that the next one stays whole.
+  struct stat info{};
+  off_t end = fstat(file_.get(), &info) == 0 ? info.st_size : 0;
+  char last = '\n';
+  while (end > 0 && pread(file_.get(), &last, 1, end - 1) == 1 && last != '\n') {
+    --end;
+  }
+  if (end < info.st_size && ftruncate(file_.get(), end) != 0) {
+    g_warning("storage: cannot repair %s: %s", path_.c_str(), g_strerror(errno));
   }
 }
 

@@ -25,9 +25,21 @@ struct CloseDirectory {
   void operator()(DIR* directory) const { closedir(directory); }
 };
 
-bool isFolder(const std::string& path) {
-  struct stat info{};
-  return lstat(path.c_str(), &info) == 0 && S_ISDIR(info.st_mode);
+// A trash is used only while it and its parts are real folders of one
+// filesystem: a link among them could lead what is done to it anywhere.
+bool isTrash(const std::string& trash) {
+  struct stat top{};
+  if (lstat(trash.c_str(), &top) != 0 || !S_ISDIR(top.st_mode)) {
+    return false;
+  }
+  for (const char* part : {"files", "info"}) {
+    struct stat info{};
+    if (lstat(join(trash, part).c_str(), &info) != 0 || !S_ISDIR(info.st_mode) ||
+        info.st_dev != top.st_dev) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // The folder that relative paths of a trash's records start from: the mount
@@ -58,9 +70,12 @@ std::optional<TrashedEntry> read(const std::string& trash, const std::string& na
   if (!path || path.get()[0] == '\0') {
     return std::nullopt;
   }
+  const bool home = trash == join(g_get_user_data_dir(), "Trash");
   entry.original = path.get()[0] == '/' ? std::string(path.get()) : join(topOf(trash), path.get());
-  // A record that would restore outside its filesystem is not followed.
-  if (entry.original.find("/../") != std::string::npos || entry.original.ends_with("/..")) {
+  // A record that would restore outside its filesystem is not followed: only
+  // the home trash may name places anywhere.
+  if (entry.original.find("/../") != std::string::npos || entry.original.ends_with("/..") ||
+      (!home && !isWithin(entry.original, topOf(trash)))) {
     return std::nullopt;
   }
   const foundation::GCharPtr date(
@@ -81,7 +96,7 @@ std::optional<TrashedEntry> read(const std::string& trash, const std::string& na
 std::vector<std::string> trashFolders() {
   std::vector<std::string> folders;
   const std::string home = join(g_get_user_data_dir(), "Trash");
-  if (isFolder(home)) {
+  if (isTrash(home)) {
     folders.push_back(home);
   }
   const std::string user = std::to_string(getuid());
@@ -90,11 +105,11 @@ std::vector<std::string> trashFolders() {
     const std::string shared = join(top, ".Trash");
     struct stat info{};
     if (lstat(shared.c_str(), &info) == 0 && S_ISDIR(info.st_mode) &&
-        (info.st_mode & S_ISVTX) != 0 && isFolder(join(shared, user))) {
+        (info.st_mode & S_ISVTX) != 0 && isTrash(join(shared, user))) {
       folders.push_back(join(shared, user));
     }
     const std::string own = join(top, ".Trash-" + user);
-    if (isFolder(own)) {
+    if (isTrash(own)) {
       folders.push_back(own);
     }
   }

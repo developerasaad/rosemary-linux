@@ -38,7 +38,9 @@ bool add(FileSelection& selection, std::string_view uri) {
 }  // namespace
 
 bool isLocalFileUri(std::string_view uri) {
-  if (!uri.starts_with("file:///") || uri.find('\0') != std::string_view::npos) {
+  // Raw bytes that are not UTF-8 could not travel over D-Bus.
+  if (!uri.starts_with("file:///") || uri.find('\0') != std::string_view::npos ||
+      !g_utf8_validate(uri.data(), static_cast<gssize>(uri.size()), nullptr)) {
     return false;
   }
   // Refuses escapes that would name a NUL byte or a slash.

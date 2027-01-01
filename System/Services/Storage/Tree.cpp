@@ -140,7 +140,10 @@ int walkTree(const std::string& root, const TransferControl& control, std::vecto
     for (const std::string& name : children) {
       struct stat child{};
       if (fstatat(folder.get(), name.c_str(), &child, AT_SYMLINK_NOFOLLOW) != 0) {
-        continue;  // gone since it was listed
+        if (errno != ENOENT) {
+          unreadable.push_back(join(path, name));
+        }
+        continue;  // gone since it was listed, or reported
       }
       if (found.size() >= kMaximumEntries) {
         return EMLINK;

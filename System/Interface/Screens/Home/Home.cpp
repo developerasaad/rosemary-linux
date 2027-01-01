@@ -14,6 +14,7 @@
 #include "Interface/Components/Panel.h"
 #include "Interface/Toolkit/Layout/Layouts.h"
 #include "Interface/Toolkit/Shapes.h"
+#include "Services/Storage/Paths.h"
 #include "Services/Storage/Places.h"
 #include "include/core/SkCanvas.h"
 

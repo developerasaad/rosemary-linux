@@ -22,6 +22,7 @@
 #include "Foundation/FileSelection.h"
 #include "Foundation/MainLoop.h"
 #include "Services/Storage/CopyFile.h"
+#include "Services/Storage/Journal.h"
 #include "Services/Storage/Operation.h"
 #include "Services/Storage/Paths.h"
 #include "Services/Storage/Progress.h"
@@ -281,6 +282,44 @@ TEST(Storage, RunsIndependentOperationsTogetherAndPausesAQueuedOne) {
   EXPECT_TRUE(waitFor([&] { return state(third.value()) == OperationState::Cancelled; }));
   EXPECT_EQ(to.read("a"), "a");
   EXPECT_FALSE(stagingLeft(to));
+}
+
+TEST(Storage, DropsATornLineSoThatTheNextStaysWhole) {
+  Folder records;
+  records.write("journal", "a b\ntorn");
+  Journal journal(records.at("journal"));
+  journal.append({"c", ""});
+  const std::vector<Journal::Line> expected = {{"a", "b"}, {"c", ""}};
+  EXPECT_EQ(Journal::read(records.at("journal")), expected);
+}
+
+TEST(Storage, KeepsAFailureToRetryUntilItIsDismissed) {
+  usePrivateBus();
+  Folder from;
+  Folder records;
+  from.folder("outer");
+  from.folder("outer/inner");
+  foundation::MainLoop loop;
+  std::uint64_t id = 0;
+  const auto failed = [&id](const Scheduler& scheduler) {
+    const std::vector<OperationInfo> listed = scheduler.list();
+    return listed.size() == 1 && listed.front().id == id &&
+           listed.front().state == OperationState::Failed;
+  };
+  {
+    Scheduler scheduler(loop, records.path, {});
+    const auto started =
+        scheduler.start(request(OperationType::Copy, {from.uri("outer")}, from.uri("outer/inner")));
+    ASSERT_TRUE(started);
+    id = started.value();
+    EXPECT_TRUE(waitFor([&] { return failed(scheduler); }));
+  }
+  Scheduler again(loop, records.path, {});
+  again.recover();
+  EXPECT_TRUE(failed(again));
+  again.act(id, OperationAction::Dismiss);
+  EXPECT_TRUE(again.list().empty());
+  EXPECT_FALSE(records.exists(std::to_string(id) + ".journal"));
 }
 
 TEST(Storage, ReadsOnlyLocalFilesFromTheClipboard) {

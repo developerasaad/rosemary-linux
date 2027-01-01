@@ -91,7 +91,11 @@ CopyResult copyFile(const std::string& source, const SourceState& state, const s
     return {CopyStop::Changed, offset, 0};
   }
 
-  const int flags = O_WRONLY | O_NOFOLLOW | O_CLOEXEC | (offset == 0 ? O_CREAT | O_TRUNC : 0);
+  // From the start, a new file: one left behind may not be writable.
+  if (offset == 0 && unlink(staging.c_str()) != 0 && errno != ENOENT) {
+    return {CopyStop::Failed, offset, errno};
+  }
+  const int flags = O_WRONLY | O_NOFOLLOW | O_CLOEXEC | (offset == 0 ? O_CREAT | O_EXCL : 0);
   const foundation::UniqueFd out(::open(staging.c_str(), flags, S_IRUSR | S_IWUSR));
   if (!out) {
     return {CopyStop::Failed, offset, errno};

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "Services/Storage/Paths.h"
+#include "Services/Storage/Trash.h"
 
 namespace veyrune::services {
 namespace {
@@ -97,9 +98,14 @@ void Scheduler::recover() {
       continue;
     }
     nextId_ = std::max(nextId_, transfer->id() + 1);
-    const bool cancelled = transfer->cancelled();
-    add(std::move(transfer), cancelled ? OperationState::Cancelling : OperationState::Paused,
-        cancelled ? std::string() : "It was interrupted.");
+    if (transfer->cancelled()) {
+      add(std::move(transfer), OperationState::Cancelling, {});
+    } else if (transfer->endedInFailure()) {
+      const std::string error = transfer->error();
+      add(std::move(transfer), OperationState::Failed, error);
+    } else {
+      add(std::move(transfer), OperationState::Paused, "It was interrupted.");
+    }
   }
   schedule();
 }
@@ -154,6 +160,13 @@ foundation::Result<std::uint64_t> Scheduler::start(OperationRequest request) {
   }
   if ((creates || request.type == OperationType::Rename) && !isValidName(request.name)) {
     return foundation::Error{"storage", "That name isn't allowed."};
+  }
+  if (request.type == OperationType::EmptyTrash) {
+    // What is in Trash now, and nothing put there later.
+    request.sources.clear();
+    for (const TrashedEntry& entry : listTrash()) {
+      request.sources.push_back(uriFromPath(entry.file));
+    }
   }
   const std::uint64_t id = nextId_++;
   auto transfer = std::make_unique<Transfer>(id, std::move(request),
@@ -306,6 +319,9 @@ void Scheduler::finishRecord(Operation& operation) {
     // The record stays until the staging can be removed.
     operation.transfer->markCancelled();
     operation.info.error = "Temporary files will be removed when the storage is back.";
+  } else if (operation.info.state == OperationState::Failed && isTransfer(operation.info.type)) {
+    // Kept until dismissed, so that it can be retried.
+    operation.transfer->markFailed();
   } else {
     operation.transfer->finish();
   }
@@ -377,6 +393,7 @@ void Scheduler::act(std::uint64_t id, OperationAction action) {
       if (!isFinished(shown.state) || operation.running || operation.transfer->cleanupPending()) {
         return;
       }
+      operation.transfer->finish();
       operations_.erase(found);
       break;
   }
@@ -436,6 +453,7 @@ void Scheduler::prune() {
   for (auto it = operations_.begin(); it != operations_.end() && finished > kFinishedKept;) {
     if (!it->second->running && isFinished(it->second->info.state) &&
         !it->second->transfer->cleanupPending()) {
+      it->second->transfer->finish();
       it = operations_.erase(it);
       --finished;
     } else {

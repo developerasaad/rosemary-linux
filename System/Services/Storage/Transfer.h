@@ -60,6 +60,9 @@ class Transfer {
   void retry();
   // Marks the record, so that an interruption of the cancelling is finished later.
   void markCancelled();
+  // Keeps the record of a failure, so that it can be retried after a restart.
+  void markFailed();
+  bool endedInFailure() const { return ended_; }
   bool cancelled() const { return cancelled_; }
 
   const std::string& error() const { return error_; }
@@ -82,6 +85,9 @@ class Transfer {
     bool replace = false;
     bool published = false;
     bool walked = false;
+    bool broken = false;       // failed; tried again only on retry
+    std::uint64_t device = 0;  // of what is deleted or trashed, as asked for
+    std::uint64_t inode = 0;
     std::uint64_t folderDevice = 0;  // of the folder that the target is in
     std::size_t first = 0;
     std::size_t count = 0;
@@ -127,6 +133,21 @@ class Transfer {
   Stop fail(std::string message);
   // Removes the staging output of a root that was not published.
   void cleanRoot(std::size_t root);
+  void breakRoot(std::size_t root, const std::string& reason);
+  // A source that may not be acted on; it fails however often it is tried.
+  void refuse(const std::string& path, const std::string& reason);
+  // Whether what is at a root's source is still what was asked about.
+  bool unchanged(const Root& root) const;
+  void breakRoot(std::size_t root, const std::string& reason);
+  // A source that may not be acted on; it fails however often it is tried.
+  void refuse(const std::string& path, const std::string& reason);
+  // Whether what is at a root's source is still what was asked about.
+  bool unchanged(const Root& root) const;
+  void breakRoot(std::size_t root, const std::string& reason);
+  // A source that may not be acted on; it fails however often it is tried.
+  void refuse(const std::string& path, const std::string& reason);
+  // Whether what is at a root's source is still what was asked about.
+  bool unchanged(const Root& root) const;
 
   void setState(std::size_t item, ItemState state);
   void failItem(std::size_t root, std::size_t item, const std::string& reason);
@@ -145,10 +166,12 @@ class Transfer {
   std::optional<Conflict> conflict_;
   std::map<std::pair<std::uint64_t, std::uint64_t>, std::string> links_;  // copied hard links
   std::vector<std::string> failed_;                                       // URIs
+  std::vector<std::pair<std::string, std::string>> refused_;              // path and why
   std::string error_;
   std::uint32_t asked_ = 0;
   bool planned_ = false;
   bool cancelled_ = false;
+  bool ended_ = false;  // failed, as recorded
   bool noTrash_ = false;
   bool cleanupPending_ = false;
 };

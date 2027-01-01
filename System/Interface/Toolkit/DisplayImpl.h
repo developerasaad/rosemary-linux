@@ -183,7 +183,7 @@ struct Display::Impl {
   wl_data_device_manager* dataManager = nullptr;
   wl_data_device* dataDevice = nullptr;
   wl_data_source* dataSource = nullptr;
-  wl_data_offer* offer = nullptr;
+
   wl_data_offer* selection = nullptr;
   GSource* source = nullptr;
 

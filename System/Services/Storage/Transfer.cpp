@@ -14,6 +14,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstdio>
+#include <set>
 
 #include "Foundation/Handle.h"
 #include "Foundation/UniqueFd.h"
@@ -61,6 +62,7 @@ std::string describe(int error) {
   }
 }
 
+bool entryIsFile(const TreeEntry& entry) { return entry.kind == EntryKind::File; }
 bool movesSource(OperationType type) {
   return type == OperationType::Move || type == OperationType::Rename ||
          type == OperationType::Restore;
@@ -89,12 +91,15 @@ void syncFolder(const std::string& folder) {
   }
 }
 
-void syncFile(const std::string& path) {
+bool syncFile(const std::string& path) {
   const foundation::UniqueFd fd(
       ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
-  if (fd) {
-    fdatasync(fd.get());
-  }
+  return fd && fdatasync(fd.get()) == 0;
+}
+// Everything on the filesystem that holds folder.
+bool syncStorage(const std::string& folder) {
+  const foundation::UniqueFd fd(::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+  return fd && syncfs(fd.get()) == 0;
 }
 
 // Renames, refusing to replace anything unless asked to. Returns 0 or errno.
@@ -221,6 +226,21 @@ bool Transfer::replay(const std::vector<Journal::Line>& lines) {
       added.first = number(line[2]);
       added.count = number(line[3]);
       added.walked = added.first + added.count <= items_.size() && added.count > 0;
+    } else if (key == "replan") {
+      roots_.clear();
+      items_.clear();
+      refused_.clear();
+      planned_ = false;
+    } else if (key == "identity" && size == 4 && root(line[1])) {
+      root(line[1])->device = number(line[2]);
+      root(line[1])->inode = number(line[3]);
+    } else if (key == "broken" && size == 2 && root(line[1])) {
+      root(line[1])->broken = true;
+    } else if (key == "refused" && size == 3) {
+      refused_.emplace_back(line[1], line[2]);
+    } else if (key == "ended" && size == 2) {
+      ended_ = true;
+      error_ = line[1];
     } else if (key == "planned") {
       planned_ = true;
     } else if (key == "mode" && size == 6 && root(line[1])) {
@@ -333,8 +353,15 @@ void Transfer::applyRetry() {
   error_.clear();
   noTrash_ = false;
   cancelled_ = false;
-  for (std::size_t r = 0; r < roots_.size(); ++r) {
-    Root& root = roots_[r];
+  ended_ = false;
+  for (const auto& [path, reason] : refused_) {
+    addFailed(path, reason);
+  }
+  for (Root& root : roots_) {
+    if (root.broken) {
+      root.broken = false;
+      root.mode = Mode::Undecided;
+    }
     const bool unfinished = std::any_of(
         items_.begin() + static_cast<std::ptrdiff_t>(std::min(root.first, items_.size())),
         items_.begin() +
@@ -367,22 +394,32 @@ void Transfer::markCancelled() {
 }
 
 bool Transfer::hasStaging() const {
-  struct stat info{};
-  for (std::size_t r = 0; r < roots_.size(); ++r) {
-    const Root& root = roots_[r];
-    if (root.published || root.target.empty()) {
-      continue;
-    }
-    if (root.mode == Mode::Staged &&
-        lstat(join(parentOf(root.target), stagingName(r, true)).c_str(), &info) == 0) {
-      return true;
-    }
-  }
-  return std::any_of(items_.begin(), items_.end(), [](const Item& item) {
-    struct stat staged{};
-    return item.entry.kind != EntryKind::Folder && item.state == ItemState::Pending &&
-           !item.mapped.empty() && lstat(item.mapped.c_str(), &staged) == 0;
+  // Whether or not it can be reached now: cleanup knows how to wait for it.
+  return std::any_of(roots_.begin(), roots_.end(), [](const Root& root) {
+    return !root.published && !root.target.empty() &&
+           (root.mode == Mode::Staged || root.mode == Mode::Merge);
   });
+}
+void Transfer::markFailed() {
+  ended_ = true;
+  journal_.append({"ended", error_});
+  journal_.sync();
+}
+void Transfer::breakRoot(std::size_t root, const std::string& reason) {
+  addFailed(roots_[root].source, reason);
+  roots_[root].broken = true;
+  journal_.append({"broken", std::to_string(root)});
+}
+void Transfer::refuse(const std::string& path, const std::string& reason) {
+  refused_.emplace_back(path, reason);
+  journal_.append({"refused", path, reason});
+  addFailed(path, reason);
+}
+bool Transfer::unchanged(const Root& root) const {
+  struct stat info{};
+  return lstat(root.source.c_str(), &info) == 0 &&
+         (root.inode == 0 || (static_cast<std::uint64_t>(info.st_dev) == root.device &&
+                              static_cast<std::uint64_t>(info.st_ino) == root.inode));
 }
 
 void Transfer::finish() { journal_.remove(); }
@@ -497,7 +534,8 @@ void Transfer::cleanRoot(std::size_t root) {
 }
 
 std::optional<std::string> Transfer::protectedPath(const std::string& path) const {
-  if (path == "/" || path == g_get_home_dir() || isMountPoint(path)) {
+  // The home folder, and any folder that holds it, such as /home.
+  if (path == "/" || isWithin(g_get_home_dir(), path) || isMountPoint(path)) {
     return shownName(nameOf(path).empty() ? "/" : nameOf(path)) + " can't be moved or deleted.";
   }
   return std::nullopt;
@@ -562,8 +600,11 @@ std::optional<Transfer::Stop> Transfer::walk(std::size_t root, TransferControl& 
 
 std::optional<Transfer::Stop> Transfer::plan(TransferControl& control, TransferProgress& progress) {
   progress.preparing = true;
+  journal_.append({"replan"});
   roots_.clear();
   items_.clear();
+  refused_.clear();
+  failed_.clear();
   const OperationType type = request_.type;
   std::optional<std::string> destination;
   if (type == OperationType::Copy || type == OperationType::Move) {
@@ -582,18 +623,7 @@ std::optional<Transfer::Stop> Transfer::plan(TransferControl& control, TransferP
     return fail("That name isn't allowed.");
   }
 
-  std::vector<std::string> sources = request_.sources;
-  if (type == OperationType::EmptyTrash) {
-    sources.clear();
-    for (const TrashedEntry& entry : listTrash()) {
-      sources.push_back(uriFromPath(entry.file));
-    }
-    request_.sources = sources;
-    for (const std::string& source : sources) {
-      journal_.append({"source", source});
-    }
-  }
-  for (const std::string& uri : sources) {
+  for (const std::string& uri : request_.sources) {
     const std::optional<std::string> path = pathFromUri(uri);
     const std::optional<std::string> source =
         path ? resolvedParent(*path) : std::optional<std::string>();
@@ -607,7 +637,7 @@ std::optional<Transfer::Stop> Transfer::plan(TransferControl& control, TransferP
     if (type == OperationType::Move || type == OperationType::Rename ||
         type == OperationType::Trash || type == OperationType::Delete) {
       if (const std::optional<std::string> refused = protectedPath(*source)) {
-        addFailed(*source, *refused);
+        refuse(*source, *refused);
         continue;
       }
     }
@@ -615,6 +645,8 @@ std::optional<Transfer::Stop> Transfer::plan(TransferControl& control, TransferP
       return fail("A folder can't be copied or moved into itself.");
     }
     Root root{.source = *source, .target = {}};
+    root.device = static_cast<std::uint64_t>(info.st_dev);
+    root.inode = static_cast<std::uint64_t>(info.st_ino);
     std::string target;
     if (type == OperationType::Restore) {
       const std::optional<TrashedEntry> entry = trashedEntry(*source);
@@ -634,6 +666,7 @@ std::optional<Transfer::Stop> Transfer::plan(TransferControl& control, TransferP
   for (std::size_t r = 0; r < roots_.size(); ++r) {
     const Root& root = roots_[r];
     journal_.append({"root", std::to_string(r), root.source});
+    journal_.append({"identity", std::to_string(r), text(root.device), text(root.inode)});
     if (!root.target.empty()) {
       journal_.append({"target", std::to_string(r), root.target});
     }
@@ -725,8 +758,7 @@ std::optional<Transfer::Stop> Transfer::decideRoot(std::size_t index, TransferPr
   struct stat source{};
   struct stat into{};
   if (lstat(root.source.c_str(), &source) != 0) {
-    addFailed(root.source, describe(errno));
-    roots_[index].mode = Mode::Skip;
+    breakRoot(index, describe(errno));
     progress.itemsDone += 1;
     return std::nullopt;
   }
@@ -815,8 +847,7 @@ std::optional<Transfer::Stop> Transfer::directMove(std::size_t index, TransferPr
     if (isFatal(error)) {
       return fatal(index, error, progress);
     }
-    addFailed(root.source, describe(error));
-    roots_[index].mode = Mode::Skip;
+    breakRoot(index, describe(error));
     progress.itemsDone += 1;
     return std::nullopt;
   }
@@ -965,7 +996,7 @@ std::optional<Transfer::Stop> Transfer::staged(std::size_t index, TransferContro
     return stop;
   }
   if (!roots_[index].walked) {
-    roots_[index].mode = Mode::Skip;
+    breakRoot(index, "It can't be read.");
     return std::nullopt;
   }
   const Root root = roots_[index];
@@ -1028,6 +1059,7 @@ std::optional<Transfer::Stop> Transfer::staged(std::size_t index, TransferContro
     }
     if (items_[top].state == ItemState::Failed) {
       unlink(staging.c_str());
+      roots_[index].broken = true;
       return std::nullopt;
     }
   }
@@ -1038,8 +1070,8 @@ std::optional<Transfer::Stop> Transfer::staged(std::size_t index, TransferContro
     if (!fd || syncfs(fd.get()) != 0) {
       return fatal(index, errno, progress);
     }
-  } else {
-    syncFile(staging);
+  } else if (entryIsFile(items_[top].entry) && !syncFile(staging)) {
+    return fatal(index, errno, progress);
   }
   std::string target = root.target;
   int error = renameTo(staging, target, root.replace);
@@ -1074,7 +1106,7 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
     return stop;
   }
   if (!roots_[index].walked) {
-    roots_[index].mode = Mode::Skip;
+    breakRoot(index, "It can't be read.");
     return std::nullopt;
   }
   const Root root = roots_[index];
@@ -1084,6 +1116,12 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
     if (item.entry.kind == EntryKind::Folder && item.state == ItemState::Done &&
         !item.mapped.empty()) {
       folders[item.entry.relative] = item.mapped;
+    }
+  }
+  std::set<std::string> broken;
+  for (std::size_t i = root.first; i < root.first + root.count; ++i) {
+    if (items_[i].entry.kind == EntryKind::Folder && items_[i].state == ItemState::Failed) {
+      broken.insert(items_[i].entry.relative);
     }
   }
   struct stat source{};
@@ -1099,7 +1137,14 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
     const auto parent = folders.find(above);
     if (parent == folders.end()) {
       if (items_[i].state == ItemState::Pending) {
-        setState(i, ItemState::Skipped);
+        if (broken.contains(above)) {
+          if (entry.kind == EntryKind::Folder) {
+            broken.insert(entry.relative);
+          }
+          failItem(index, i, "Its folder couldn't be made.");
+        } else {
+          setState(i, ItemState::Skipped);
+        }
         progress.itemsDone += 1;
       }
       continue;
@@ -1136,6 +1181,7 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
           return fatal(index, errno, progress);
         }
         failItem(index, i, describe(errno));
+        broken.insert(entry.relative);
         progress.itemsDone += 1;
         continue;
       }
@@ -1159,6 +1205,9 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
         return Stop::Conflict;
       }
       if (*choice == ConflictChoice::Skip) {
+        if (!items_[i].mapped.empty()) {
+          unlink(items_[i].mapped.c_str());
+        }
         setState(i, ItemState::Skipped);
         progress.itemsDone += 1;
         progress.bytesDone += entry.size;
@@ -1198,8 +1247,15 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
       progress.itemsDone += 1;
       continue;
     }
-    if (entry.kind == EntryKind::File) {
-      syncFile(staging);
+    if (entry.kind == EntryKind::File && !syncFile(staging)) {
+      const int reason = errno;
+      unlink(staging.c_str());
+      if (isFatal(reason)) {
+        return fatal(index, reason, progress);
+      }
+      failItem(index, i, describe(reason));
+      progress.itemsDone += 1;
+      continue;
     }
     int error = renameTo(staging, destination, replace);
     if (error == EEXIST) {
@@ -1239,6 +1295,12 @@ std::optional<Transfer::Stop> Transfer::merge(std::size_t index, TransferControl
 
 void Transfer::removeSource(std::size_t index) {
   const Root root = roots_[index];
+  // Nothing goes until its copy, and the record of it, survive a loss of power.
+  if (!syncStorage(parentOf(root.target))) {
+    addFailed(root.source, "The copy couldn't be written safely, so the original was kept.");
+    return;
+  }
+  journal_.sync();
   // What was skipped stays, and so do the folders around it.
   const bool skipped =
       std::any_of(items_.begin() + static_cast<std::ptrdiff_t>(root.first),
@@ -1269,6 +1331,16 @@ void Transfer::removeSource(std::size_t index) {
         continue;
       }
     }
+    if (entry.kind == EntryKind::Link) {
+      struct stat now{};
+      if (lstat(path.c_str(), &now) != 0) {
+        continue;
+      }
+      if (static_cast<std::uint64_t>(now.st_ino) != entry.inode || !S_ISLNK(now.st_mode)) {
+        addFailed(path, "It changed after it was copied, so the original was kept.");
+        continue;
+      }
+    }
     if (unlink(path.c_str()) != 0 && errno != ENOENT) {
       addFailed(path, describe(errno));
     }
@@ -1286,7 +1358,7 @@ void Transfer::removeSource(std::size_t index) {
 Transfer::Stop Transfer::runDelete(TransferControl& control, TransferProgress& progress) {
   std::uint64_t total = progress.itemsDone;
   for (const Root& root : roots_) {
-    if (!root.published && root.mode != Mode::Skip) {
+    if (!root.published && !root.broken) {
       std::vector<TreeEntry> entries;
       std::vector<std::string> unreadable;
       if (walkTree(root.source, control, entries, unreadable) == EINTR) {
@@ -1299,12 +1371,16 @@ Transfer::Stop Transfer::runDelete(TransferControl& control, TransferProgress& p
   progress.preparing = false;
   for (std::size_t r = 0; r < roots_.size(); ++r) {
     const Root root = roots_[r];
-    if (root.published || root.mode == Mode::Skip) {
+    if (root.published || root.broken) {
       continue;
     }
     if (control.stopRequested()) {
       // What was deleted stays deleted.
       return control.cancel.load() ? Stop::Cancelled : Stop::Paused;
+    }
+    if (!unchanged(root)) {
+      breakRoot(r, "It changed since you asked, so it was kept.");
+      continue;
     }
     progress.setCurrent(shownName(nameOf(root.source)));
     const int error = removeTree(root.source, control, [&progress] { progress.itemsDone += 1; });
@@ -1312,7 +1388,7 @@ Transfer::Stop Transfer::runDelete(TransferControl& control, TransferProgress& p
       return control.cancel.load() ? Stop::Cancelled : Stop::Paused;
     }
     if (error != 0) {
-      addFailed(root.source, error == EBUSY ? "A storage is mounted inside." : describe(error));
+      breakRoot(r, error == EBUSY ? "A storage is mounted inside." : describe(error));
       continue;
     }
     if (request_.type == OperationType::EmptyTrash) {
@@ -1334,27 +1410,40 @@ Transfer::Stop Transfer::runDelete(TransferControl& control, TransferProgress& p
 
 Transfer::Stop Transfer::runTrash(TransferControl& control, TransferProgress& progress) {
   progress.preparing = false;
+  // Only these may be offered for deletion instead.
+  std::vector<std::string> untrashable;
   for (std::size_t r = 0; r < roots_.size(); ++r) {
     const Root root = roots_[r];
-    if (root.published) {
+    if (root.published || root.broken) {
       continue;
     }
     if (control.stopRequested()) {
       return control.cancel.load() ? Stop::Cancelled : Stop::Paused;
+    }
+    if (!unchanged(root)) {
+      breakRoot(r, "It changed since you asked, so it was kept.");
+      continue;
     }
     progress.setCurrent(shownName(nameOf(root.source)));
     const foundation::GObjectPtr<GFile> file(g_file_new_for_path(root.source.c_str()));
     GError* error = nullptr;
     if (!g_file_trash(file.get(), nullptr, &error)) {
       const foundation::GErrorPtr reason(error);
-      const bool unsupported = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED);
-      noTrash_ = noTrash_ || unsupported;
-      addFailed(root.source, unsupported ? "This storage has no Trash." : reason->message);
+      if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED)) {
+        untrashable.push_back(uriFromPath(root.source));
+        breakRoot(r, "This storage has no Trash.");
+      } else {
+        breakRoot(r, reason->message);
+      }
       continue;
     }
     roots_[r].published = true;
     journal_.append({"published", std::to_string(r)});
     progress.itemsDone += 1;
+  }
+  if (!untrashable.empty()) {
+    noTrash_ = true;
+    failed_ = std::move(untrashable);
   }
   return failed_.empty() ? Stop::Done : Stop::Failed;
 }
@@ -1432,7 +1521,7 @@ Transfer::Stop Transfer::run(TransferControl& control, TransferProgress& progres
       break;
   }
   for (std::size_t r = 0; r < roots_.size(); ++r) {
-    while (!roots_[r].published && roots_[r].mode != Mode::Skip) {
+    while (!roots_[r].published && roots_[r].mode != Mode::Skip && !roots_[r].broken) {
       if (control.stopRequested()) {
         return stopped(control, progress);
       }

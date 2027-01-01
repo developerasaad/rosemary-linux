@@ -660,7 +660,7 @@ void Display::Impl::read(const std::string& type, std::function<void(std::string
       [](int fd, GIOCondition, gpointer data) -> gboolean {
         Display::Impl* impl = self(data);
         char buffer[4096];
-        const ssize_t count = read(fd, buffer, sizeof(buffer));
+        const ssize_t count = ::read(fd, buffer, sizeof(buffer));
         if (count > 0 && impl->transfer->text.size() < kClipboardLimit) {
           impl->transfer->text.append(buffer, static_cast<std::size_t>(count));
           return G_SOURCE_CONTINUE;
