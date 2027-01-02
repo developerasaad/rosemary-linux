@@ -48,6 +48,7 @@ class PropertiesScreen final : public Screen {
   std::optional<services::FileEntry> entry_;  // once read
   toolkit::Icon* icon_ = nullptr;
   interface::ImageSlot slot_;
+  bool answered_ = false;  // the lookup is over, whether or not it found the file
   std::function<void()> ready_;
   toolkit::Linear* column_ = nullptr;
   toolkit::Linear* content_ = nullptr;

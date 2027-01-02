@@ -59,19 +59,17 @@ void readClipboard(toolkit::Window& window, files::FilesApp& app) {
 int run(const std::string& argument) {
   files::FilesApp* shownApp = nullptr;
   apps::WindowPresenter* presenter = nullptr;
-  apps::Instance instance(
-      kId, [&shownApp, &presenter](const std::string& destination, const std::string& token) {
-        // Requests are taken in only once the window is there.
-        if (!shownApp || !presenter) {
-          return;
-        }
-        presenter->present(
-            [&shownApp, destination](std::function<void()> done) {
-              shownApp->open(destination);
-              shownApp->whenReady(std::move(done));
-            },
-            token);
-      });
+  apps::Instance instance(kId, [&shownApp, &presenter](const std::string& destination,
+                                                       const std::string& token) {
+    // Requests are taken in only once the window is there.
+    if (!shownApp || !presenter) {
+      return;
+    }
+    // Opened at once, so that a later request cannot take its place.
+    shownApp->open(destination);
+    presenter->present(
+        [&shownApp](std::function<void()> done) { shownApp->whenReady(std::move(done)); }, token);
+  });
   const auto forwarded = instance.forward(argument);
   if (!forwarded) {
     g_critical("%s", forwarded.error().describe().c_str());

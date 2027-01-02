@@ -22,20 +22,18 @@ using namespace veyrune;
 int run(const std::string& screen) {
   interface::Settings* settings = nullptr;
   apps::WindowPresenter* presenter = nullptr;
-  apps::Instance instance(
-      "org.veyrune.Settings",
-      [&settings, &presenter](const std::string& name, const std::string& token) {
-        // Requests are taken in only once the window is there.
-        if (!settings || !presenter) {
-          return;
-        }
-        presenter->present(
-            [&settings, name](std::function<void()> done) {
-              settings->open(name);
-              settings->whenReady(std::move(done));
-            },
-            token);
-      });
+  apps::Instance instance("org.veyrune.Settings", [&settings, &presenter](
+                                                      const std::string& name,
+                                                      const std::string& token) {
+    // Requests are taken in only once the window is there.
+    if (!settings || !presenter) {
+      return;
+    }
+    // Opened at once, so that a later request cannot take its place.
+    settings->open(name);
+    presenter->present(
+        [&settings](std::function<void()> done) { settings->whenReady(std::move(done)); }, token);
+  });
   const auto forwarded = instance.forward(screen);
   if (!forwarded) {
     g_critical("%s", forwarded.error().describe().c_str());

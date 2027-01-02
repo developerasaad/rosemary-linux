@@ -10,6 +10,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -66,6 +67,8 @@ struct Launch {
   // The clients that had windows before: a new one is the launched application.
   std::set<const wl_client*> known;
   foundation::Source timeout;
+  // Of one that the user left: until when its window is still held back.
+  std::chrono::steady_clock::time_point until = {};
 };
 
 // Whether a window says that it is what was launched.
@@ -365,9 +368,9 @@ struct Compositor::Impl final : InterfaceHandler {
   std::unique_ptr<SceneLayer> backdropLayer;
   std::unique_ptr<BackPanel> backPanel;
   std::unique_ptr<SceneLayer> backPanelLayer;
-  // A launch that the user left before its window came: the window must not then
+  // Launches that the user left before their windows came: those must not then
   // take the front.
-  std::optional<Launch> dismissed;
+  std::vector<Launch> dismissed;
   float backdropStrength = 0;  // as the overlay that is shown was drawn with
   float backdropAsked = 0;     // for the overlay's next buffer
   bool takesBack = false;      // the interface has something up that Back closes

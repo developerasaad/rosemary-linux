@@ -96,6 +96,7 @@ PropertiesScreen::PropertiesScreen(FilesApp& app, const std::string& uri) : app_
   services::runInThread<std::optional<services::FileDetails>>(
       cancellable_.get(), [uri] { return services::queryDetails(uri); },
       [this](std::optional<services::FileDetails>& details) {
+        answered_ = true;
         if (details) {
           show(*details);
         } else {
@@ -112,7 +113,7 @@ PropertiesScreen::PropertiesScreen(FilesApp& app, const std::string& uri) : app_
 PropertiesScreen::~PropertiesScreen() { app_.thumbnails().forget(this); }
 
 void PropertiesScreen::whenReady(std::function<void()> done) {
-  if (entry_) {
+  if (answered_) {
     done();
   } else {
     ready_ = std::move(done);

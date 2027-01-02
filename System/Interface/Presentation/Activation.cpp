@@ -73,6 +73,7 @@ void Activation::open(const std::string& entryId) {
     return;
   }
   if (pending(appId)) {
+    remind(appId, startupClass, {});
     return;
   }
   begin(appId, startupClass, {}, [this, entryId, appId](const std::string& token) {
@@ -114,6 +115,7 @@ void Activation::present(const std::string& entryId, const std::string& destinat
   }
   if (pending(appId)) {
     pending_[appId].destination = destination;
+    remind(appId, startupClass, launcher);
     return;
   }
   begin(appId, startupClass, launcher,
@@ -137,6 +139,7 @@ void Activation::openSettings(const std::string& screen) {
       return;
     }
     if (pending(kSettings)) {
+      remind(kSettings, {}, {});
       return;
     }
   }
@@ -149,6 +152,13 @@ void Activation::begin(const std::string& appId, const std::string& startupClass
   waiting.startupClass = startupClass;
   waiting.timeout = loop_.after(kLaunchWait, [this, appId] { pending_.erase(appId); });
   link_.getToken(appId, startupClass, launcher, std::move(start));
+}
+
+// The program is already starting; the compositor shows its launch again, should
+// the user have left it meanwhile.
+void Activation::remind(const std::string& appId, const std::string& startupClass,
+                        const std::string& launcher) {
+  link_.getToken(appId, startupClass, launcher, [](const std::string&) {});
 }
 
 services::Completion Activation::report(const std::string& appId) {

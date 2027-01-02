@@ -50,6 +50,8 @@ class Activation {
   bool pending(const std::string& appId) const { return pending_.contains(appId); }
   void begin(const std::string& appId, const std::string& startupClass, const std::string& launcher,
              std::function<void(const std::string& token)> start);
+  void remind(const std::string& appId, const std::string& startupClass,
+              const std::string& launcher);
   services::Completion report(const std::string& appId);
   // Asks the running application to show a destination and come to the front.
   void deliver(const std::string& appId, const std::string& destination, const std::string& token);

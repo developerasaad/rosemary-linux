@@ -471,11 +471,13 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId, const std::s
   if (!launcher.empty() && std::any_of(toplevels.begin(), toplevels.end(), running)) {
     return name;
   }
-  endLaunch(false);
-  // Asked for again, it is wanted after all.
-  if (dismissed && dismissed->app == appId) {
-    dismissed.reset();
+  // Asked for again while it is on its way, it goes on as it is.
+  if (launch && launch->app == appId) {
+    return name;
   }
+  endLaunch(false);
+  // Asked for again after it was left, it is wanted after all.
+  std::erase_if(dismissed, [&appId](const Launch& left) { return left.app == appId; });
   Launch started;
   started.app = appId;
   started.startupClass = startupClass;
@@ -547,8 +549,9 @@ void Compositor::Impl::endLaunch(bool failed) {
   if (!failed) {
     // Its token would still bring its window up.
     tokens.erase(launch->token);
-    dismissed = std::move(launch);
-    dismissed->timeout = loop.after(kLaunchTimeout, [this] { dismissed.reset(); });
+    launch->timeout.reset();
+    launch->until = std::chrono::steady_clock::now() + kLaunchTimeout;
+    dismissed.push_back(std::move(*launch));
   }
   launch.reset();
   if (stage->has(Stage::kSplash)) {

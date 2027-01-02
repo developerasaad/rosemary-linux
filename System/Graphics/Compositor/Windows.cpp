@@ -348,14 +348,19 @@ void Compositor::Impl::reveal(Toplevel& window) {
     windowsChanged();
     return;
   }
-  if (belongsToLaunch(window)) {
-    finishLaunch(window);
+  // The window of a launch that the user left waits in recents. Before the
+  // current launch, which takes any new client's window for its own.
+  const auto now = std::chrono::steady_clock::now();
+  std::erase_if(dismissed, [now](const Launch& left) { return left.until < now; });
+  const auto left = std::find_if(dismissed.begin(), dismissed.end(),
+                                 [&window](const Launch& each) { return named(each, window); });
+  if (left != dismissed.end() && !(launch && named(*launch, window))) {
+    dismissed.erase(left);
+    windowsChanged();
     return;
   }
-  // The user left this launch: its window waits in recents.
-  if (dismissed && named(*dismissed, window)) {
-    dismissed.reset();
-    windowsChanged();
+  if (belongsToLaunch(window)) {
+    finishLaunch(window);
     return;
   }
   if (window.isChild()) {

@@ -603,6 +603,7 @@ void Compositor::Impl::recentsUp(SkPoint point, std::chrono::milliseconds time, 
   recentsTouch.reset();
   const foundation::Curve settle = foundation::Curve::spring(0.3F, 1.0F);
   if (cancelled) {
+    recentsScroll = touch.scrollStart;
     layoutRecents(settle);
     return;
   }
