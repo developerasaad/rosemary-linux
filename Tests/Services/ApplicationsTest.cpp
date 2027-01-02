@@ -35,6 +35,11 @@ class DesktopFiles {
     std::ofstream(root_ / "home" / "applications" / id) << "[Desktop Entry]\nType=Application\n"
                                                         << keys;
   }
+  // As update-desktop-database records which applications take a type.
+  void associate(const std::string& type, const std::string& id) {
+    std::ofstream(root_ / "home" / "applications" / "mimeinfo.cache") << "[MIME Cache]\n"
+                                                                      << type << '=' << id << ";\n";
+  }
   void remove(const std::string& id) { fs::remove(root_ / "home" / "applications" / id); }
 
   fs::path program(const std::string& name) {
@@ -101,6 +106,18 @@ TEST(Applications, ReadsWhatAnEntryShowsInAnotherApplication) {
   EXPECT_FALSE(entries[1].presents);
   EXPECT_EQ(entries[1].application, "org.example.Files.desktop");
   EXPECT_EQ(entries[1].destination, "trash:");
+}
+
+TEST(Applications, OpensAnEmptyFileOfNoKindAsAText) {
+  usePrivateBus();
+  DesktopFiles files;
+  files.add("editor.desktop", "Name=Editor\nExec=/bin/true %f\nMimeType=text/plain;\n");
+  files.associate("text/plain", "editor.desktop");
+  const Applications applications;
+  const std::vector<FileHandler> handlers = applications.handlersFor("application/x-zerosize");
+  EXPECT_TRUE(std::any_of(handlers.begin(), handlers.end(),
+                          [](const FileHandler& each) { return each.id == "editor.desktop"; }));
+  EXPECT_TRUE(applications.handlersFor("application/x-unheard-of").empty());
 }
 
 TEST(Applications, LaunchesInAScopeAndNamesWhatFailed) {

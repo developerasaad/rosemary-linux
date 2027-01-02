@@ -50,6 +50,9 @@ void NameEditor::edit(NameRequest request) {
     showProblem(request_ && request_->problem && !name.empty() && name != request_->initial
                     ? request_->problem(name)
                     : std::string());
+    if (request_ && request_->changed) {
+      request_->changed(name);
+    }
   });
   card_->setVisible(false);
   setVisible(true);

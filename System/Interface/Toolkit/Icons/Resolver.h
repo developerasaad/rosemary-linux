@@ -36,7 +36,8 @@ struct ApplicationIcon {
 };
 
 // The icon of a file or folder: the first of the theme names, such as
-// image-png and image-x-generic, that Vetrio has, else its generic document.
+// image-png and image-x-generic, that Vetrio has a usable file for, else its
+// generic document.
 struct FileIcon {
   std::vector<std::string> names = {};
   float size = 40;  // logical pixels

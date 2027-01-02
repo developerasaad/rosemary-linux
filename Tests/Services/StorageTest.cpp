@@ -503,10 +503,79 @@ TEST(Storage, ClassifiesByNameAndByContentWhereTheNameDoesNotTell) {
   EXPECT_TRUE(dangling->link);
   EXPECT_TRUE(dangling->broken);
 
-  EXPECT_EQ(typeOfName("photo.png"), "image/png");
-  EXPECT_TRUE(typeOfName("unnamed").empty());
-  const std::vector<std::string> icons = fileIconNames("text/x-python");
-  EXPECT_NE(std::find(icons.begin(), icons.end(), "text-x-generic"), icons.end());
+  const std::vector<std::string>& icons = script->icons;
+  EXPECT_NE(std::find(icons.begin(), icons.end(), "text-x-script"), icons.end());
+}
+
+TEST(Storage, ShowsAnEmptyFileByItsNameBeforeAndAfterItIsMade) {
+  const Folder folder;
+  for (const char* name :
+       {"New file.txt", "photo.PNG", "document.pdf", "backup.tar.gz", "main.py", "run.sh",
+        "app.desktop", ".hidden.txt", "README", "plain", "data.unheardof"}) {
+    folder.write(name, "");
+    const std::optional<FileEntry> made = queryEntry(folder.uri(name));
+    ASSERT_TRUE(made) << name;
+    const FileEntry draft = draftEntry("draft:", name, false);
+    EXPECT_EQ(made->mime, draft.mime) << name;
+    EXPECT_EQ(made->icons, draft.icons) << name;
+  }
+  EXPECT_EQ(queryEntry(folder.uri("New file.txt"))->mime, "text/plain");
+  EXPECT_EQ(queryEntry(folder.uri("photo.PNG"))->mime, "image/png");
+  EXPECT_EQ(queryEntry(folder.uri("document.pdf"))->mime, "application/pdf");
+  EXPECT_EQ(queryEntry(folder.uri("backup.tar.gz"))->mime, "application/x-compressed-tar");
+  EXPECT_EQ(queryEntry(folder.uri("plain"))->mime, "application/x-zerosize");
+  EXPECT_EQ(queryEntry(folder.uri("data.unheardof"))->mime, "application/x-zerosize");
+
+  folder.folder("New folder");
+  const FileEntry draft = draftEntry("draft:", "New folder", true);
+  EXPECT_EQ(queryEntry(folder.uri("New folder"))->mime, draft.mime);
+  EXPECT_EQ(queryEntry(folder.uri("New folder"))->icons, draft.icons);
+}
+
+TEST(Storage, FollowsANameBeingTypedWithoutOverridingWhatAFileHolds) {
+  const FileEntry draft = draftEntry("draft:", "New file.txt", false);
+  EXPECT_EQ(renamed(draft, "New file.png").mime, "image/png");
+  EXPECT_EQ(renamed(draft, "New file").mime, "application/x-zerosize");
+  EXPECT_EQ(renamed(draft, "New file/").mime, "application/x-zerosize");
+
+  const Folder folder;
+  // While it is typed, a name of no known kind leaves what was found in a file.
+  folder.write("notes.md", "# Notes\n");
+  const std::optional<FileEntry> notes = queryEntry(folder.uri("notes.md"));
+  ASSERT_TRUE(notes);
+  EXPECT_EQ(renamed(*notes, "notes").mime, "text/markdown");
+  EXPECT_EQ(renamed(*notes, "notes.py").mime, "text/x-python");
+
+  // A file that becomes non-empty is what is found in it.
+  folder.write("later", "");
+  EXPECT_EQ(queryEntry(folder.uri("later"))->mime, "application/x-zerosize");
+  folder.write("later", "#!/bin/sh\necho hi\n");
+  EXPECT_EQ(queryEntry(folder.uri("later"))->mime, "application/x-shellscript");
+
+  // A link to an empty file goes by its own name, as one to any other does.
+  folder.write("target", "");
+  ASSERT_EQ(symlink("target", folder.at("link.txt").c_str()), 0);
+  EXPECT_EQ(queryEntry(folder.uri("link.txt"))->mime, "text/plain");
+
+  // A pipe is a pipe whatever it is called.
+  ASSERT_EQ(mkfifo(folder.at("pipe.txt").c_str(), 0600), 0);
+  EXPECT_EQ(queryEntry(folder.uri("pipe.txt"))->mime, "inode/fifo");
+}
+
+TEST(Storage, GoesByAFilesOwnNameWhereItIsKeptUnderAnother) {
+  const Folder folder;
+  folder.write("kept.2", "");
+  const std::optional<FileEntry> empty = queryEntry(folder.uri("kept.2"), "notes.txt");
+  ASSERT_TRUE(empty);
+  EXPECT_EQ(empty->name, "notes.txt");
+  EXPECT_EQ(empty->mime, "text/plain");
+
+  folder.write("README.2", "Read me.\n");
+  EXPECT_EQ(queryEntry(folder.uri("README.2"), "README")->mime, "text/x-readme");
+
+  // Its own name does not replace what is plainly found in it.
+  folder.write("stored.png", std::string("\x89PNG\r\n\x1a\n", 8) + std::string(32, '\0'));
+  EXPECT_EQ(queryEntry(folder.uri("stored.png"), "picture")->mime, "image/png");
 }
 
 }  // namespace

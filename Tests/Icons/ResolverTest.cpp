@@ -183,6 +183,31 @@ TEST(Resolver, GivesAFileAGenericDocumentAndNeverAnExecutable) {
   EXPECT_EQ(text.front().origin, Origin::Vetrio);
 }
 
+TEST(Resolver, GoesOnToTheNextNameWhereAnIconFileIsMissing) {
+  const TemporaryDirectory package;
+  package.write("index.tsv",
+                "icon\tdocument/generic\t-\tlight\t-\t0\tgeneric.svg\n"
+                "icon\tdocument/executable\t-\tlight\t-\t0\tgeneric.svg\n"
+                "icon\tdocument/gone\t-\tlight\t-\t0\tgone.svg\n"
+                "icon\tdocument/text\t-\tlight\t-\t0\ttext.svg\n"
+                "name\tapplication-x-generic\tdocument/generic\t-\n"
+                "name\tapplication-x-executable\tdocument/executable\t-\n"
+                "name\ttext-plain\tdocument/gone\t-\n"
+                "name\ttext-x-generic\tdocument/text\t-\n");
+  package.write("generic.svg", kSquare);
+  package.write("text.svg", kSquare);
+  IconPaths paths;
+  paths.vetrio = package.path();
+  const foundation::Result<Resolver> resolver = Resolver::open(paths);
+  ASSERT_TRUE(resolver);
+  const std::vector<Candidate> text = resolver.value().resolve(
+      FileIcon{.names = {"text-plain", "text-x-generic", "application-x-generic"}});
+  ASSERT_GE(text.size(), 2U);
+  EXPECT_EQ(text.front().path, package.path() / "text.svg");
+  EXPECT_EQ(text.front().origin, Origin::Vetrio);
+  EXPECT_EQ(text.back().path, package.path() / "generic.svg");
+}
+
 TEST(Resolver, LooksUpOnlyPlainNamesInThemes) {
   const TemporaryDirectory data;
   data.writePng("icons/hicolor/48x48/outside.png");

@@ -632,12 +632,9 @@ void FolderScreen::create(bool folder) {
   if (selecting_) {
     endSelection();
   }
-  services::FileEntry entry;
-  entry.uri = kNewItem;
-  entry.folder = folder;
-  entry.name = services::unusedName(folder ? "New folder" : "New file.txt", otherNames(kNewItem));
-  entry.mime = folder ? "inode/directory" : "text/plain";
-  entry.icons = folder ? std::vector<std::string>{"folder"} : services::fileIconNames(entry.mime);
+  const services::FileEntry entry = services::draftEntry(
+      kNewItem, services::unusedName(folder ? "New folder" : "New file.txt", otherNames(kNewItem)),
+      folder);
   std::vector<services::FileEntry> entries = list_->entries();
   entries.push_back(entry);
   list_->setEntries(std::move(entries), app_.view().grid);
@@ -687,8 +684,29 @@ void FolderScreen::editName(const services::FileEntry& entry, bool creating) {
            },
        .anchor = [this, alive]() -> std::optional<SkRect> {
          return alive.expired() || !naming_ ? std::nullopt : list_->nameRect(*naming_);
-       }});
+       },
+       .changed =
+           [this, alive, entry](const std::string& name) {
+             if (!alive.expired()) {
+               previewName(entry, name);
+             }
+           }});
   requestLayout();
+}
+
+void FolderScreen::previewName(const services::FileEntry& entry, const std::string& name) {
+  std::vector<services::FileEntry> entries = list_->entries();
+  const auto shown =
+      std::find_if(entries.begin(), entries.end(),
+                   [&entry](const services::FileEntry& each) { return each.uri == entry.uri; });
+  // A name not yet typed says nothing of what the item will be.
+  if (shown == entries.end() || name.empty()) {
+    return;
+  }
+  services::FileEntry named = services::renamed(entry, name);
+  shown->mime = std::move(named.mime);
+  shown->icons = std::move(named.icons);
+  list_->setEntries(std::move(entries), app_.view().grid);
 }
 
 void FolderScreen::endNaming() {

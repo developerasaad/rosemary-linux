@@ -40,6 +40,8 @@ struct NameRequest {
   // Where the replaced name is, in surface coordinates; nullopt once it has gone,
   // which gives the editing up.
   std::function<std::optional<SkRect>()> anchor = {};
+  // Told the name as it is typed, so that the item can show what it would be.
+  std::function<void(const std::string&)> changed = {};
 };
 
 // Fills its parent, above what it names; visible while a name is edited.

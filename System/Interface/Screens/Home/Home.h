@@ -167,6 +167,9 @@ class Home final : public toolkit::View {
   void create(bool folder);
   void editName(const services::FileEntry& entry, bool creating);
   void finishNaming();
+  // Shows the item being named as what it would be under the name typed so far.
+  void previewName(const services::FileEntry& entry, const std::string& name);
+  void showIcon(const services::FileEntry& entry);
 
   std::optional<Target> targetAt(const toolkit::Drag& drag, SkPoint surface) const;
   void mark(const std::optional<Target>& target);

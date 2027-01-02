@@ -290,16 +290,22 @@ std::vector<FileHandler> Applications::handlersFor(const std::string& mime) cons
     }
     handlers.push_back(std::move(handler));
   };
-  const foundation::GObjectPtr<GAppInfo> preferred(
-      g_app_info_get_default_for_type(mime.c_str(), FALSE));
-  if (preferred) {
-    add(preferred.get());
+  const auto addType = [&add](const char* type) {
+    const foundation::GObjectPtr<GAppInfo> preferred(g_app_info_get_default_for_type(type, FALSE));
+    if (preferred) {
+      add(preferred.get());
+    }
+    GList* all = g_app_info_get_all_for_type(type);
+    for (GList* item = all; item != nullptr; item = item->next) {
+      add(G_APP_INFO(item->data));
+    }
+    g_list_free_full(all, g_object_unref);
+  };
+  addType(mime.c_str());
+  // An empty file that no name says anything of is as good as an empty text.
+  if (mime == "application/x-zerosize") {
+    addType("text/plain");
   }
-  GList* all = g_app_info_get_all_for_type(mime.c_str());
-  for (GList* item = all; item != nullptr; item = item->next) {
-    add(G_APP_INFO(item->data));
-  }
-  g_list_free_full(all, g_object_unref);
   return handlers;
 }
 

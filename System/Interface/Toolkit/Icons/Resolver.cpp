@@ -200,10 +200,11 @@ std::vector<Candidate> Resolver::resolve(const ApplicationIcon& icon) const {
 std::vector<Candidate> Resolver::resolve(const FileIcon& icon) const {
   const int pixels = pixelsFor(icon.size, icon.scale);
   std::vector<Candidate> candidates;
+  // Every name that Vetrio draws, so that the next stands in for a file that is
+  // missing or cannot be decoded.
   for (const std::string& name : icon.names) {
     if (const std::optional<VetrioIcon> mapped = vetrio_.lookup(name)) {
       append(candidates, *mapped, Origin::Vetrio, icon.dark, icon.size, pixels);
-      break;
     }
   }
   appendGeneric(candidates, Vetrio::kGenericFileName, icon.dark, icon.size, pixels);

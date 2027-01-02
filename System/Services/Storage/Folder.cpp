@@ -33,14 +33,9 @@ FolderContents read(Folder::Kind kind, const std::string& uri) {
     case Folder::Kind::Trash: {
       FolderContents contents;
       for (const TrashedEntry& trashed : listTrash()) {
-        if (std::optional<FileEntry> entry = queryEntry(uriFromPath(trashed.file))) {
-          entry->name = shownName(nameOf(trashed.original));
-          // Trash may have renamed the file; its kind is its own name's.
-          if (const std::string type = typeOfName(nameOf(trashed.original));
-              !entry->folder && !entry->link && !type.empty()) {
-            entry->mime = type;
-            entry->icons = fileIconNames(type);
-          }
+        // Trash may keep it under another name than its own.
+        if (std::optional<FileEntry> entry =
+                queryEntry(uriFromPath(trashed.file), nameOf(trashed.original))) {
           entry->original = shownName(trashed.original);
           entry->trashed = trashed.deleted;
           entry->hidden = false;

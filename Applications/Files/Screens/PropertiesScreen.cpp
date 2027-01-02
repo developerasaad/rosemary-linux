@@ -60,7 +60,11 @@ std::string kindOf(const services::FileDetails& details) {
     return "Folder";
   }
   const foundation::GCharPtr text(g_content_type_get_description(details.entry.mime.c_str()));
-  return text ? std::string(text.get()) : details.entry.mime;
+  const std::string kind = text ? std::string(text.get()) : details.entry.mime;
+  // An empty file is of the kind that its name says, and holds nothing of it.
+  const bool named = details.entry.size == 0 && !details.entry.mime.starts_with("inode/") &&
+                     details.entry.mime != "application/x-zerosize";
+  return named ? kind + " (empty)" : kind;
 }
 
 // "12 items, 3.4 MB", counting everything below a folder, hidden or not.

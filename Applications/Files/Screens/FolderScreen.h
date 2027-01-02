@@ -116,6 +116,8 @@ class FolderScreen final : public Screen {
   void create(bool folder);
   void editName(const services::FileEntry& entry, bool creating);
   void endNaming();
+  // Shows the item being named as what it would be under the name typed so far.
+  void previewName(const services::FileEntry& entry, const std::string& name);
   // The other names of the folder, for telling a name that is taken.
   std::vector<std::string> otherNames(const std::string& uri) const;
   void scrollInto(const std::string& uri);

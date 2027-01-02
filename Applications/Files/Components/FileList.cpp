@@ -60,6 +60,18 @@ void FileList::setEntries(std::vector<services::FileEntry> entries, bool grid) {
   }
   // A finger on a row that moved does not open what took its place.
   release();
+  // What an item showed stays until the image of its new kind arrives.
+  for (const services::FileEntry& entry : entries) {
+    const std::string key = iconKey(entry);
+    if (icons_.contains(key)) {
+      continue;
+    }
+    if (const std::optional<std::size_t> before = indexOf(entry.uri)) {
+      if (sk_sp<SkImage> image = iconOf(*before)) {
+        icons_.emplace(key, std::move(image));
+      }
+    }
+  }
   entries_ = std::move(entries);
   grid_ = grid;
   blocks_.clear();

@@ -3,17 +3,22 @@
 
 #include "Services/Storage/Entry.h"
 
+#include <fcntl.h>
 #include <gio/gio.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <string_view>
 #include <utility>
 
 #include "Foundation/Handle.h"
 #include "Foundation/Text.h"
+#include "Foundation/UniqueFd.h"
 #include "Services/Storage/Paths.h"
+#include "Services/Storage/Trash.h"
 
 namespace veyrune::services {
 namespace {
@@ -24,10 +29,16 @@ constexpr const char* kAttributes =
     "time::modified,access::can-read,access::can-write,access::can-rename,access::can-delete,"
     "access::can-trash";
 constexpr std::size_t kNameBytes = 512;
+// What GIO finds in an empty file, and in one that it cannot tell.
+constexpr const char* kEmptyType = "application/x-zerosize";
+constexpr const char* kUnknownType = "application/octet-stream";
+constexpr const char* kFolderType = "inode/directory";
+// As much of a file as GIO reads to tell what it is.
+constexpr std::size_t kSniffBytes = 16384;
 
 std::string contentType(GFileInfo* info) {
   const char* type = g_file_info_get_attribute_string(info, G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE);
-  return type ? type : "application/octet-stream";
+  return type ? type : kUnknownType;
 }
 
 bool flag(GFileInfo* info, const char* attribute) {
@@ -105,6 +116,51 @@ const char* category(const std::string& mime) {
   return nullptr;
 }
 
+// The content type that a name alone tells; empty if it does not. A name of
+// several types, as .png is also an animated one's, gives the likeliest.
+std::string typeOfName(const std::string& name) {
+  const foundation::GCharPtr type(g_content_type_guess(name.c_str(), nullptr, 0, nullptr));
+  // The types of folders and devices are of the filesystem, never of a name.
+  if (!type || g_content_type_is_unknown(type.get()) ||
+      std::string_view(type.get()).starts_with("inode/")) {
+    return {};
+  }
+  return type.get();
+}
+
+// The type a file of this name is shown and opened as, given what was found in it.
+std::string presentedType(const std::string& name, std::string found) {
+  if (found == kEmptyType || found == kUnknownType) {
+    if (std::string named = typeOfName(name); !named.empty()) {
+      return named;
+    }
+  }
+  return found;
+}
+
+// What GIO would find in a regular file were it called this; unknown if it
+// cannot be read.
+std::string typeOfContent(GFile* file, const std::string& name) {
+  const foundation::GCharPtr path(g_file_get_path(file));
+  if (!path) {
+    return kUnknownType;
+  }
+  // Non-blocking, in case a pipe has taken the file's place.
+  const foundation::UniqueFd fd(::open(path.get(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
+  struct stat info{};
+  if (!fd || fstat(fd.get(), &info) != 0 || !S_ISREG(info.st_mode)) {
+    return kUnknownType;
+  }
+  std::array<guchar, kSniffBytes> head{};
+  const ssize_t count = ::read(fd.get(), head.data(), head.size());
+  if (count <= 0) {
+    return count == 0 ? kEmptyType : kUnknownType;
+  }
+  const foundation::GCharPtr type(
+      g_content_type_guess(name.c_str(), head.data(), static_cast<gsize>(count), nullptr));
+  return type ? type.get() : kUnknownType;
+}
+
 // The names of a themed icon, without the symbolic forms.
 std::vector<std::string> namesOf(GIcon* icon) {
   std::vector<std::string> names;
@@ -121,61 +177,8 @@ std::vector<std::string> namesOf(GIcon* icon) {
   return names;
 }
 
-FileEntry entryOf(GFile* file, GFileInfo* info) {
-  FileEntry entry;
-  const foundation::GCharPtr uri(g_file_get_uri(file));
-  entry.uri = uri.get();
-  const char* name = g_file_info_get_display_name(info);
-  entry.name = displayText(name ? name : "", kNameBytes);
-  const GFileType type = g_file_info_get_file_type(info);
-  entry.link = g_file_info_get_is_symlink(info) != FALSE;
-  entry.folder = type == G_FILE_TYPE_DIRECTORY;
-  entry.mime = entry.folder ? std::string("inode/directory") : contentType(info);
-  // The icon that GIO gives a folder names the user's special folders.
-  std::vector<std::string> own = namesOf(g_file_info_get_icon(info));
-  // Without following links a link says nothing of what it points to.
-  if (entry.link && type == G_FILE_TYPE_SYMBOLIC_LINK) {
-    const foundation::GObjectPtr<GFileInfo> target(
-        g_file_query_info(file, "standard::type,standard::content-type,standard::icon",
-                          G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
-    // GIO answers for a link that leads nowhere with the link itself.
-    if (target && g_file_info_get_file_type(target.get()) != G_FILE_TYPE_SYMBOLIC_LINK) {
-      entry.folder = g_file_info_get_file_type(target.get()) == G_FILE_TYPE_DIRECTORY;
-      entry.mime = entry.folder ? std::string("inode/directory") : contentType(target.get());
-      own = namesOf(g_file_info_get_icon(target.get()));
-    } else {
-      entry.broken = true;
-      entry.mime = "inode/symlink";
-      own.clear();
-    }
-  }
-  if (entry.folder) {
-    entry.icons = std::move(own);
-    entry.icons.emplace_back("folder");
-  } else {
-    entry.icons = fileIconNames(entry.mime);
-  }
-  entry.hidden = flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN) ||
-                 flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_BACKUP);
-  entry.size = entry.folder ? 0 : static_cast<std::uint64_t>(g_file_info_get_size(info));
-  entry.modified = static_cast<std::int64_t>(
-      g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED));
-  entry.canRead = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_READ);
-  entry.canWrite = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
-  entry.canRename = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_RENAME);
-  entry.canDelete = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_DELETE);
-  entry.canTrash = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_TRASH);
-  return entry;
-}
-
-// Orders names as people count them, with "file2" before "file10".
-std::string collationKey(const std::string& name) {
-  const foundation::GCharPtr key(g_utf8_collate_key_for_filename(name.c_str(), -1));
-  return key.get();
-}
-
-}  // namespace
-
+// The icon theme names of a file of a content type, the best first: its own, its
+// generic one, and those of the broader types it is one of.
 std::vector<std::string> fileIconNames(const std::string& mime) {
   const foundation::GObjectPtr<GIcon> icon(g_content_type_get_icon(mime.c_str()));
   std::vector<std::string> names = namesOf(icon.get());
@@ -202,21 +205,113 @@ std::vector<std::string> fileIconNames(const std::string& mime) {
   return names;
 }
 
-std::string typeOfName(const std::string& name) {
-  // A name of several types, as .png is also an animated one's, is uncertain;
-  // GIO then gives the likeliest.
-  const foundation::GCharPtr type(g_content_type_guess(name.c_str(), nullptr, 0, nullptr));
-  return type && !g_content_type_is_unknown(type.get()) ? std::string(type.get()) : std::string();
+// GIO's names for a folder, which for the user's special folders say which.
+std::vector<std::string> folderIconNames(std::vector<std::string> own) {
+  if (std::find(own.begin(), own.end(), "folder") == own.end()) {
+    own.emplace_back("folder");
+  }
+  return own;
 }
 
-std::optional<FileEntry> queryEntry(const std::string& uri) {
+FileEntry entryOf(GFile* file, GFileInfo* info, const std::string& knownAs) {
+  FileEntry entry;
+  const foundation::GCharPtr uri(g_file_get_uri(file));
+  entry.uri = uri.get();
+  const char* shown = g_file_info_get_display_name(info);
+  entry.name = knownAs.empty() ? displayText(shown ? shown : "", kNameBytes) : shownName(knownAs);
+  // The kind goes by the file's name as it is, not as it is shown.
+  const std::string stored = g_file_info_get_name(info);
+  const std::string& name = knownAs.empty() ? stored : knownAs;
+  const GFileType type = g_file_info_get_file_type(info);
+  entry.link = g_file_info_get_is_symlink(info) != FALSE;
+  entry.folder = type == G_FILE_TYPE_DIRECTORY;
+  std::string found = entry.folder ? std::string(kFolderType) : contentType(info);
+  // Under a name that says something else, GIO is asked again by the file's own.
+  if (type == G_FILE_TYPE_REGULAR && name != stored && typeOfName(name) != typeOfName(stored)) {
+    found = typeOfContent(file, name);
+  }
+  entry.mime = presentedType(name, std::move(found));
+  // The icon that GIO gives a folder names the user's special folders.
+  std::vector<std::string> own = namesOf(g_file_info_get_icon(info));
+  // Without following links a link says nothing of what it points to.
+  if (entry.link && type == G_FILE_TYPE_SYMBOLIC_LINK) {
+    const foundation::GObjectPtr<GFileInfo> target(
+        g_file_query_info(file, "standard::type,standard::content-type,standard::icon",
+                          G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
+    // GIO answers for a link that leads nowhere with the link itself.
+    if (target && g_file_info_get_file_type(target.get()) != G_FILE_TYPE_SYMBOLIC_LINK) {
+      entry.folder = g_file_info_get_file_type(target.get()) == G_FILE_TYPE_DIRECTORY;
+      entry.mime =
+          entry.folder ? std::string(kFolderType) : presentedType(name, contentType(target.get()));
+      own = namesOf(g_file_info_get_icon(target.get()));
+    } else {
+      entry.broken = true;
+      entry.mime = "inode/symlink";
+      own.clear();
+    }
+  }
+  if (entry.folder) {
+    entry.icons = folderIconNames(std::move(own));
+  } else {
+    entry.icons = fileIconNames(entry.mime);
+  }
+  entry.hidden = flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_HIDDEN) ||
+                 flag(info, G_FILE_ATTRIBUTE_STANDARD_IS_BACKUP);
+  entry.size = entry.folder ? 0 : static_cast<std::uint64_t>(g_file_info_get_size(info));
+  entry.modified = static_cast<std::int64_t>(
+      g_file_info_get_attribute_uint64(info, G_FILE_ATTRIBUTE_TIME_MODIFIED));
+  entry.canRead = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_READ);
+  entry.canWrite = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE);
+  entry.canRename = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_RENAME);
+  entry.canDelete = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_DELETE);
+  entry.canTrash = flag(info, G_FILE_ATTRIBUTE_ACCESS_CAN_TRASH);
+  return entry;
+}
+
+// Orders names as people count them, with "file2" before "file10".
+std::string collationKey(const std::string& name) {
+  const foundation::GCharPtr key(g_utf8_collate_key_for_filename(name.c_str(), -1));
+  return key.get();
+}
+
+}  // namespace
+
+FileEntry draftEntry(std::string uri, const std::string& name, bool folder) {
+  FileEntry entry;
+  entry.uri = std::move(uri);
+  entry.folder = folder;
+  entry.mime = folder ? kFolderType : kEmptyType;
+  if (folder) {
+    const foundation::GObjectPtr<GIcon> icon(g_content_type_get_icon(kFolderType));
+    entry.icons = folderIconNames(namesOf(icon.get()));
+  }
+  return renamed(std::move(entry), name);
+}
+
+FileEntry renamed(FileEntry entry, const std::string& name) {
+  entry.name = displayText(name, kNameBytes);
+  // A folder, a device or a link to nothing is what it is under any name.
+  if (entry.mime.starts_with("inode/")) {
+    return entry;
+  }
+  // What an empty file is shown as came from its name alone.
+  std::string found = entry.size == 0 ? std::string(kEmptyType) : std::move(entry.mime);
+  if (std::string named = typeOfName(name); !named.empty()) {
+    found = std::move(named);
+  }
+  entry.mime = std::move(found);
+  entry.icons = fileIconNames(entry.mime);
+  return entry;
+}
+
+std::optional<FileEntry> queryEntry(const std::string& uri, const std::string& knownAs) {
   const foundation::GObjectPtr<GFile> file(g_file_new_for_uri(uri.c_str()));
   const foundation::GObjectPtr<GFileInfo> info(g_file_query_info(
       file.get(), kAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, nullptr));
   if (!info) {
     return std::nullopt;
   }
-  return entryOf(file.get(), info.get());
+  return entryOf(file.get(), info.get(), knownAs);
 }
 
 FolderContents listFolder(const std::string& uri) {
@@ -241,7 +336,7 @@ FolderContents listFolder(const std::string& uri) {
     if (!info) {
       break;
     }
-    contents.entries.push_back(entryOf(child, info));
+    contents.entries.push_back(entryOf(child, info, {}));
   }
   const foundation::GObjectPtr<GFileInfo> self(g_file_query_info(
       folder.get(), G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE, G_FILE_QUERY_INFO_NONE, nullptr, nullptr));
@@ -259,8 +354,10 @@ FolderContents listFolder(const std::string& uri) {
 }
 
 std::optional<FileDetails> queryDetails(const std::string& uri) {
-  std::optional<FileEntry> entry = queryEntry(uri);
   const std::optional<std::string> path = pathFromUri(uri);
+  const std::optional<TrashedEntry> trashed = path ? trashedEntry(*path) : std::nullopt;
+  std::optional<FileEntry> entry =
+      queryEntry(uri, trashed ? nameOf(trashed->original) : std::string());
   struct stat info{};
   if (!entry || !path || lstat(path->c_str(), &info) != 0) {
     return std::nullopt;

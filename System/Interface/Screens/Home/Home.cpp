@@ -442,13 +442,7 @@ void Home::rebuild() {
       linked = true;
     }
     fileTiles_[entry->uri] = &tile;
-    context_.images.file(icons_[entry->uri], entry->icons, appearance().metrics.iconApplication,
-                         appearance().dark, [this, uri = entry->uri](sk_sp<SkImage> image) {
-                           if (const auto found = fileTiles_.find(uri); found != fileTiles_.end()) {
-                             images_[uri] = image;
-                             found->second->setIcon(std::move(image));
-                           }
-                         });
+    showIcon(*entry);
   }
   if (linked) {
     context_.images.packaged(linkSlot_, "emblem/symlink", kEmblem, appearance().dark,
@@ -838,12 +832,8 @@ void Home::create(bool folder) {
   for (const services::FileEntry& each : fileEntries_) {
     taken.push_back(each.name);
   }
-  services::FileEntry entry;
-  entry.uri = kNewItem;
-  entry.folder = folder;
-  entry.name = services::unusedName(folder ? "New folder" : "New file.txt", taken);
-  entry.mime = folder ? "inode/directory" : "text/plain";
-  entry.icons = folder ? std::vector<std::string>{"folder"} : services::fileIconNames(entry.mime);
+  const services::FileEntry entry = services::draftEntry(
+      kNewItem, services::unusedName(folder ? "New folder" : "New file.txt", taken), folder);
   fileEntries_.push_back(entry);
   editName(entry, true);
 }
@@ -919,7 +909,37 @@ void Home::editName(const services::FileEntry& entry, bool creating) {
                   }
                   const SkPoint origin = tile->second->originInSurface();
                   return tile->second->labelArea(appearance()).makeOffset(origin.x(), origin.y());
-                }});
+                },
+                .changed =
+                    [this, alive, entry](const std::string& name) {
+                      if (!alive.expired()) {
+                        previewName(entry, name);
+                      }
+                    }});
+}
+
+void Home::previewName(const services::FileEntry& entry, const std::string& name) {
+  const auto shown =
+      std::find_if(fileEntries_.begin(), fileEntries_.end(),
+                   [&entry](const services::FileEntry& each) { return each.uri == entry.uri; });
+  // A name not yet typed says nothing of what the item will be.
+  if (shown == fileEntries_.end() || name.empty()) {
+    return;
+  }
+  services::FileEntry named = services::renamed(entry, name);
+  shown->mime = std::move(named.mime);
+  shown->icons = std::move(named.icons);
+  showIcon(*shown);
+}
+
+void Home::showIcon(const services::FileEntry& entry) {
+  context_.images.file(icons_[entry.uri], entry.icons, appearance().metrics.iconApplication,
+                       appearance().dark, [this, uri = entry.uri](sk_sp<SkImage> image) {
+                         if (const auto found = fileTiles_.find(uri); found != fileTiles_.end()) {
+                           images_[uri] = image;
+                           found->second->setIcon(std::move(image));
+                         }
+                       });
 }
 
 void Home::endNaming() {
@@ -934,6 +954,8 @@ void Home::finishNaming() {
   if (created) {
     std::erase_if(fileEntries_,
                   [](const services::FileEntry& each) { return each.uri == kNewItem; });
+    // The next one to be made is another file.
+    images_.erase(kNewItem);
     outdated_ = true;
   }
   markFiles();

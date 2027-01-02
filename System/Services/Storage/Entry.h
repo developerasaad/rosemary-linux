@@ -2,9 +2,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // Files as they are shown: their names, kinds, sizes and what may be done to
-// them, read through GIO. A kind is the content type of shared-mime-info: from
-// the name, and from the first bytes of a file whose name does not tell it. The
-// queries read the filesystem and are for worker threads.
+// them, read through GIO. This is the one place that says what kind a file is.
+//
+// A kind is a content type of shared-mime-info, which GIO finds from the name,
+// and from the first bytes of a file whose name does not tell it. Where a file
+// has nothing to go by, being empty or of unknown content, its name says what it
+// is shown and opened as. A name never replaces what was found in a file, and
+// says nothing of whether the file holds what it names, or may be run.
+//
+// The queries read the filesystem and are for worker threads. draftEntry() and
+// renamed() do not, and may be used anywhere.
 
 #pragma once
 
@@ -18,7 +25,7 @@ namespace veyrune::services {
 struct FileEntry {
   std::string uri = {};
   std::string name = {};                // for display
-  std::string mime = {};                // the content type, such as image/png
+  std::string mime = {};                // what it is shown and opened as, such as image/png
   std::vector<std::string> icons = {};  // icon theme names, the best first
   bool folder = false;                  // or a link to one
   bool link = false;
@@ -59,13 +66,14 @@ struct FolderContents {
   bool windowsNames = false;
 };
 
-// The icon theme names of a file of a content type, the best first: its own, its
-// generic one, and those of the broader types it is one of.
-std::vector<std::string> fileIconNames(const std::string& mime);
+// A file or folder that has yet to be made, as it will be listed once it is.
+FileEntry draftEntry(std::string uri, const std::string& name, bool folder);
+// The entry as it would be listed under another name, as one being typed. For a
+// file with content this is a guess until GIO has read it under that name.
+FileEntry renamed(FileEntry entry, const std::string& name);
 
-// The content type that a name alone tells; empty if it does not.
-std::string typeOfName(const std::string& name);
-std::optional<FileEntry> queryEntry(const std::string& uri);
+// knownAs is the file's own name where it is kept under another, as in Trash.
+std::optional<FileEntry> queryEntry(const std::string& uri, const std::string& knownAs = {});
 FolderContents listFolder(const std::string& uri);
 std::optional<FileDetails> queryDetails(const std::string& uri);
 
