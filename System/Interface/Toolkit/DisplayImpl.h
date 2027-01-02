@@ -126,6 +126,7 @@ struct Surface::Impl final : SceneOutput {
   std::function<void()> textChanged;
   std::function<void()> closed;
   std::function<void(float)> scaled;
+  std::function<void()> configuredOnce;
   std::function<void()> firstFrame;
   std::function<void(const Insets&)> insetsChanged;
   // An activation token being asked for.

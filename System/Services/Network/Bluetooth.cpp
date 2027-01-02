@@ -68,6 +68,12 @@ struct Bluetooth::Impl {
   std::optional<BluetoothState> state;
   std::string adapter;  // the object path of the one in use
   Signal changed;
+  bool settled = false;
+  void settle() {
+    if (!std::exchange(settled, true)) {
+      changed.emit();
+    }
+  }
   foundation::GObjectPtr<GDBusObjectManager> objects;
   std::vector<foundation::SignalConnection> connections;
   std::optional<PairingRequest> pairing;
@@ -165,6 +171,7 @@ struct Bluetooth::Impl {
     objects.reset(g_dbus_object_manager_client_new_for_bus_finish(result, &error));
     if (!objects) {
       g_warning("%s", busError("BlueZ", foundation::GErrorPtr(error)).describe().c_str());
+      settle();
       return;
     }
     watch("object-added", G_CALLBACK((onSignal1<Impl, &Impl::update>)));
@@ -177,6 +184,7 @@ struct Bluetooth::Impl {
       registerAgent();
     }
     update();
+    settle();
   }
 
   void restarted() {
@@ -313,6 +321,7 @@ Bluetooth::~Bluetooth() = default;
 
 const std::optional<BluetoothState>& Bluetooth::state() const { return impl_->state; }
 Signal& Bluetooth::changed() { return impl_->changed; }
+bool Bluetooth::settled() const { return impl_->settled; }
 
 void Bluetooth::setPowered(bool powered, Completion done) {
   Impl* impl = impl_.get();

@@ -121,6 +121,7 @@ void Compositor::Impl::setLocked(bool value) {
     backdrop->update(0, false);
     quickSwitch.reset();
     launch.reset();
+    dismissed.reset();
     lockPending = true;
     lockSequence = output ? output->output->commit_seq : 0;
     if (!output || !displayOn) {

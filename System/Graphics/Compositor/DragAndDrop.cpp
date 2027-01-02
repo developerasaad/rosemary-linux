@@ -60,7 +60,7 @@ void Compositor::Impl::initializeDragAndDrop() {
     }
     if (backTouch == started->touch) {
       backTouch.reset();
-      stage->setBack(std::nullopt);
+      backPanel->release(false);
     }
     if (handle->icon) {
       started->icon = wlr_scene_drag_icon_create(dragTree, handle->icon);

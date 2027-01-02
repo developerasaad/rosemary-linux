@@ -42,6 +42,7 @@ class WifiScreen final : public SettingsScreen {
     context_.network.scan({});
   }
 
+  bool loaded() const override { return context_.network.settled(); }
   void populate() override {
     switch_ = &toggle("Wi-Fi", wifiShownOn(), [this](bool) {
       context_.network.setWifiEnabled(!wifiShownOn(), context_.report("Wi-Fi"));
@@ -85,6 +86,7 @@ class SavedScreen final : public SettingsScreen {
     watch(context_.network.changed());
   }
 
+  bool loaded() const override { return context_.network.settled(); }
   void populate() override {
     const std::vector<services::SavedNetwork> saved = context_.network.saved();
     if (saved.empty()) {
@@ -104,6 +106,7 @@ class DetailScreen final : public SettingsScreen {
     watch(context_.network.changed());
   }
 
+  bool loaded() const override { return context_.network.settled(); }
   void populate() override {
     const auto details = context_.network.details(ssid_);
     if (!details) {

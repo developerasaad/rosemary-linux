@@ -170,6 +170,9 @@ void BackGesture::begin(SkPoint point, bool fromLeft) {
   state_ = State::Pending;
   travel_ = 0;
   peak_ = 0;
+  trough_ = 0;
+  armed_ = false;
+  everArmed_ = false;
 }
 
 BackGesture::State BackGesture::move(SkPoint point) {
@@ -189,12 +192,23 @@ BackGesture::State BackGesture::move(SkPoint point) {
     }
   }
   travel_ = std::max(inward, 0.0F);
-  peak_ = std::max(peak_, travel_);
+  if (state_ != State::Claimed) {
+    return state_;
+  }
+  if (armed_) {
+    peak_ = std::max(peak_, travel_);
+    if (travel_ < kTrigger || travel_ <= peak_ - kRetreat) {
+      armed_ = false;
+      trough_ = travel_;
+    }
+  } else {
+    trough_ = std::min(trough_, travel_);
+    if (travel_ >= kTrigger && (!everArmed_ || travel_ >= trough_ + kRearm)) {
+      armed_ = everArmed_ = true;
+      peak_ = travel_;
+    }
+  }
   return state_;
-}
-
-bool BackGesture::armed() const {
-  return state_ == State::Claimed && travel_ >= kTrigger && travel_ > peak_ - kRetreat;
 }
 
 }  // namespace veyrune::graphics

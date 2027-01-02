@@ -76,6 +76,7 @@ class DateTimeScreen final : public SettingsScreen {
     watch(context_.preferences.changed());
   }
 
+  bool loaded() const override { return context_.system.settled(); }
   void populate() override {
     const auto& system = context_.system.state();
     if (system && system->canSyncTime) {
@@ -96,6 +97,7 @@ class TimezoneScreen final : public SettingsScreen {
  public:
   explicit TimezoneScreen(Settings& settings) : SettingsScreen(settings, "Time zone") {}
 
+  bool loaded() const override { return context_.system.settled(); }
   void populate() override {
     const auto& system = context_.system.state();
     for (const std::string& zone : services::timezones()) {
@@ -113,6 +115,7 @@ class LanguageScreen final : public SettingsScreen {
     watch(context_.system.changed());
   }
 
+  bool loaded() const override { return context_.system.settled(); }
   void populate() override {
     const auto& system = context_.system.state();
     const std::vector<std::string> available = services::locales();

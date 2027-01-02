@@ -348,6 +348,9 @@ void Surface::Impl::configured() {
     }
   }
   applySize();
+  if (const auto waiting = std::exchange(configuredOnce, nullptr)) {
+    waiting();
+  }
 }
 
 void Surface::Impl::applySize() {
@@ -561,6 +564,15 @@ void Surface::setOnInsets(std::function<void(const Insets&)> callback) {
   impl_->insetsChanged = std::move(callback);
   impl_->insetsChanged(impl_->insets);
 }
+
+void Surface::whenConfigured(std::function<void()> done) {
+  if (impl_->isConfigured) {
+    done();
+  } else {
+    impl_->configuredOnce = std::move(done);
+  }
+}
+
 void Surface::setOnDrawn(std::function<void()> callback) {
   impl_->firstFrame = std::move(callback);
 }

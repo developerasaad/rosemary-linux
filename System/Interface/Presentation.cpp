@@ -212,8 +212,7 @@ foundation::Result<void> Presentation::initialize() {
   connectLink();
   clock_ = std::make_unique<Clock>(loop_, [this](const std::tm& time) { tell(time); });
   applyPreferences();
-  // The splash behind an opening application.
-  link_.setTheme(appearance_.color(toolkit::ColorRole::Background));
+  sendThemeColors();
   return {};
 }
 
@@ -503,6 +502,7 @@ void Presentation::applyMode() {
                 }});
     home_ = home.get();
     home_->setOnNaming([this](bool naming) { screen_->update(screenOptions(naming)); });
+    home_->setOnSelecting([this] { sendTakesBack(); });
     home_->setOnTiles([this] {
       applicationsTimer_ = loop_.after(kApplicationsDelay, [this] { sendApplications(); });
     });
@@ -555,6 +555,7 @@ void Presentation::setFront(Front front) {
     // What it belonged to on home is behind the window now.
     session_.root->menus().close(false);
   }
+  sendTakesBack();
   updateKeyboard();
 }
 
@@ -721,6 +722,16 @@ int Presentation::navigationInset() const {
   return mode_ == graphics::SessionMode::Session ? kNavigationHeight : 0;
 }
 
+// The compositor draws these itself: the splash behind an opening application and
+// the back gesture.
+void Presentation::sendThemeColors() {
+  using Role = toolkit::ColorRole;
+  link_.setTheme(appearance_.color(Role::Background));
+  link_.setGestureColors(appearance_.color(Role::SurfaceRaised),
+                         appearance_.color(Role::TextPrimary), appearance_.color(Role::Accent),
+                         appearance_.color(Role::OnAccent));
+}
+
 void Presentation::dismissKeyboard() {
   if (!sessionModal() && front_ == Front::Application) {
     // The compositor hides it until the application's field is tapped again.
@@ -736,7 +747,7 @@ void Presentation::updateOverlay() {
     return;
   }
   OverlayRoot& root = *session_.root;
-  link_.setTakesBack(ready_ && !locked_ && root.volume().shown());
+  sendTakesBack();
   if (!ready_ || locked_ || !root.anything()) {
     // No longer drawn, it reports no backdrop of its own.
     link_.setBackdrop(0);
@@ -817,6 +828,12 @@ void Presentation::dismissSessionOverlays() {
   root.volume().hide(false);
   root.shade()->close(false);
   root.toast().hide(false);
+}
+
+// What Back ends in the interface while nothing of its takes the keyboard.
+void Presentation::sendTakesBack() {
+  const bool selection = front_ == Front::Home && home_ && home_->selecting();
+  link_.setTakesBack(ready_ && !locked_ && (session_.root->volume().shown() || selection));
 }
 
 void Presentation::closeTop() {
@@ -1263,7 +1280,7 @@ void Presentation::applyTheme() {
     }
   }
   loadBannerIcon();
-  link_.setTheme(appearance_.color(toolkit::ColorRole::Background));
+  sendThemeColors();
   themeTimer_ = loop_.after(kThemeDeadline, [this] { showTheme(); });
   images_->whenSettled([this] { showTheme(); });
 }

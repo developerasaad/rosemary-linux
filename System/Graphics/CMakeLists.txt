@@ -43,6 +43,7 @@ add_library(veyrune_server_protocols STATIC ${protocol_code})
 target_link_libraries(veyrune_server_protocols PUBLIC PkgConfig::CompositorSystem)
 
 add_library(veyrune_compositor STATIC
+  Compositor/BackPanel.cpp
   Compositor/BackdropBlur.cpp
   Compositor/Clipboard.cpp
   Compositor/Compositor.cpp

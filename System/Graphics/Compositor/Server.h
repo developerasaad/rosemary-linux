@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "Foundation/Animator.h"
+#include "Graphics/Compositor/BackPanel.h"
 #include "Graphics/Compositor/Clipboard.h"
 #include "Graphics/Compositor/Compositor.h"
 #include "Graphics/Compositor/Gestures.h"
@@ -66,6 +67,9 @@ struct Launch {
   std::set<const wl_client*> known;
   foundation::Source timeout;
 };
+
+// Whether a window says that it is what was launched.
+bool named(const Launch& launch, const Toplevel& window);
 
 // Where a touch point goes, from its start until it is lifted.
 struct TouchPoint {
@@ -228,6 +232,8 @@ struct Compositor::Impl final : InterfaceHandler {
   void updateFocus();
   void finishLaunch(Toplevel& window);
   void endLaunch(bool failed);
+  // Whether a launch's splash stands where its window will be.
+  bool splashShown() const;
   bool belongsToLaunch(const Toplevel& window) const;
   void closeAnimated(Toplevel& window);
   void requestClose(Toplevel& window);
@@ -304,6 +310,7 @@ struct Compositor::Impl final : InterfaceHandler {
   void setApplication(const std::string& appId, wlr_buffer* icon, SkIRect tile) override;
   void setLabel(const std::string& appId, wlr_buffer* label) override;
   void setSplashColor(std::uint32_t argb) override;
+  void setGestureColors(const BackPanel::Colors& colors) override { backPanel->setColors(colors); }
   void setRecentsArea(SkIRect area) override;
   void interfaceDrawn() override { enableOutput(); }
   void acknowledgeIcons(std::uint32_t serial) override { iconsAcknowledged = serial; }
@@ -347,6 +354,7 @@ struct Compositor::Impl final : InterfaceHandler {
   wlr_scene_tree* navigationTree = nullptr;
   wlr_scene_tree* keyboardTree = nullptr;  // above the overlays, whose dialogs type on it
   wlr_scene_tree* dragTree = nullptr;      // what follows a finger that drags
+  wlr_scene_tree* gestureTree = nullptr;   // the back gesture's indicator
   wlr_scene_tree* lockTree = nullptr;
   wlr_scene_rect* lockBackstop = nullptr;
 
@@ -355,6 +363,11 @@ struct Compositor::Impl final : InterfaceHandler {
   std::unique_ptr<SceneLayer> stageLayer;
   std::unique_ptr<BackdropBlur> backdrop;
   std::unique_ptr<SceneLayer> backdropLayer;
+  std::unique_ptr<BackPanel> backPanel;
+  std::unique_ptr<SceneLayer> backPanelLayer;
+  // A launch that the user left before its window came: the window must not then
+  // take the front.
+  std::optional<Launch> dismissed;
   float backdropStrength = 0;  // as the overlay that is shown was drawn with
   float backdropAsked = 0;     // for the overlay's next buffer
   bool takesBack = false;      // the interface has something up that Back closes

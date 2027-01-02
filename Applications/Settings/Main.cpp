@@ -30,9 +30,9 @@ int run(const std::string& screen) {
           return;
         }
         presenter->present(
-            [&settings, name](const std::function<void()>& done) {
+            [&settings, name](std::function<void()> done) {
               settings->open(name);
-              done();
+              settings->whenReady(std::move(done));
             },
             token);
       });
@@ -103,10 +103,12 @@ int run(const std::string& screen) {
   toolkit::Window& shown = *window.value();
   shown.setOnClose([&loop] { loop.quit(); });
   shown.setOnInsets([view](const toolkit::Insets& insets) { view->setInsets(insets); });
-  apps::WindowPresenter front(loop, shown, images, theme);
+  apps::WindowPresenter front(loop, shown, *view, &images, theme);
   presenter = &front;
-
   settings->open(screen);
+  // The first frame is drawn once the services have answered.
+  front.present([&settings](std::function<void()> done) { settings->whenReady(std::move(done)); },
+                {});
   loop.run();
   settings = nullptr;
   presenter = nullptr;

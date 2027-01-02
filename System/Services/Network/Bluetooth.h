@@ -57,6 +57,9 @@ class Bluetooth {
   // Empty while BlueZ is unavailable.
   const std::optional<BluetoothState>& state() const;
   Signal& changed();
+  // Whether the first answer has come, whether or not the service is there;
+  // changed() is emitted as it does.
+  bool settled() const;
 
   void setPowered(bool powered, Completion done);
   // Looks for devices to pair until it is stopped.

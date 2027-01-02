@@ -193,6 +193,27 @@ tell open settings about
 shot settings-about
 tell open settings advanced
 shot settings-advanced
+# Back goes back in the application: from a screen to the root, there by a swipe
+# from the edge, whose indicator shows while the finger is down. At the root it
+# minimizes; the process goes on and comes back as it was.
+tell open settings display
+tell back
+front application
+tell open settings display
+tell drag 2 420 70 420
+shot back-gesture
+tell lift
+sleep 1
+shot settings-back
+front application
+settings=$(pgrep -u "$user" -f /veyrune-settings)
+tell back
+front home
+[ "$(pgrep -u "$user" -f /veyrune-settings)" = "$settings" ] || fail "Back ended Settings"
+tell open settings
+sleep 2
+front application
+[ "$(pgrep -u "$user" -f /veyrune-settings)" = "$settings" ] || fail "Settings started again"
 pkill -u "$user" -f /veyrune-settings || true
 sleep 1
 tell open home
@@ -217,6 +238,10 @@ window veyrune-terminal
 tell "type echo Veyrune terminal"
 tell return
 shot terminal
+# The shell has nowhere to go back to: Back minimizes Terminal.
+tell back
+front home
+window veyrune-terminal
 pkill -u "$user" -x veyrune-termina
 sleep 1
 tell open home

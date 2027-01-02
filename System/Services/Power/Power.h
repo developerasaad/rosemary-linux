@@ -32,6 +32,9 @@ class Power {
   // Empty while UPower is unavailable.
   const std::optional<PowerState>& state() const;
   Signal& changed();
+  // Whether the first answer has come, whether or not the service is there;
+  // changed() is emitted as it does.
+  bool settled() const;
 
  private:
   struct Impl;

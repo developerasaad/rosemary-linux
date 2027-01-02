@@ -86,8 +86,21 @@ void PlacesScreen::measureSpace() {
       },
       [this](std::string& text) {
         space_ = text;
+        measured_ = true;
         refresh();
       });
+}
+
+void PlacesScreen::whenReady(std::function<void()> done) {
+  ready_ = std::move(done);
+  settle();
+}
+
+void PlacesScreen::settle() {
+  if (ready_ && measured_ && trash_.contents() && app_.environment().volumes.settled()) {
+    const auto done = std::exchange(ready_, nullptr);
+    done();
+  }
 }
 
 toolkit::ListRow& PlacesScreen::row(toolkit::Linear& group, const std::string& title,
@@ -197,6 +210,7 @@ void PlacesScreen::refresh() {
     }
   }
   requestLayout();
+  settle();
 }
 
 const PlacesScreen::Spot* PlacesScreen::spotAt(SkPoint surface) const {

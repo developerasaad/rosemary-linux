@@ -61,6 +61,12 @@ struct Volumes::Impl {
   foundation::MainLoop& loop;
   std::vector<Volume> volumes;
   Signal changed;
+  bool settled = false;
+  void settle() {
+    if (!std::exchange(settled, true)) {
+      changed.emit();
+    }
+  }
   foundation::GObjectPtr<GDBusObjectManager> manager;
   std::vector<foundation::SignalConnection> connections;
   Cancellable cancellable;  // last: cancels before the rest goes
@@ -77,6 +83,7 @@ struct Volumes::Impl {
           if (!manager) {
             g_message("storage: no UDisks2: %s", error->message);
             g_error_free(error);
+            settle();
             return;
           }
           connections.emplace_back(manager.get(), "object-added",
@@ -86,6 +93,7 @@ struct Volumes::Impl {
           connections.emplace_back(manager.get(), "interface-proxy-properties-changed",
                                    G_CALLBACK((onSignal4<Impl, &Impl::update>)), this);
           update();
+          settle();
         }));
   }
 
@@ -157,6 +165,7 @@ Volumes::~Volumes() = default;
 
 const std::vector<Volume>& Volumes::list() const { return impl_->volumes; }
 Signal& Volumes::changed() { return impl_->changed; }
+bool Volumes::settled() const { return impl_->settled; }
 
 void Volumes::mount(const std::string& object, Mounted mounted, Completion done) {
   impl_->call(object, "Mount",

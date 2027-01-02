@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <map>
 #include <string_view>
+#include <utility>
 
 #include "Foundation/Gio.h"
 #include "Foundation/SignalConnection.h"
@@ -67,6 +68,12 @@ struct Audio::Impl {
   std::string server;
   std::optional<VolumeState> state;
   Signal changed;
+  bool settled = false;
+  void settle() {
+    if (!std::exchange(settled, true)) {
+      changed.emit();
+    }
+  }
   foundation::Handle<pa_glib_mainloop, pa_glib_mainloop_free> mainloop;
   pa_context* context = nullptr;
   std::string sink;
@@ -144,6 +151,7 @@ struct Audio::Impl {
     publishInput(std::nullopt);
     publishPorts({});
     publish(std::nullopt);
+    settle();
     auto unanswered = std::move(pending);
     pending.clear();
     for (auto& [id, waiting] : unanswered) {
@@ -198,6 +206,7 @@ struct Audio::Impl {
     if (info == nullptr || info->default_sink_name == nullptr) {
       impl->sink.clear();
       impl->publish(std::nullopt);
+      impl->settle();
       return;
     }
     impl->sink = info->default_sink_name;
@@ -228,6 +237,7 @@ struct Audio::Impl {
     if (eol < 0) {
       impl->sink.clear();
       impl->publish(std::nullopt);
+      impl->settle();
     } else if (eol == 0 && info != nullptr) {
       impl->volume = info->volume;
       std::vector<OutputPort> ports;
@@ -239,6 +249,7 @@ struct Audio::Impl {
       }
       impl->publishPorts(std::move(ports));
       impl->publish(VolumeState{volumeLevel(pa_cvolume_max(&info->volume)), info->mute != 0});
+      impl->settle();
     }
   }
 
@@ -304,6 +315,7 @@ Audio::~Audio() = default;
 const std::optional<VolumeState>& Audio::state() const { return impl_->state; }
 
 Signal& Audio::changed() { return impl_->changed; }
+bool Audio::settled() const { return impl_->settled; }
 
 void Audio::setVolume(double level, Completion done) {
   Impl* impl = impl_.get();

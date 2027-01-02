@@ -117,6 +117,9 @@ class Network {
   // Empty while NetworkManager is unavailable.
   const std::optional<NetworkState>& state() const;
   Signal& changed();
+  // Whether the first answer has come, whether or not the service is there;
+  // changed() is emitted as it does.
+  bool settled() const;
 
   void setWifiEnabled(bool enabled, Completion done);
   void scan(Completion done);

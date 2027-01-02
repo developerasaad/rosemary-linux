@@ -17,6 +17,7 @@
 
 #include "Foundation/MainLoop.h"
 #include "Foundation/UniqueFd.h"
+#include "Graphics/Compositor/BackPanel.h"
 #include "Graphics/Compositor/Compositor.h"
 #include "include/core/SkRect.h"
 
@@ -45,6 +46,7 @@ class InterfaceHandler {
   // label is only read during the call.
   virtual void setLabel(const std::string& appId, wlr_buffer* label) = 0;
   virtual void setSplashColor(std::uint32_t argb) = 0;
+  virtual void setGestureColors(const BackPanel::Colors& colors) = 0;
   virtual void setRecentsArea(SkIRect area) = 0;
   virtual void submitPassword(std::string user, foundation::UniqueFd password) = 0;
   virtual void completeSetup(std::string user, foundation::UniqueFd password) = 0;

@@ -65,6 +65,10 @@ class RootScreen final : public SettingsScreen {
     watch(context_.theme.changed());
   }
 
+  bool loaded() const override {
+    return context_.network.settled() && context_.bluetooth.settled() && context_.audio.settled() &&
+           context_.power.settled();
+  }
   void populate() override {
     const auto& network = context_.network.state();
     std::string wifi = "Not connected";
@@ -307,6 +311,26 @@ void SettingsScreen::dropdown(const std::string& row, const std::vector<std::str
 Settings::Settings(Context& context) : context_(context) {
   stack_ = &emplace<toolkit::ScreenStack>(kNavigation);
   stack_->setOnLeft([this](std::unique_ptr<toolkit::View> left) { keep(std::move(left)); });
+  for (services::Signal* signal :
+       {&context_.network.changed(), &context_.bluetooth.changed(), &context_.audio.changed(),
+        &context_.power.changed(), &context_.backlight.changed(), &context_.system.changed()}) {
+    subscriptions_.push_back(signal->connect([this] { settle(); }));
+  }
+}
+
+void Settings::whenReady(std::function<void()> done) {
+  ready_ = std::move(done);
+  settle();
+}
+
+void Settings::settle() {
+  if (!ready_ || history_.empty() || !history_.back().screen->loaded()) {
+    return;
+  }
+  // Now, rather than after the screen's own delay for changes.
+  history_.back().screen->update();
+  const auto done = std::exchange(ready_, nullptr);
+  done();
 }
 
 void Settings::open(const std::string& name) {

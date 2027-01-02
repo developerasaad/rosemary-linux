@@ -40,6 +40,9 @@ class Audio {
   // Empty while there is no server or no output.
   const std::optional<VolumeState>& state() const;
   Signal& changed();
+  // Whether the first answer has come, whether or not the service is there;
+  // changed() is emitted as it does.
+  bool settled() const;
   // Empty while there is no microphone.
   const std::optional<VolumeState>& input() const;
   const std::vector<OutputPort>& ports() const;

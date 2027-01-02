@@ -119,6 +119,8 @@ class Presentation {
   void dismissSessionOverlays();
   // Closes what is on top, as the back gesture and Escape do.
   void closeTop();
+  void sendTakesBack();
+  void sendThemeColors();
   void showPowerMenu();
   // Asks the question of a file operation; 0 for the first that waits.
   void resolveOperation(std::uint64_t id);

@@ -5,6 +5,8 @@
 // synchronous call.
 #include "Services/Power/Power.h"
 
+#include <utility>
+
 #include "Foundation/Gio.h"
 #include "Foundation/SignalConnection.h"
 
@@ -20,6 +22,12 @@ constexpr guint32 kBatteryType = 2;
 struct Power::Impl {
   std::optional<PowerState> state;
   Signal changed;
+  bool settled = false;
+  void settle() {
+    if (!std::exchange(settled, true)) {
+      changed.emit();
+    }
+  }
   foundation::GObjectPtr<GDBusProxy> proxy;
   foundation::SignalConnection properties;
   std::unique_ptr<Cancellable> queries;  // of the running UPower
@@ -64,6 +72,7 @@ struct Power::Impl {
                [this](const foundation::Result<foundation::GVariantPtr>& reply) {
                  if (!reply || !g_variant_is_of_type(reply.value().get(), G_VARIANT_TYPE("(o)"))) {
                    g_warning("power: UPower has no display device");
+                   settle();
                    return;
                  }
                  const char* path = nullptr;
@@ -81,12 +90,14 @@ struct Power::Impl {
           proxy.reset(g_dbus_proxy_new_for_bus_finish(result, &error));
           if (!proxy) {
             g_warning("%s", busError("power", foundation::GErrorPtr(error)).describe().c_str());
+            settle();
             return;
           }
           properties =
               foundation::SignalConnection(proxy.get(), "g-properties-changed",
                                            G_CALLBACK((onSignal2<Impl, &Impl::update>)), this);
           update();
+          settle();
         }));
   }
 
@@ -98,6 +109,7 @@ struct Power::Impl {
       state.reset();
       changed.emit();
     }
+    settle();
   }
 };
 
@@ -114,5 +126,6 @@ Power::~Power() = default;
 const std::optional<PowerState>& Power::state() const { return impl_->state; }
 
 Signal& Power::changed() { return impl_->changed; }
+bool Power::settled() const { return impl_->settled; }
 
 }  // namespace veyrune::services

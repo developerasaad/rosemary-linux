@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -37,6 +38,8 @@ class PlacesScreen final : public Screen {
   std::string destination() const override { return "places:"; }
   void update() override { refresh(); }
   void appearanceChanged() override;
+  // Once the storage, Trash and the free space have been read.
+  void whenReady(std::function<void()> done) override;
   // Files dropped on a place go into it, and on Trash are moved there; a drag
   // resting on a place opens it.
   std::optional<toolkit::DragAction> dragOver(const toolkit::Drag& drag, SkPoint point) override;
@@ -56,6 +59,7 @@ class PlacesScreen final : public Screen {
 
   void refresh();
   void measureSpace();
+  void settle();
   toolkit::ListRow& row(toolkit::Linear& group, const std::string& title,
                         const std::string& subtitle, const std::string& icon);
 
@@ -66,6 +70,8 @@ class PlacesScreen final : public Screen {
   services::Folder trash_;  // whether it holds anything shows on its row
   services::Subscription trashChanged_;
   std::string space_;      // what the internal storage has left
+  bool measured_ = false;  // space_ has been asked for and answered
+  std::function<void()> ready_;
   std::string transfers_;  // what the transfers row says
   std::map<std::string, interface::ImageSlot> slots_;
   std::map<std::string, toolkit::ListRow*> icons_;

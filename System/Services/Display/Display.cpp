@@ -7,6 +7,7 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "Foundation/Gio.h"
@@ -70,6 +71,12 @@ struct Display::Impl {
   Backlight backlight;
   std::optional<BrightnessState> state;
   Signal changed;
+  bool settled = false;
+  void settle() {
+    if (!std::exchange(settled, true)) {
+      changed.emit();
+    }
+  }
   foundation::GObjectPtr<GFileMonitor> monitor;
   foundation::SignalConnection monitorChanged;
   foundation::GObjectPtr<GDBusConnection> bus;
@@ -106,10 +113,12 @@ struct Display::Impl {
     }
     backlight = found;
     std::optional<BrightnessState> next;
+    const bool first = !settled;
+    settled = true;
     if (!found.directory.empty()) {
       next = BrightnessState{brightnessPercent(found.raw, found.maximum)};
     }
-    if (next != state) {
+    if (next != state || first) {
       state = next;
       changed.emit();
     }
@@ -189,6 +198,7 @@ Display::~Display() = default;
 const std::optional<BrightnessState>& Display::state() const { return impl_->state; }
 
 Signal& Display::changed() { return impl_->changed; }
+bool Display::settled() const { return impl_->settled; }
 
 void Display::setBrightness(int percent, Completion done) { impl_->set(percent, std::move(done)); }
 

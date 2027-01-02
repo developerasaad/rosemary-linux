@@ -164,6 +164,10 @@ void TerminalView::start() {
                                    vterm_screen_flush_damage(screen_);
                                    // Replies of the terminal, such as to a cursor position query.
                                    flushOutput();
+                                   written_ = true;
+                                   if (const auto done = std::exchange(ready_, nullptr)) {
+                                     done();
+                                   }
                                  },
                              .exited =
                                  [this, alive = std::weak_ptr<bool>(alive_)] {
@@ -175,6 +179,7 @@ void TerminalView::start() {
   if (!spawned) {
     const std::string message = "Cannot start a shell: " + spawned.error().message;
     vterm_input_write(terminal_, message.data(), message.size());
+    written_ = true;
     return;
   }
   pty_ = std::move(spawned).value();
@@ -214,7 +219,24 @@ void TerminalView::send(const std::string& bytes) {
   }
 }
 
+void TerminalView::whenReady(std::function<void()> done) {
+  if (written_) {
+    done();
+  } else {
+    ready_ = std::move(done);
+  }
+}
+
 bool TerminalView::handleKey(const toolkit::KeyEvent& event) {
+  // Back ends a selection; the shell has nowhere else to go back to.
+  if (event.keysym == XKB_KEY_XF86Back) {
+    if (!event.pressed || !selection_) {
+      return false;
+    }
+    selection_.reset();
+    invalidate();
+    return true;
+  }
   // Super belongs to the system.
   if (!terminal_ || event.logo) {
     return false;

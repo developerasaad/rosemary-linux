@@ -38,6 +38,9 @@ class Volumes {
 
   const std::vector<Volume>& list() const;
   Signal& changed();
+  // Whether the first answer has come, whether or not the service is there;
+  // changed() is emitted as it does.
+  bool settled() const;
   // done receives the mounted folder's URI.
   using Mounted = std::function<void(const std::string& uri)>;
   void mount(const std::string& object, Mounted mounted, Completion done);

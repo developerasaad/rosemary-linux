@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 #include "Foundation/Gio.h"
 #include "Foundation/SignalConnection.h"
@@ -28,14 +29,24 @@ struct SystemSettings::Impl {
   SystemSettingsState next;
   int pending = 0;
   Signal changed;
+  bool settled = false;
+  void settle() {
+    if (!std::exchange(settled, true)) {
+      changed.emit();
+    }
+  }
   foundation::GObjectPtr<GDBusConnection> bus;
   Cancellable cancellable;
 
   void answered() {
-    if (--pending == 0 && state != next) {
+    if (--pending > 0) {
+      return;
+    }
+    if (state != next) {
       state = next;
       changed.emit();
     }
+    settle();
   }
 
   void read() {
@@ -112,6 +123,8 @@ SystemSettings::SystemSettings() : impl_(std::make_unique<Impl>()) {
                if (bus) {
                  impl->bus = std::move(bus).value();
                  impl->read();
+               } else {
+                 impl->settle();
                }
              });
 }
@@ -120,6 +133,7 @@ SystemSettings::~SystemSettings() = default;
 
 const std::optional<SystemSettingsState>& SystemSettings::state() const { return impl_->state; }
 Signal& SystemSettings::changed() { return impl_->changed; }
+bool SystemSettings::settled() const { return impl_->settled; }
 
 void SystemSettings::setTimezone(const std::string& zone, Completion done) {
   impl_->act(kTime, kTimePath, "SetTimezone", g_variant_new("(sb)", zone.c_str(), TRUE),

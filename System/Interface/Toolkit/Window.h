@@ -45,6 +45,9 @@ class Window {
   void setOnInsets(std::function<void(const Insets&)> callback) {
     surface_->setOnInsets(std::move(callback));
   }
+  // As Surface::whenConfigured.
+  void whenConfigured(std::function<void()> done) { surface_->whenConfigured(std::move(done)); }
+  void minimize() { surface_->minimize(); }
   // As Surface::hold.
   void hold(bool held) { surface_->hold(held); }
   // As Surface::flush.

@@ -87,22 +87,30 @@ class NavigationGesture {
 };
 
 // A swipe inwards from a side edge. The touch stays with the client until the
-// swipe is clearly horizontal.
+// swipe is clearly horizontal. Once claimed, releasing goes back while it is
+// armed: it arms past the trigger, drawing back disarms it, and only a clear
+// move inwards arms it again, so that a finger resting at the threshold does not
+// switch it to and fro.
 class BackGesture {
  public:
   static constexpr float kSlop = 9;
   static constexpr float kTrigger = 16;
   // Moving back this far from the furthest point disarms the gesture.
   static constexpr float kRetreat = 32;
+  // And moving in this far from where it then turned arms it again.
+  static constexpr float kRearm = 32;
 
   enum class State { Pending, Claimed, Rejected };
 
   void begin(SkPoint point, bool fromLeft);
   State move(SkPoint point);
+  // Gives the gesture up, as when another finger joins it.
+  void cancel() { state_ = State::Rejected; }
   State state() const { return state_; }
   bool fromLeft() const { return fromLeft_; }
+  float startY() const { return start_.y(); }
   // Whether releasing now goes back.
-  bool armed() const;
+  bool armed() const { return state_ == State::Claimed && armed_; }
   // Inward travel, never negative.
   float travel() const { return travel_; }
 
@@ -111,7 +119,11 @@ class BackGesture {
   bool fromLeft_ = true;
   State state_ = State::Rejected;
   float travel_ = 0;
+  // The furthest in while armed, and the furthest out again while disarmed.
   float peak_ = 0;
+  float trough_ = 0;
+  bool armed_ = false;
+  bool everArmed_ = false;
 };
 
 }  // namespace veyrune::graphics

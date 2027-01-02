@@ -208,7 +208,6 @@ void Stage::clear() {
   }
   items_.clear();
   order_.clear();
-  back_.reset();
   changed();
 }
 
@@ -341,11 +340,6 @@ std::optional<Pose> Stage::pose(std::uint64_t id) const {
   return read(found->second);
 }
 
-void Stage::setBack(std::optional<Back> back) {
-  back_ = back;
-  changed();
-}
-
 void Stage::repaint() { changed(); }
 
 void Stage::changed() {
@@ -462,23 +456,6 @@ void Stage::paint(SkCanvas& canvas) {
     if (found != items_.end()) {
       paintItem(canvas, id, found->second);
     }
-  }
-  if (back_ && back_->travel > 0) {
-    // A dark half circle that grows out of the edge, with a chevron once armed.
-    const float reach = std::min(back_->travel, 24.0F);
-    const float x = back_->fromLeft ? reach - 24 : static_cast<float>(size_.width()) - reach + 24;
-    SkPaint paint;
-    paint.setAntiAlias(true);
-    paint.setColor(back_->armed ? 0xE6303134 : 0x99303134);
-    canvas.drawCircle(x, back_->y, 24, paint);
-    paint.setColor(0xFFE9E6E0);
-    paint.setStyle(SkPaint::kStroke_Style);
-    paint.setStrokeWidth(2.5F);
-    paint.setStrokeCap(SkPaint::kRound_Cap);
-    paint.setAlphaf(back_->armed ? 1.0F : 0.5F);
-    // A chevron pointing left, the direction of going back.
-    canvas.drawLine(x + 3, back_->y - 7, x - 4, back_->y, paint);
-    canvas.drawLine(x - 4, back_->y, x + 3, back_->y + 7, paint);
   }
 }
 

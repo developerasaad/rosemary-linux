@@ -472,6 +472,10 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId, const std::s
     return name;
   }
   endLaunch(false);
+  // Asked for again, it is wanted after all.
+  if (dismissed && dismissed->app == appId) {
+    dismissed.reset();
+  }
   Launch started;
   started.app = appId;
   started.startupClass = startupClass;
@@ -511,17 +515,17 @@ std::string Compositor::Impl::beginLaunch(const std::string& appId, const std::s
   return name;
 }
 
-bool Compositor::Impl::belongsToLaunch(const Toplevel& window) const {
-  if (!launch) {
-    return false;
-  }
+bool named(const Launch& launch, const Toplevel& window) {
   const std::string appId = window.appId();
   const auto matches = [&appId](const std::string& wanted) {
     return !wanted.empty() && g_ascii_strcasecmp(appId.c_str(), wanted.c_str()) == 0;
   };
-  return matches(launch->app) || matches(launch->startupClass) ||
-         window.surface() == launch->surface ||
-         (!window.isChild() && !launch->known.contains(window.client()));
+  return matches(launch.app) || matches(launch.startupClass) || window.surface() == launch.surface;
+}
+
+bool Compositor::Impl::belongsToLaunch(const Toplevel& window) const {
+  return launch && (named(*launch, window) ||
+                    (!window.isChild() && !launch->known.contains(window.client())));
 }
 
 void Compositor::Impl::finishLaunch(Toplevel& window) {
@@ -540,6 +544,12 @@ void Compositor::Impl::endLaunch(bool failed) {
   }
   const std::string app = launch->app;
   const std::string launchedFrom = launch->source;
+  if (!failed) {
+    // Its token would still bring its window up.
+    tokens.erase(launch->token);
+    dismissed = std::move(launch);
+    dismissed->timeout = loop.after(kLaunchTimeout, [this] { dismissed.reset(); });
+  }
   launch.reset();
   if (stage->has(Stage::kSplash)) {
     stage->linkIcon(Stage::kSplash, iconOf(launchedFrom));
@@ -553,6 +563,8 @@ void Compositor::Impl::endLaunch(bool failed) {
     channel->sendLaunchFailed(app);
   }
 }
+
+bool Compositor::Impl::splashShown() const { return launch && stage->has(Stage::kSplash); }
 
 void Compositor::Impl::abandonLaunch(const std::string& appId) {
   if (launch && launch->app == appId) {
@@ -890,6 +902,10 @@ void Compositor::Impl::finishNavigation(NavigationGesture::Outcome outcome) {
     return;
   }
   if (front == Front::Home) {
+    if (outcome == Outcome::Home && splashShown()) {
+      goHome(true, releaseVelocity());
+      return;
+    }
     const std::vector<Toplevel*> windows = recentWindows();
     if (outcome == Outcome::Previous && !windows.empty()) {
       activate(*windows.front(), true);

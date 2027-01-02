@@ -97,6 +97,9 @@ class Surface {
   // What of a window the system bars and the keyboard cover, now and as it
   // changes. A window draws behind them; its content keeps clear.
   void setOnInsets(std::function<void(const Insets&)> callback);
+  // Calls done once the compositor has given the surface its size, at once if it
+  // already has. A later call replaces one that still waits.
+  void whenConfigured(std::function<void()> done);
   // Once, after the first frame was committed.
   void setOnDrawn(std::function<void()> callback);
 

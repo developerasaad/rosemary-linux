@@ -7,6 +7,7 @@
 
 #include <chrono>
 
+#include "Graphics/Compositor/BackPanel.h"
 #include "Graphics/Compositor/RecentsLayout.h"
 
 namespace veyrune::graphics {
@@ -136,6 +137,44 @@ TEST(Back, ClaimsAHorizontalSwipeFromAnEdge) {
   back.move({60, 404});
   back.move({20, 404});
   EXPECT_FALSE(back.armed());
+}
+
+TEST(Back, ArmsAgainOnlyOnAClearMoveInwards) {
+  BackGesture back;
+  back.begin({2, 400}, true);
+  back.move({62, 400});
+  EXPECT_TRUE(back.armed());
+  back.move({22, 400});
+  EXPECT_FALSE(back.armed());
+  back.move({40, 400});
+  EXPECT_FALSE(back.armed());
+  back.move({56, 400});
+  EXPECT_TRUE(back.armed());
+  back.cancel();
+  EXPECT_FALSE(back.armed());
+  EXPECT_EQ(back.move({90, 400}), BackGesture::State::Rejected);
+}
+
+TEST(BackIndicator, GrowsWithTheFingerAndComesOffTheEdgeOnceArmed) {
+  const BackPanel::Shape start = BackPanel::shape(0, false);
+  const BackPanel::Shape near = BackPanel::shape(BackGesture::kTrigger, false);
+  const BackPanel::Shape armed = BackPanel::shape(BackGesture::kTrigger, true);
+  const BackPanel::Shape far = BackPanel::shape(2000, true);
+  EXPECT_EQ(start.width, 0);
+  EXPECT_EQ(start.arrowAlpha, 0);
+  EXPECT_GT(near.width, start.width);
+  EXPECT_GT(armed.margin, near.margin);
+  // Drawn further, it resists: never past the layer that it is drawn on.
+  EXPECT_GT(far.width, armed.width);
+  EXPECT_LT(far.margin + far.width, static_cast<float>(BackPanel::kExtent));
+}
+
+TEST(BackIndicator, StaysAboveTheFingerAndOnTheDisplay) {
+  EXPECT_LT(BackPanel::centre(500, 500, 872), 500);
+  EXPECT_GT(BackPanel::centre(500, 600, 872), BackPanel::centre(500, 500, 872));
+  EXPECT_LT(BackPanel::centre(500, 600, 872) - BackPanel::centre(500, 500, 872), 100);
+  EXPECT_GE(BackPanel::centre(10, 0, 872), 0);
+  EXPECT_LE(BackPanel::centre(870, 2000, 872), 872);
 }
 
 TEST(Back, LeavesAScrollToTheClient) {

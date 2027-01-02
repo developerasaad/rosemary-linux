@@ -192,7 +192,7 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   wlr_xdg_output_manager_v1_create(display, outputLayout);
   for (wlr_scene_tree** tree :
        {&backgroundTree, &bottomTree, &applications_, &stageTree, &topTree, &backdropTree,
-        &overlayTree, &keyboardTree, &navigationTree, &dragTree, &lockTree}) {
+        &overlayTree, &keyboardTree, &navigationTree, &dragTree, &gestureTree, &lockTree}) {
     *tree = wlr_scene_tree_create(&scene->tree);
   }
   constexpr float kBlack[4] = {0, 0, 0, 1};
@@ -255,6 +255,9 @@ foundation::Result<void> Compositor::Impl::initialize(Options given) {
   backdrop->setOutputScale(scale);
   backdropLayer = std::make_unique<SceneLayer>(*this, backdropTree, *backdrop);
   backdrop->attach(*backdropLayer);
+  backPanel = std::make_unique<BackPanel>();
+  backPanelLayer = std::make_unique<SceneLayer>(*this, gestureTree, *backPanel);
+  backPanel->attach(*backPanelLayer);
 
   const char* name = wl_display_add_socket_auto(display);
   if (!name) {
@@ -718,6 +721,8 @@ Compositor::Impl::~Impl() {
   stage.reset();
   backdropLayer.reset();
   backdrop.reset();
+  backPanelLayer.reset();
+  backPanel.reset();
   applications.clear();
   output.reset();
   layerRenderer.reset();

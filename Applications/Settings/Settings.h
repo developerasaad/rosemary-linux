@@ -37,6 +37,9 @@ class SettingsScreen : public toolkit::ScreenPanel {
   // A watched service, or how things are drawn, changed. By default the list is
   // made again.
   virtual void update() { repopulate(); }
+  // Whether what it shows has been heard from its services, so that it can be
+  // shown without rows appearing under the user's eyes.
+  virtual bool loaded() const { return true; }
   // Rows' icons have a dark form.
   void appearanceChanged() override;
 
@@ -150,6 +153,9 @@ class Settings final : public toolkit::View {
   // name is that of an area which open() knows, so that it is not stacked twice.
   void push(Factory factory, std::string name = {});
   void pop();
+  // Calls done once the screen shown has what it shows, drawn with it; at once
+  // if it already has. A later call replaces one that still waits.
+  void whenReady(std::function<void()> done);
   // Draws the screen shown anew, as after a change of the scale of the display.
   void refresh();
   Context& context() { return context_; }
@@ -169,9 +175,12 @@ class Settings final : public toolkit::View {
   void back(std::size_t depth, toolkit::Transition transition = toolkit::Transition::Back);
   void keep(std::unique_ptr<toolkit::View> left);
 
+  void settle();
   Context& context_;
   toolkit::ScreenStack* stack_ = nullptr;
   std::vector<Entry> history_;
+  std::function<void()> ready_;  // waiting for the screen shown
+  std::vector<services::Subscription> subscriptions_;
 };
 
 // The factories of the screens of each area.

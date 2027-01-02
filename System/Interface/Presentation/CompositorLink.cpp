@@ -205,7 +205,7 @@ toolkit::Display::Binder CompositorLink::binder() {
                 std::uint32_t version) {
     if (interface == veyrune_interface_v1_interface.name && !link_) {
       link_ = static_cast<veyrune_interface_v1*>(
-          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 8U)));
+          wl_registry_bind(registry, name, &veyrune_interface_v1_interface, std::min(version, 9U)));
       veyrune_interface_v1_add_listener(link_, &Listener::kListener, this);
     }
   };
@@ -269,6 +269,14 @@ void CompositorLink::setLabel(toolkit::Display& display, const std::string& appI
 
 void CompositorLink::setTheme(std::uint32_t splashColor) {
   veyrune_interface_v1_set_theme(link_, splashColor);
+}
+
+void CompositorLink::setGestureColors(std::uint32_t surface, std::uint32_t onSurface,
+                                      std::uint32_t accent, std::uint32_t onAccent) {
+  if (veyrune_interface_v1_get_version(link_) >=
+      VEYRUNE_INTERFACE_V1_SET_GESTURE_COLORS_SINCE_VERSION) {
+    veyrune_interface_v1_set_gesture_colors(link_, surface, onSurface, accent, onAccent);
+  }
 }
 
 void CompositorLink::setRecentsArea(const SkIRect& area) {

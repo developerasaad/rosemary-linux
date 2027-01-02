@@ -124,17 +124,9 @@ class Stage final : public Content {
   // The application of an item, empty for none.
   std::string application(std::uint64_t id) const;
   std::optional<Pose> pose(std::uint64_t id) const;
-  bool empty() const { return items_.empty() && !back_; }
+  bool empty() const { return items_.empty(); }
   // The items that are not on their way out, bottom first.
   std::vector<std::uint64_t> ids() const;
-  // The arrow of the back gesture at a side edge; nullopt to remove it.
-  struct Back {
-    bool fromLeft = true;
-    float y = 0;
-    float travel = 0;
-    bool armed = false;
-  };
-  void setBack(std::optional<Back> back);
   // Damages the whole layer, as when a window in an item committed.
   void repaint();
 
@@ -172,7 +164,6 @@ class Stage final : public Content {
   std::map<std::uint64_t, Item> items_;
   std::vector<std::uint64_t> order_;  // bottom first
   std::uint64_t generation_ = 0;
-  std::optional<Back> back_;
 };
 
 }  // namespace veyrune::graphics

@@ -21,12 +21,12 @@ namespace {
 using namespace veyrune;
 
 int run() {
-  toolkit::Window* shown = nullptr;
+  apps::WindowPresenter* presenter = nullptr;
   // Terminal has no destinations: a request only brings it to the front.
   apps::Instance instance("org.veyrune.Terminal",
-                          [&shown](const std::string&, const std::string& token) {
-                            if (shown) {
-                              shown->activate(token);
+                          [&presenter](const std::string&, const std::string& token) {
+                            if (presenter) {
+                              presenter->present({}, token);
                             }
                           });
   const auto forwarded = instance.forward({});
@@ -45,7 +45,7 @@ int run() {
   std::unique_ptr<toolkit::Window> window;
   auto root = std::make_unique<apps::Root>(loop);
   apps::Root* view = root.get();
-  view->setContent(std::make_unique<interface::TerminalView>(
+  auto& terminal = view->setContent(std::make_unique<interface::TerminalView>(
       loop,
       interface::TerminalView::Clipboard{.copy =
                                              [&window](std::string text) {
@@ -69,7 +69,6 @@ int run() {
     return 1;
   }
   window = std::move(opened).value();
-  shown = window.get();
   window->setOnInsets([view](const toolkit::Insets& insets) { view->setInsets(insets); });
   window->setOnClose([&loop, view] {
     view->dialogs().show({.title = "Close Terminal?",
@@ -78,10 +77,13 @@ int run() {
                           .accepted = [&loop](const auto&) { loop.quit(); },
                           .key = "close"});
   });
-  const services::Subscription themed = theme.changed().connect(
-      [&window, &theme] { window->scene().setAppearance(apps::appearanceFor(theme.dark())); });
+  apps::WindowPresenter front(loop, *window, *view, nullptr, theme);
+  presenter = &front;
+  // The first frame has the shell's prompt.
+  front.present([&terminal](std::function<void()> done) { terminal.whenReady(std::move(done)); },
+                {});
   loop.run();
-  shown = nullptr;
+  presenter = nullptr;
   return 0;
 }
 

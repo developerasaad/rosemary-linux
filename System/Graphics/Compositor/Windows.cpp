@@ -352,6 +352,12 @@ void Compositor::Impl::reveal(Toplevel& window) {
     finishLaunch(window);
     return;
   }
+  // The user left this launch: its window waits in recents.
+  if (dismissed && named(*dismissed, window)) {
+    dismissed.reset();
+    windowsChanged();
+    return;
+  }
   if (window.isChild()) {
     const Toplevel* current = find(active);
     // A dialog of the window in front comes to the front with it.

@@ -38,6 +38,9 @@ class TerminalView final : public toolkit::View {
   TerminalView(foundation::MainLoop& loop, Clipboard clipboard, std::function<void()> exited);
   ~TerminalView() override;
 
+  // Calls done once the shell has written, as its prompt, or could not start. A
+  // later call replaces one that still waits.
+  void whenReady(std::function<void()> done);
   void paint(SkCanvas& canvas, const toolkit::Appearance& appearance) const override;
   toolkit::EventResult handle(const toolkit::TouchEvent& event) override;
   bool handleKey(const toolkit::KeyEvent& event) override;
@@ -87,7 +90,9 @@ class TerminalView final : public toolkit::View {
   int scroll_ = 0;  // lines above the bottom
   VTermPos cursor_ = {0, 0};
   bool cursorVisible_ = true;
-  bool typing_ = false;  // the terminal was tapped
+  bool typing_ = false;   // the terminal was tapped
+  bool written_ = false;  // the shell has written, or cannot
+  std::function<void()> ready_;
   bool keepSelection_ = false;
 
   toolkit::LongPressRecognizer longPress_;

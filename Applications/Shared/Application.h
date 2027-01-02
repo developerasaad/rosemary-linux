@@ -3,8 +3,9 @@
 //
 // What Veyrune's own applications share: a root view with the shared dialogs,
 // menus and short messages, one instance for each application that is asked to
-// present destinations, and a window that follows the system and comes to the
-// front only once what it was asked for is drawn.
+// present destinations, and a window that follows the system, shows nothing
+// until what it was asked for is ready, and minimizes when Back has nowhere left
+// to go.
 #pragma once
 #include <gio/gio.h>
 
@@ -56,6 +57,8 @@ class Root final : public toolkit::View {
   void setBackground(SkColor color) { background_ = color; }
   void showMessage(const std::string& message);
 
+  // Called when Back finds nothing to close or to go back to.
+  void setOnBackExhausted(std::function<void()> callback) { backExhausted_ = std::move(callback); }
   // Escape and the back gesture close what floats first, then go back in the
   // content.
   bool handleKey(const toolkit::KeyEvent& event) override;
@@ -73,6 +76,7 @@ class Root final : public toolkit::View {
   toolkit::Insets insets_;
   bool edgeToEdge_ = false;
   std::optional<SkColor> background_;
+  std::function<void()> backExhausted_;
   foundation::Source timer_;
 };
 
@@ -96,34 +100,39 @@ class Instance {
 };
 
 // An application's window in step with the system: the theme and the scale of its
-// display, each shown whole once its images are decoded, and the front taken only
-// once what was asked for is drawn.
+// display, each shown whole once its images are decoded; nothing drawn until
+// what was asked for is ready; and minimized, not closed, when Back is spent.
 class WindowPresenter {
  public:
-  // Calls done once the content is ready to be shown.
+  // Calls done once the content is ready to be shown. It is called once the
+  // window has its size and the content is laid out in it.
   using Ready = std::function<void(std::function<void()> done)>;
 
-  WindowPresenter(foundation::MainLoop& loop, toolkit::Window& window, interface::Images& images,
-                  services::SystemTheme& theme);
+  // images may be null for content without any.
+  WindowPresenter(foundation::MainLoop& loop, toolkit::Window& window, Root& root,
+                  interface::Images* images, services::SystemTheme& theme);
   WindowPresenter(const WindowPresenter&) = delete;
   WindowPresenter& operator=(const WindowPresenter&) = delete;
 
   // Draws the window as it now is, once ready calls done and its images are
-  // there or after a short deadline, and then comes to the front with token.
-  // Until then the window keeps showing what it showed.
+  // there or after a deadline, and then comes to the front with token. Until then
+  // a new window is not shown, so that the launch's splash stays in its place,
+  // and a window on show keeps showing what it showed.
   void present(const Ready& ready, std::string token);
 
  private:
   void showTheme();
+  void prepare(unsigned request, const Ready& ready);
   void finish(unsigned request);
 
   foundation::MainLoop& loop_;
   toolkit::Window& window_;
-  interface::Images& images_;
+  interface::Images* images_;
   services::SystemTheme& theme_;
   std::string token_;
-  unsigned request_ = 0;  // of the presentation awaited; none once finished
+  unsigned request_ = 0;  // of the latest presentation
   bool presenting_ = false;
+  bool shown_ = false;  // a presentation has finished
   foundation::Source themeDeadline_;
   foundation::Source presentDeadline_;
   std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);

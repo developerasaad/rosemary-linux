@@ -90,6 +90,9 @@ class Home final : public toolkit::View {
   void endNaming();
   // Called as naming starts and ends, so that the keys reach home meanwhile.
   void setOnNaming(std::function<void(bool)> callback) { namingChanged_ = std::move(callback); }
+  // Whether files are selected, which Back ends; and called as that may change.
+  bool selecting() const { return selecting_; }
+  void setOnSelecting(std::function<void()> callback) { selectingChanged_ = std::move(callback); }
   // The clipboard changed: what is cut is shown as pending.
   void clipboardChanged();
 
@@ -177,6 +180,7 @@ class Home final : public toolkit::View {
   Files files_;
   std::function<void()> tilesChanged_;
   std::function<void(bool)> namingChanged_;
+  std::function<void()> selectingChanged_;
   std::vector<Entry> entries_;
   std::vector<services::FileEntry> fileEntries_;
   std::vector<std::string> shownOrder_;  // of the tiles

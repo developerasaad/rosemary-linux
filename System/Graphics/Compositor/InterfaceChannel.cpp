@@ -91,6 +91,12 @@ struct InterfaceChannel::Requests {
   static void setTheme(wl_client*, wl_resource* resource, std::uint32_t color) {
     handler(resource).setSplashColor(color);
   }
+  static void setGestureColors(wl_client*, wl_resource* resource, std::uint32_t surface,
+                               std::uint32_t onSurface, std::uint32_t accent,
+                               std::uint32_t onAccent) {
+    handler(resource).setGestureColors(
+        {.surface = surface, .onSurface = onSurface, .accent = accent, .onAccent = onAccent});
+  }
   static void setRecentsArea(wl_client*, wl_resource* resource, std::int32_t x, std::int32_t y,
                              std::int32_t width, std::int32_t height) {
     handler(resource).setRecentsArea(
@@ -176,6 +182,7 @@ const struct veyrune_interface_v1_interface InterfaceChannel::Requests::kImpleme
     .clear_clipboard = clearClipboard,
     .get_launch_token = getLaunchToken,
     .set_takes_back = setTakesBack,
+    .set_gesture_colors = setGestureColors,
 };
 
 InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* display,
@@ -186,7 +193,7 @@ InterfaceChannel::InterfaceChannel(foundation::MainLoop& loop, wl_display* displ
       handler_(handler),
       command_(std::move(command)),
       testHooks_(testHooks) {
-  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 8, this, &bind);
+  global_ = wl_global_create(display_, &veyrune_interface_v1_interface, 9, this, &bind);
   wl_display_set_global_filter(display_, &filter, this);
   clientDestroy_.owner = this;
   clientDestroy_.listener.notify = [](wl_listener* listener, void*) {

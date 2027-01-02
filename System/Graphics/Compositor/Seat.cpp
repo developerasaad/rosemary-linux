@@ -256,6 +256,11 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
   TouchPoint touch;
   const SkISize screen = logicalSize();
   const bool gestures = !locked && options.mode == SessionMode::Session;
+  // A second finger makes a back gesture something else.
+  if (backTouch && *backTouch != id) {
+    backGesture.cancel();
+    backPanel->release(false);
+  }
   if (navigationTouch || drag) {
     // A second finger takes no part while the first one navigates or drags.
     touches[id] = touch;
@@ -272,9 +277,12 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
     return;
   }
   // Home alone has nowhere to go back to: its pages keep the swipes from the edge.
-  const bool behind = front != Front::Home || options.mode == SessionMode::Setup ||
-                      modalOverlay() || (inputMethod && inputMethod->shown());
+  const bool behind = front != Front::Home || options.mode == SessionMode::Setup || takesBack ||
+                      modalOverlay() || splashShown() || (inputMethod && inputMethod->shown());
+  // A finger's gesture: a mouse has keys for it, and no cancel for what it
+  // pressed.
   if (!locked && options.mode != SessionMode::Greeter && behind && !backTouch &&
+      id != kPointerTouch &&
       (x < kEdgeWidth || x >= static_cast<double>(screen.width() - kEdgeWidth))) {
     backTouch = id;
     backGesture.begin(point, x < kEdgeWidth);
@@ -348,14 +356,20 @@ void Compositor::Impl::touchMotion(int id, double x, double y, std::uint32_t tim
   }
   if (backTouch == id && backGesture.state() != BackGesture::State::Rejected) {
     if (backGesture.move(point) == BackGesture::State::Claimed) {
-      if (touch.owner == TouchPoint::Owner::Client) {
-        cancelClientTouch(id);
+      if (touch.owner != TouchPoint::Owner::Ignored) {
+        // What the finger was doing ends, so that it does nothing more.
+        if (touch.owner == TouchPoint::Owner::Client) {
+          cancelClientTouch(id);
+        } else if (touch.owner == TouchPoint::Owner::Recents && recentsTouch &&
+                   recentsTouch->id == id) {
+          recentsUp(point, milliseconds(time), true);
+        }
+        touch.owner = TouchPoint::Owner::Ignored;
       }
-      touch.owner = TouchPoint::Owner::Ignored;
-      stage->setBack(Stage::Back{.fromLeft = backGesture.fromLeft(),
-                                 .y = point.y(),
-                                 .travel = backGesture.travel(),
-                                 .armed = backGesture.armed()});
+      if (!backPanel->active()) {
+        backPanel->begin(backGesture.fromLeft(), backGesture.startY(), logicalSize());
+      }
+      backPanel->pull(backGesture.travel(), point.y(), backGesture.armed());
       return;
     }
   }
@@ -399,7 +413,7 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
   if (backTouch == id) {
     const bool go = !cancelled && backGesture.armed();
     backTouch.reset();
-    stage->setBack(std::nullopt);
+    backPanel->release(go);
     if (go) {
       back();
     }
@@ -685,7 +699,12 @@ void Compositor::Impl::back() {
       goHome(true);
       return;
     case Front::Home:
-      channel->sendBack();
+      // Back from an application that has not yet shown is back to home.
+      if (splashShown()) {
+        goHome(true);
+      } else {
+        channel->sendBack();
+      }
       return;
     case Front::Application:
       break;

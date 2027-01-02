@@ -164,10 +164,11 @@ int run(const std::string& argument) {
   window->setOnClose([&loop] { loop.quit(); });
   window->setOnInsets([view](const toolkit::Insets& insets) { view->setInsets(insets); });
   window->setOnSelection([&window, &app] { readClipboard(*window, app); });
-  apps::WindowPresenter shown(loop, *window, images, theme);
+  apps::WindowPresenter shown(loop, *window, *view, &images, theme);
   presenter = &shown;
-
   app.open(argument);
+  // The first frame is drawn once the place is listed.
+  shown.present([&app](std::function<void()> done) { app.whenReady(std::move(done)); }, {});
   loop.run();
   shownApp = nullptr;
   presenter = nullptr;

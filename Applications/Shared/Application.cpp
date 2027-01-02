@@ -24,6 +24,9 @@ constexpr float kMessageMargin = 24;
 constexpr std::chrono::milliseconds kThemeDeadline{200};
 // A requested destination comes to the front by then, ready or not.
 constexpr std::chrono::milliseconds kPresentDeadline{300};
+// A new window, whose splash stands for it meanwhile, waits longer for the first
+// answers of the services that it shows.
+constexpr std::chrono::milliseconds kFirstDeadline{600};
 
 }  // namespace
 
@@ -60,6 +63,10 @@ bool Root::handleKey(const toolkit::KeyEvent& event) {
     if (child->handleKey(event)) {
       return true;
     }
+  }
+  if (event.pressed && event.keysym == XKB_KEY_XF86Back && backExhausted_) {
+    backExhausted_();
+    return true;
   }
   return false;
 }
@@ -132,12 +139,16 @@ foundation::Result<bool> Instance::forward(const std::string& destination) {
   return true;
 }
 
-WindowPresenter::WindowPresenter(foundation::MainLoop& loop, toolkit::Window& window,
-                                 interface::Images& images, services::SystemTheme& theme)
+WindowPresenter::WindowPresenter(foundation::MainLoop& loop, toolkit::Window& window, Root& root,
+                                 interface::Images* images, services::SystemTheme& theme)
     : loop_(loop), window_(window), images_(images), theme_(theme) {
+  // The window outlives its root view.
+  root.setOnBackExhausted([&window] { window.minimize(); });
   // Images are made for the scale, now and as it changes.
   window_.setOnScale([this](float scale) {
-    images_.setScale(scale);
+    if (images_) {
+      images_->setScale(scale);
+    }
     window_.scene().root().announceAppearance();
   });
   themed_ = theme_.changed().connect([this] {
@@ -145,7 +156,11 @@ WindowPresenter::WindowPresenter(foundation::MainLoop& loop, toolkit::Window& wi
     window_.scene().setAppearance(appearanceFor(theme_.dark()));
     window_.scene().layout();
     themeDeadline_ = loop_.after(kThemeDeadline, [this] { showTheme(); });
-    images_.whenSettled([this, alive = std::weak_ptr<const bool>(alive_)] {
+    if (!images_) {
+      showTheme();
+      return;
+    }
+    images_->whenSettled([this, alive = std::weak_ptr<const bool>(alive_)] {
       if (!alive.expired()) {
         showTheme();
       }
@@ -165,14 +180,30 @@ void WindowPresenter::present(const Ready& ready, std::string token) {
   presenting_ = true;
   window_.hold(true);
   const unsigned request = ++request_;
-  presentDeadline_ = loop_.after(kPresentDeadline, [this, request] { finish(request); });
+  presentDeadline_ =
+      loop_.after(shown_ ? kPresentDeadline : kFirstDeadline, [this, request] { finish(request); });
+  window_.whenConfigured([this, request, ready, alive = std::weak_ptr<const bool>(alive_)] {
+    if (!alive.expired() && request == request_) {
+      prepare(request, ready);
+    }
+  });
+}
+
+void WindowPresenter::prepare(unsigned request, const Ready& ready) {
+  // Laid out at the window's size first: what is ready may depend on it, as a
+  // terminal's shell starts at its size.
+  window_.scene().layout();
   const auto settled = [this, request, alive = std::weak_ptr<const bool>(alive_)] {
     if (alive.expired() || request != request_) {
       return;
     }
-    // Laid out first, so that the images that it asks for are waited for.
+    // Laid out again, so that the images that it asks for are waited for.
     window_.scene().layout();
-    images_.whenSettled([this, request, alive] {
+    if (!images_) {
+      finish(request);
+      return;
+    }
+    images_->whenSettled([this, request, alive] {
       if (!alive.expired()) {
         finish(request);
       }
@@ -190,6 +221,7 @@ void WindowPresenter::finish(unsigned request) {
     return;
   }
   presenting_ = false;
+  shown_ = true;
   presentDeadline_.reset();
   themeDeadline_.reset();
   // Committed before the request to come to the front, which follows it.

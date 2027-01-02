@@ -36,6 +36,7 @@ class BluetoothScreen final : public SettingsScreen {
     watch(context_.bluetooth.changed());
   }
 
+  bool loaded() const override { return context_.bluetooth.settled(); }
   void populate() override {
     const auto& bluetooth = context_.bluetooth.state();
     if (!bluetooth || !bluetooth->adapter) {
@@ -69,6 +70,7 @@ class PairScreen final : public SettingsScreen {
   }
   ~PairScreen() override { context_.bluetooth.setDiscovering(false, {}); }
 
+  bool loaded() const override { return context_.bluetooth.settled(); }
   void populate() override {
     const auto& bluetooth = context_.bluetooth.state();
     if (!bluetooth) {
@@ -101,6 +103,7 @@ class DeviceScreen final : public SettingsScreen {
     watch(context_.bluetooth.changed());
   }
 
+  bool loaded() const override { return context_.bluetooth.settled(); }
   void populate() override {
     const auto& bluetooth = context_.bluetooth.state();
     if (!bluetooth) {
@@ -152,6 +155,7 @@ class DisplayScreen final : public SettingsScreen {
     watch(context_.backlight.changed());
   }
 
+  bool loaded() const override { return context_.backlight.settled(); }
   void populate() override {
     slider_ = nullptr;
     if (const auto& brightness = context_.backlight.state()) {
@@ -230,6 +234,7 @@ class SoundScreen final : public SettingsScreen {
     watch(context_.audio.changed());
   }
 
+  bool loaded() const override { return context_.audio.settled(); }
   void populate() override {
     output_ = nullptr;
     input_ = nullptr;
@@ -326,6 +331,7 @@ class BatteryScreen final : public SettingsScreen {
     watch(context_.power.changed());
   }
 
+  bool loaded() const override { return context_.power.settled(); }
   void populate() override {
     const auto& power = context_.power.state();
     const auto details = services::batteryDetails();

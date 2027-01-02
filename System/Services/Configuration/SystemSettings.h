@@ -31,6 +31,9 @@ class SystemSettings {
   // Empty until both services answered.
   const std::optional<SystemSettingsState>& state() const;
   Signal& changed();
+  // Whether the first answer has come, whether or not the service is there;
+  // changed() is emitted as it does.
+  bool settled() const;
 
   // Each may make polkit ask for authentication.
   void setTimezone(const std::string& zone, Completion done);

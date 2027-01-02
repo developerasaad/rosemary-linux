@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstring>
 #include <set>
+#include <utility>
 
 #include "Foundation/Gio.h"
 #include "Foundation/SignalConnection.h"
@@ -108,6 +109,12 @@ struct Network::Impl {
   foundation::MainLoop& loop;
   std::optional<NetworkState> state;
   Signal changed;
+  bool settled = false;
+  void settle() {
+    if (!std::exchange(settled, true)) {
+      changed.emit();
+    }
+  }
   foundation::GObjectPtr<NMClient> client;
   std::vector<foundation::SignalConnection> clientSignals;
   std::vector<foundation::SignalConnection> deviceSignals;
@@ -871,6 +878,7 @@ Network::Network(foundation::MainLoop& loop, Role role) : impl_(std::make_unique
                         if (client != nullptr) {
                           impl->start(client);
                         }
+                        impl->settle();
                       }));
 }
 
@@ -879,6 +887,7 @@ Network::~Network() = default;
 const std::optional<NetworkState>& Network::state() const { return impl_->state; }
 
 Signal& Network::changed() { return impl_->changed; }
+bool Network::settled() const { return impl_->settled; }
 
 void Network::setWifiEnabled(bool enabled, Completion done) {
   impl_->setWifiEnabled(enabled, std::move(done));

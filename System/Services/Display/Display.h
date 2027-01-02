@@ -27,6 +27,9 @@ class Display {
   // Empty while it is being read, and on a device without a backlight.
   const std::optional<BrightnessState>& state() const;
   Signal& changed();
+  // Whether the first answer has come, whether or not the service is there;
+  // changed() is emitted as it does.
+  bool settled() const;
 
   // Never darker than kMinimumBrightnessPercent.
   void setBrightness(int percent, Completion done);

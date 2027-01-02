@@ -4,7 +4,7 @@ Copyright (c) 2026 Asaad Khan
 SPDX-License-Identifier: BSD-3-Clause
 -->
 <protocol name="veyrune_interface_v1">
-  <interface name="veyrune_interface_v1" version="8">
+  <interface name="veyrune_interface_v1" version="9">
     <description summary="the compositor and its graphical interface">
       The one trusted channel between Veyrune's compositor and its graphical
       interface. Only the interface process that the compositor started sees this
@@ -322,6 +322,16 @@ SPDX-License-Identifier: BSD-3-Clause
         front, as it does over a modal overlay.
       </description>
       <arg name="takes" type="uint"/>
+    </request>
+    <request name="set_gesture_colors" since="9">
+      <description summary="the appearance's colours for the back gesture">
+        The compositor draws the indicator of the back gesture in these: at
+        rest, and once releasing would go back.
+      </description>
+      <arg name="surface" type="uint" summary="ARGB"/>
+      <arg name="on_surface" type="uint" summary="ARGB"/>
+      <arg name="accent" type="uint" summary="ARGB"/>
+      <arg name="on_accent" type="uint" summary="ARGB"/>
     </request>
   </interface>
 </protocol>

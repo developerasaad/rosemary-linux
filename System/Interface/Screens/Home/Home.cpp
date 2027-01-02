@@ -235,6 +235,7 @@ void Home::readFiles() {
   std::erase_if(chosen_, [this](const std::string& uri) { return !file(uri); });
   if (selecting_ && chose && chosen_.empty()) {
     selecting_ = false;
+    showSelection();
   }
   outdated_ = true;
   requestLayout();
@@ -533,6 +534,9 @@ void Home::markFiles() {
 void Home::showSelection() {
   bar_->setVisible(selecting_);
   dots_->setVisible(!selecting_);
+  if (selectingChanged_) {
+    selectingChanged_();
+  }
   count_->setText(std::to_string(chosen_.size()) + " selected");
   const services::ActionContext chosen = actionContext(selectedEntries());
   cut_->setVisible(services::applies(services::FileAction::Cut, chosen));
