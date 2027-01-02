@@ -87,6 +87,10 @@ The interface, as on Android:
   text fields. Resting on a folder opens it, and resting on the navigation area
   switches to another application. The mouse drags without the hold.
 - Files and folders are named in place, on the item.
+- A swipe in from a side edge goes back: it closes the keyboard, then what
+  floats over the screen, then goes back within the application. At the
+  application's first screen it minimizes the application, which keeps running.
+  Applications other than Veyrune's receive the Back key and decide themselves.
 - Files on the home screen are those of the XDG desktop folder. A tap opens
   one. Trash on the home screen is Files, shown at Trash; its menu empties it.
 - Files, Settings and Terminal are first-party applications in `Applications/`, each a
