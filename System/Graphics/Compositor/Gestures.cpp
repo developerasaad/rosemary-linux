@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace veyrune::graphics {
 
@@ -164,51 +165,76 @@ NavigationGesture::Outcome NavigationGesture::release(SkPoint point,
   return moved.y() >= kHomeTravel ? Outcome::Home : Outcome::Stay;
 }
 
-void BackGesture::begin(SkPoint point, bool fromLeft) {
-  start_ = point;
+void BackGesture::begin(SkPoint point, std::chrono::milliseconds time, bool fromLeft) {
+  start_ = last_ = point;
+  startTime_ = time;
   fromLeft_ = fromLeft;
   state_ = State::Pending;
   travel_ = 0;
   peak_ = 0;
   trough_ = 0;
-  armed_ = false;
-  everArmed_ = false;
+  claimed_ = false;
+  pulled_ = false;
+  steep_ = false;
+  velocity_.reset();
+  velocity_.add(time, point);
 }
 
-BackGesture::State BackGesture::move(SkPoint point) {
+BackGesture::State BackGesture::move(SkPoint point, std::chrono::milliseconds time) {
   if (state_ == State::Rejected) {
     return state_;
   }
   const float inward = fromLeft_ ? point.x() - start_.x() : start_.x() - point.x();
   const float across = std::abs(point.y() - start_.y());
   if (state_ == State::Pending) {
-    // A scroll that starts at the edge stays with the client.
-    if (across > kSlop && across >= std::abs(inward)) {
+    // A finger that rested holds what is there, and a scroll that starts at the
+    // edge stays with the client.
+    if (spent(time) || (across > kSlop && across >= std::abs(inward))) {
       state_ = State::Rejected;
       return state_;
     }
     if (inward > kSlop && inward > across) {
       state_ = State::Claimed;
+      claimed_ = true;
     }
   }
+  last_ = point;
+  velocity_.add(time, point);
   travel_ = std::max(inward, 0.0F);
   if (state_ != State::Claimed) {
     return state_;
   }
-  if (armed_) {
+  if (pulled_) {
     peak_ = std::max(peak_, travel_);
-    if (travel_ < kTrigger || travel_ <= peak_ - kRetreat) {
-      armed_ = false;
+    if (peak_ - travel_ >= std::min(kRetreat, peak_ / 2)) {
+      pulled_ = false;
       trough_ = travel_;
     }
   } else {
     trough_ = std::min(trough_, travel_);
-    if (travel_ >= kTrigger && (!everArmed_ || travel_ >= trough_ + kRearm)) {
-      armed_ = everArmed_ = true;
+    if (travel_ >= kTrigger && travel_ - trough_ >= kRearm) {
+      pulled_ = true;
       peak_ = travel_;
     }
   }
+  steep_ = across > travel_ * (steep_ ? kLevel : kSteep);
   return state_;
+}
+
+bool BackGesture::release(std::chrono::milliseconds time) {
+  if (std::exchange(state_, State::Rejected) != State::Claimed || steep_) {
+    return false;
+  }
+  // A finger that rested before it lifted has no speed left.
+  velocity_.add(time, last_);
+  const SkPoint speed = velocity_.velocity();
+  const float inward = fromLeft_ ? speed.x() : -speed.x();
+  const bool flung = std::abs(inward) >= kFlingSpeed && std::abs(inward) >= std::abs(speed.y()) &&
+                     std::abs(velocity_.travel().x()) >= kFlickTravel;
+  if (pulled_) {
+    return !(flung && inward < 0);
+  }
+  return flung && inward > 0 && travel_ - trough_ >= kFlingTravel;
 }
 
 }  // namespace veyrune::graphics

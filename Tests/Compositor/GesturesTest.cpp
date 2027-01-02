@@ -6,6 +6,7 @@
 #include <rapidcheck.h>
 
 #include <chrono>
+#include <cmath>
 
 #include "Graphics/Compositor/BackPanel.h"
 #include "Graphics/Compositor/RecentsLayout.h"
@@ -128,31 +129,160 @@ TEST(Navigation, RecentsNeedsUpwardTravel) {
   }));
 }
 
-TEST(Back, ClaimsAHorizontalSwipeFromAnEdge) {
+// A finger that goes down at the left edge, 2 from it and at height 400.
+BackGesture fromLeft() {
   BackGesture back;
-  back.begin({2, 400}, true);
-  EXPECT_EQ(back.move({6, 401}), BackGesture::State::Pending);
-  EXPECT_EQ(back.move({30, 404}), BackGesture::State::Claimed);
-  EXPECT_TRUE(back.armed());
-  back.move({60, 404});
-  back.move({20, 404});
-  EXPECT_FALSE(back.armed());
+  back.begin({2, 400}, milliseconds(0), true);
+  return back;
 }
 
-TEST(Back, ArmsAgainOnlyOnAClearMoveInwards) {
-  BackGesture back;
-  back.begin({2, 400}, true);
-  back.move({62, 400});
+// Moves it to this inward travel, and this far down, at a time.
+void pull(BackGesture& back, float travel, int time, float down = 0) {
+  back.move({2 + travel, 400 + down}, milliseconds(time));
+}
+
+TEST(Back, ClaimsAHorizontalSwipeFromAnEdge) {
+  BackGesture back = fromLeft();
+  EXPECT_EQ(back.move({6, 401}, milliseconds(10)), BackGesture::State::Pending);
+  EXPECT_EQ(back.move({30, 404}, milliseconds(20)), BackGesture::State::Claimed);
   EXPECT_TRUE(back.armed());
-  back.move({22, 400});
+  EXPECT_TRUE(back.release(milliseconds(300)));
+}
+
+TEST(Back, TakesASlowSwipe) {
+  BackGesture back = fromLeft();
+  for (int step = 1; step <= 8; ++step) {
+    pull(back, 3.0F * static_cast<float>(step), 40 * step);
+  }
+  EXPECT_TRUE(back.armed());
+  EXPECT_TRUE(back.release(milliseconds(900)));
+}
+
+TEST(Back, TakesAQuickFlickShortOfTheTrigger) {
+  BackGesture flick = fromLeft();
+  pull(flick, 13, 25);
+  EXPECT_FALSE(flick.armed());
+  EXPECT_TRUE(flick.release(milliseconds(32)));
+  // As far, but resting before it lifts.
+  BackGesture rested = fromLeft();
+  pull(rested, 13, 25);
+  EXPECT_FALSE(rested.release(milliseconds(300)));
+  // As fast, but not far enough to mean anything.
+  BackGesture twitch = fromLeft();
+  pull(twitch, 10, 8);
+  EXPECT_FALSE(twitch.release(milliseconds(12)));
+}
+
+TEST(Back, IgnoresATap) {
+  BackGesture back = fromLeft();
+  EXPECT_FALSE(back.release(milliseconds(60)));
+}
+
+TEST(Back, StaysArmedThroughTheDriftOfALiftingFinger) {
+  BackGesture back = fromLeft();
+  pull(back, 17, 100);
+  EXPECT_TRUE(back.armed());
+  pull(back, 14, 250);
+  EXPECT_TRUE(back.armed());
+  EXPECT_TRUE(back.release(milliseconds(260)));
+}
+
+TEST(Back, IsGivenUpByDrawingBack) {
+  BackGesture back = fromLeft();
+  pull(back, 60, 100);
+  pull(back, 38, 200);
+  EXPECT_TRUE(back.armed());
+  pull(back, 28, 300);
   EXPECT_FALSE(back.armed());
-  back.move({40, 400});
+  EXPECT_FALSE(back.release(milliseconds(500)));
+}
+
+TEST(Back, ArmsAgainOnAShortMoveInwards) {
+  BackGesture back = fromLeft();
+  pull(back, 60, 100);
+  pull(back, 20, 200);
+  pull(back, 28, 300);
   EXPECT_FALSE(back.armed());
-  back.move({56, 400});
+  pull(back, 34, 400);
   EXPECT_TRUE(back.armed());
   back.cancel();
   EXPECT_FALSE(back.armed());
-  EXPECT_EQ(back.move({90, 400}), BackGesture::State::Rejected);
+  EXPECT_EQ(back.move({90, 400}, milliseconds(500)), BackGesture::State::Rejected);
+  EXPECT_FALSE(back.release(milliseconds(510)));
+}
+
+TEST(Back, IsGivenUpByAQuickFlickBack) {
+  BackGesture back = fromLeft();
+  pull(back, 60, 100);
+  pull(back, 56, 110);
+  pull(back, 48, 120);
+  pull(back, 42, 130);
+  EXPECT_TRUE(back.armed());
+  EXPECT_FALSE(back.release(milliseconds(132)));
+}
+
+TEST(Back, TakesNoJitterOfARestingFingerForAFlick) {
+  // Short of the trigger: a fast twitch as it lifts goes nowhere.
+  BackGesture near = fromLeft();
+  pull(near, 13, 50);
+  pull(near, 13, 600);
+  pull(near, 15, 603);
+  EXPECT_FALSE(near.release(milliseconds(604)));
+  // Armed: nor does a twitch the other way give it up.
+  BackGesture armed = fromLeft();
+  pull(armed, 60, 100);
+  pull(armed, 49, 200);
+  pull(armed, 49, 600);
+  pull(armed, 47, 604);
+  EXPECT_TRUE(armed.release(milliseconds(605)));
+}
+
+TEST(Back, IsGivenUpByTurningSteeply) {
+  BackGesture back = fromLeft();
+  pull(back, 40, 50);
+  pull(back, 40, 100, 100);
+  EXPECT_FALSE(back.armed());
+  pull(back, 40, 150, 70);
+  EXPECT_FALSE(back.armed());
+  pull(back, 40, 200, 50);
+  EXPECT_TRUE(back.armed());
+  pull(back, 40, 250, 100);
+  EXPECT_FALSE(back.release(milliseconds(260)));
+}
+
+TEST(Back, LeavesAHeldFingerToTheClient) {
+  BackGesture back = fromLeft();
+  pull(back, 5, 100);
+  EXPECT_FALSE(back.spent(milliseconds(399)));
+  EXPECT_TRUE(back.spent(milliseconds(400)));
+  EXPECT_EQ(back.move({40, 400}, milliseconds(450)), BackGesture::State::Rejected);
+  EXPECT_FALSE(back.release(milliseconds(460)));
+}
+
+TEST(Back, KeepsAnotherFingerOutOnceItWasGoingBack) {
+  BackGesture back = fromLeft();
+  pull(back, 30, 50);
+  back.cancel();
+  EXPECT_FALSE(back.spent(milliseconds(900)));
+}
+
+TEST(Back, GoesBackOnlyAfterAClearMoveInwards) {
+  EXPECT_TRUE(rc::check([] {
+    BackGesture back = fromLeft();
+    int now = 0;
+    SkPoint point = {2, 400};
+    const int steps = *rc::gen::inRange(1, 20);
+    for (int i = 0; i < steps; ++i) {
+      point = {static_cast<float>(*rc::gen::inRange(0, 120)),
+               static_cast<float>(*rc::gen::inRange(300, 500))};
+      now += *rc::gen::inRange(1, 60);
+      back.move(point, milliseconds(now));
+    }
+    if (back.release(milliseconds(now + *rc::gen::inRange(1, 200)))) {
+      RC_ASSERT(point.x() - 2 >= BackGesture::kTrigger / 2);
+      RC_ASSERT(std::abs(point.y() - 400) <= BackGesture::kSteep * (point.x() - 2));
+    }
+  }));
 }
 
 TEST(BackIndicator, GrowsWithTheFingerAndComesOffTheEdgeOnceArmed) {
@@ -179,9 +309,9 @@ TEST(BackIndicator, StaysAboveTheFingerAndOnTheDisplay) {
 
 TEST(Back, LeavesAScrollToTheClient) {
   BackGesture back;
-  back.begin({390, 400}, false);
-  EXPECT_EQ(back.move({386, 440}), BackGesture::State::Rejected);
-  EXPECT_EQ(back.move({300, 440}), BackGesture::State::Rejected);
+  back.begin({390, 400}, milliseconds(0), false);
+  EXPECT_EQ(back.move({386, 440}, milliseconds(20)), BackGesture::State::Rejected);
+  EXPECT_EQ(back.move({300, 440}, milliseconds(40)), BackGesture::State::Rejected);
   EXPECT_FALSE(back.armed());
 }
 

@@ -22,6 +22,11 @@ class VelocityTracker {
     }
   }
 
+  // How far the finger moved within that time.
+  SkPoint travel() const {
+    return samples_.empty() ? SkPoint{0, 0} : samples_.back().position - samples_.front().position;
+  }
+
   // Logical pixels a second.
   SkPoint velocity() const {
     if (samples_.size() < 2) {

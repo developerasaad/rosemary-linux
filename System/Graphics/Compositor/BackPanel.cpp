@@ -139,14 +139,7 @@ void BackPanel::pull(float travel, float y, bool armed) {
   if (!pulling_) {
     return;
   }
-  if (armed != armed_) {
-    armed_ = armed;
-    values_[Armed].to(armed ? 1.0F : 0.0F, kColor);
-    if (armed) {
-      values_[Scale].set(0.9F);
-    }
-    values_[Scale].to(armed ? 1.0F : 0.98F, kPop);
-  }
+  arm(armed);
   aim(shape(travel, armed), armed ? kPop : kPull);
   const float at = centre(downY_, y, static_cast<float>(screen_.height()));
   if (values_[Y].target() != at) {
@@ -155,9 +148,27 @@ void BackPanel::pull(float travel, float y, bool armed) {
   changed();
 }
 
+void BackPanel::arm(bool armed) {
+  if (armed == armed_) {
+    return;
+  }
+  armed_ = armed;
+  values_[Armed].to(armed ? 1.0F : 0.0F, kColor);
+  if (armed) {
+    values_[Scale].set(0.9F);
+  }
+  values_[Scale].to(armed ? 1.0F : 0.98F, kPop);
+}
+
 void BackPanel::release(bool committed) {
   if (!pulling_) {
     return;
+  }
+  // A flick goes back before the trigger is reached: it is shown armed as it
+  // goes.
+  if (committed && !armed_) {
+    arm(true);
+    aim(shape(BackGesture::kTrigger, true), kPop);
   }
   pulling_ = false;
   if (committed) {

@@ -89,6 +89,7 @@ class BackPanel final : public Content {
   };
 
   void aim(const Shape& shape, const foundation::Curve& curve);
+  void arm(bool armed);
   void place();
   void changed();
 

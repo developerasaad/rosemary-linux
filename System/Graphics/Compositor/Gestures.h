@@ -3,8 +3,8 @@
 //
 // The system gestures, as the compositor recognizes them before any client sees
 // the touch. They depend only on the points and times they are given, so they
-// behave the same on a recorded trace. The thresholds are those of Android's
-// gesture navigation, in logical pixels and pixels a second.
+// behave the same on a recorded trace. The thresholds follow Android's gesture
+// navigation, in logical pixels and pixels a second.
 #pragma once
 
 #include <chrono>
@@ -87,43 +87,69 @@ class NavigationGesture {
 };
 
 // A swipe inwards from a side edge. The touch stays with the client until the
-// swipe is clearly horizontal. Once claimed, releasing goes back while it is
-// armed: it arms past the trigger, drawing back disarms it, and only a clear
-// move inwards arms it again, so that a finger resting at the threshold does not
-// switch it to and fro.
+// swipe is clearly horizontal; a finger that has not got there within kHoldTime
+// holds what is under it instead. Once claimed, releasing goes back while it is
+// armed: travel past the trigger arms it; drawing half the way back (kRetreat of
+// a long pull), or turning steeply up or down, disarms it; and a short move
+// inwards arms it again. The release also goes by the finger's speed: a quick
+// flick inwards goes back before the trigger is reached, and a quick flick back
+// towards the edge does not.
 class BackGesture {
  public:
+  // The width at each side where it starts: narrower than Android's 30, as a
+  // control here cannot keep a part of the edge for itself.
+  static constexpr float kEdgeWidth = 24;
+  static constexpr std::chrono::milliseconds kHoldTime{400};
   static constexpr float kSlop = 9;
   static constexpr float kTrigger = 16;
-  // Moving back this far from the furthest point disarms the gesture.
   static constexpr float kRetreat = 32;
-  // And moving in this far from where it then turned arms it again.
-  static constexpr float kRearm = 32;
+  static constexpr float kRearm = 12;
+  static constexpr float kFlingTravel = 12;
+  static constexpr float kFlingSpeed = 300;
+  // A flick has also moved this far, which the jitter of a resting finger has
+  // not, however fast.
+  static constexpr float kFlickTravel = 9;
+  // Disarmed once the finger is this many times further up or down than in, and
+  // armed again only once it is back within the smaller one.
+  static constexpr float kSteep = 2;
+  static constexpr float kLevel = 1.5F;
 
   enum class State { Pending, Claimed, Rejected };
 
-  void begin(SkPoint point, bool fromLeft);
-  State move(SkPoint point);
+  void begin(SkPoint point, std::chrono::milliseconds time, bool fromLeft);
+  State move(SkPoint point, std::chrono::milliseconds time);
+  // The finger lifted: whether that goes back. The gesture is over.
+  bool release(std::chrono::milliseconds time);
   // Gives the gesture up, as when another finger joins it.
   void cancel() { state_ = State::Rejected; }
+
   State state() const { return state_; }
+  // Whether its finger has been down too long to go back, and never was going
+  // to: it no longer stands in the way of another.
+  bool spent(std::chrono::milliseconds now) const {
+    return !claimed_ && now - startTime_ >= kHoldTime;
+  }
   bool fromLeft() const { return fromLeft_; }
   float startY() const { return start_.y(); }
-  // Whether releasing now goes back.
-  bool armed() const { return state_ == State::Claimed && armed_; }
+  // Whether the finger, resting here, would go back by lifting.
+  bool armed() const { return state_ == State::Claimed && pulled_ && !steep_; }
   // Inward travel, never negative.
   float travel() const { return travel_; }
 
  private:
   SkPoint start_ = {0, 0};
+  SkPoint last_ = {0, 0};
+  std::chrono::milliseconds startTime_{0};
   bool fromLeft_ = true;
   State state_ = State::Rejected;
   float travel_ = 0;
-  // The furthest in while armed, and the furthest out again while disarmed.
+  // The furthest in while pulled, and the furthest out again while not.
   float peak_ = 0;
   float trough_ = 0;
-  bool armed_ = false;
-  bool everArmed_ = false;
+  bool claimed_ = false;
+  bool pulled_ = false;
+  bool steep_ = false;
+  VelocityTracker velocity_;
 };
 
 }  // namespace veyrune::graphics

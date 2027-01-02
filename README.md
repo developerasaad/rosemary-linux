@@ -91,6 +91,7 @@ The interface, as on Android:
   floats over the screen, then goes back within the application. At the
   application's first screen it minimizes the application, which keeps running.
   Applications other than Veyrune's receive the Back key and decide themselves.
+  A quick short flick counts, and drawing the finger back gives it up.
 - Files on the home screen are those of the XDG desktop folder. A tap opens
   one. Trash on the home screen is Files, shown at Trash; its menu empties it.
 - Files, Settings and Terminal are first-party applications in `Applications/`, each a

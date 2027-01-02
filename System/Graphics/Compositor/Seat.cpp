@@ -22,15 +22,10 @@ namespace veyrune::graphics {
 
 namespace {
 
-// The width of the edges where the back gesture starts.
-constexpr int kEdgeWidth = 20;
 // A finger that moved less than this tapped, rather than dragged.
 constexpr float kTapSlop = 8;
 // A longer press is not a tap.
 constexpr std::uint32_t kTapTime = 500;  // milliseconds
-// A finger that rests this long at an edge holds what is there, as for a drag,
-// and no longer goes back.
-constexpr std::uint32_t kHoldTime = 400;  // milliseconds
 // An upward release of a card faster than this dismisses it.
 constexpr float kDismissSpeed = 1000;
 // Past this share of its height a dragged card is likely to go, and the cards
@@ -256,6 +251,11 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
   TouchPoint touch;
   const SkISize screen = logicalSize();
   const bool gestures = !locked && options.mode == SessionMode::Session;
+  // A finger that scrolled at an edge, or rests there as a grip does, no longer
+  // stands in the way of the next back gesture.
+  if (backTouch && backGesture.spent(milliseconds(time))) {
+    backTouch.reset();
+  }
   // A second finger makes a back gesture something else.
   if (backTouch && *backTouch != id) {
     backGesture.cancel();
@@ -283,9 +283,10 @@ void Compositor::Impl::touchDown(int id, double x, double y, std::uint32_t time)
   // pressed.
   if (!locked && options.mode != SessionMode::Greeter && behind && !backTouch &&
       id != kPointerTouch &&
-      (x < kEdgeWidth || x >= static_cast<double>(screen.width() - kEdgeWidth))) {
+      (point.x() < BackGesture::kEdgeWidth ||
+       point.x() >= static_cast<float>(screen.width()) - BackGesture::kEdgeWidth)) {
     backTouch = id;
-    backGesture.begin(point, x < kEdgeWidth);
+    backGesture.begin(point, milliseconds(time), point.x() < BackGesture::kEdgeWidth);
   }
 
   double sx = 0;
@@ -350,12 +351,8 @@ void Compositor::Impl::touchMotion(int id, double x, double y, std::uint32_t tim
     dragMotion(x, y, time);
     return;
   }
-  if (backTouch == id && backGesture.state() == BackGesture::State::Pending && !touch.moved &&
-      touch.owner == TouchPoint::Owner::Client && time - touch.startTime >= kHoldTime) {
-    backTouch.reset();
-  }
-  if (backTouch == id && backGesture.state() != BackGesture::State::Rejected) {
-    if (backGesture.move(point) == BackGesture::State::Claimed) {
+  if (backTouch == id) {
+    if (backGesture.move(point, milliseconds(time)) == BackGesture::State::Claimed) {
       if (touch.owner != TouchPoint::Owner::Ignored) {
         // What the finger was doing ends, so that it does nothing more.
         if (touch.owner == TouchPoint::Owner::Client) {
@@ -411,7 +408,7 @@ void Compositor::Impl::touchUp(int id, std::uint32_t time, bool cancelled) {
   const TouchPoint touch = found->second;
   touches.erase(found);
   if (backTouch == id) {
-    const bool go = !cancelled && backGesture.armed();
+    const bool go = !cancelled && backGesture.release(milliseconds(time));
     backTouch.reset();
     backPanel->release(go);
     if (go) {
